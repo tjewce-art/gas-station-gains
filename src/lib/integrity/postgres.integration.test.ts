@@ -1,5 +1,5 @@
 /**
- * Real-Postgres integration tests (TST-DB-05…09, TST-FIN-03d, TST-SEC-04c, TST-Q-09, TST-OPS-04).
+ * Real-Postgres integration tests (TST-DB-05…09, TST-FIN-03d, TST-SEC-04c, TST-Q-09, TST-OPS-04, TST-EVD-08).
  * Skipped unless GSG_TEST_PG_URL points at a disposable Postgres server whose
  * user may create databases, e.g. postgres://gsg@127.0.0.1:55432/postgres.
  * Never point it at a shared or production server: the test creates and drops
@@ -124,6 +124,27 @@ process.exit(0);`;
   assert.deepEqual(read({ VERCEL_ENV: "production", DATABASE_URL: dbUrl(PROD) }), { status: 200, environment: "production", source: "neon", label: "production", refusal: null, secret: false });
   assert.deepEqual(read({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(BRANCH) }), { status: 200, environment: "preview", source: "neon", label: "copy-of-production", refusal: null, secret: false });
   assert.deepEqual(read({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(PROD) }), { status: 200, environment: "preview", source: "pglite", label: null, refusal: "production_database_outside_production", secret: false });
+});
+
+test("TST-EVD-08 migration 0009 applies over legacy-labelled rows, keeps them, and refuses new ones", { skip }, () => {
+  psql("alter table gsg_menu drop constraint if exists gsg_menu_evidence_known", PROD);
+  psql("insert into gsg_place (id, name) values ('legacy-evd', 'legacy') on conflict do nothing; insert into gsg_menu (place_id, evidence, note, orders_json, expires_at) values ('legacy-evd', 'VERIFIED', '', '[]', now()) on conflict (place_id) do nothing", PROD);
+  execFileSync("psql", [dbUrl(PROD), "-v", "ON_ERROR_STOP=1", "-q", "-f", "migrations/0009_evidence_items.sql"], { cwd, encoding: "utf8" });
+  execFileSync("psql", [dbUrl(PROD), "-v", "ON_ERROR_STOP=1", "-q", "-f", "migrations/0009_evidence_items.sql"], { cwd, encoding: "utf8" });
+  assert.equal(psql("select convalidated from pg_constraint where conname = 'gsg_menu_evidence_known'", PROD), "f", "NOT VALID: existing rows are not checked");
+  assert.equal(psql("select evidence from gsg_menu where place_id = 'legacy-evd'", PROD), "VERIFIED", "legacy row kept for forensics");
+  assert.throws(() => psql("update gsg_menu set note = 'x' where place_id = 'legacy-evd'", PROD), /gsg_menu_evidence_known/, "a legacy row cannot be rewritten under its old label");
+  assert.throws(() => psql("insert into gsg_place (id, name) values ('legacy-2', 'l') on conflict do nothing; insert into gsg_menu (place_id, evidence, note, orders_json, expires_at) values ('legacy-2', 'GSG_VERIFIED', '', '[]', now())", PROD), /gsg_menu_evidence_known/);
+  assert.throws(
+    () => psql("insert into gsg_menu_item (menu_key, version, item_id, title, evidence, identity, source_url, retrieved_at, expires_at, order_json) values ('legacy-evd', 1, 'x', 'X', 'OFFICIAL_ESTABLISHMENT', 'chain-listing', 'https://x.example', now(), now() + interval '1 day', '{}')", PROD),
+    /gsg_item_listing_never_official|gsg_item_official_tied/,
+  );
+  // The owner-run restore still works after 0009 and leaves the check in place.
+  psql("delete from gsg_menu where place_id = 'legacy-evd'; insert into gsg_menu_quarantine (place_id, evidence, note, orders_json, reason) values ('legacy-evd', 'VERIFIED', 'q', '[]', 'pre_phase1_evidence_label')", PROD);
+  execFileSync("psql", [dbUrl(PROD), "-v", "ON_ERROR_STOP=1", "-q", "-f", "scripts/sql/restore-0003-quarantined-menus.sql"], { cwd, encoding: "utf8" });
+  assert.equal(psql("select evidence from gsg_menu where place_id = 'legacy-evd'", PROD), "VERIFIED", "restored");
+  assert.equal(psql("select convalidated from pg_constraint where conname = 'gsg_menu_evidence_known'", PROD), "f", "check restored, NOT VALID");
+  psql("delete from gsg_menu where place_id = 'legacy-evd'; delete from gsg_menu_quarantine where place_id = 'legacy-evd'", PROD);
 });
 
 test("TST-DB-09 the deleting draft of 0003 (056e912) is fully reversible with the restore script", { skip }, () => {

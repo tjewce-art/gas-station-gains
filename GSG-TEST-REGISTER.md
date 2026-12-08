@@ -20,8 +20,8 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-CMD-04 | `eslint .` | FAIL, 7 errors / 16 warnings | PASS: 0 errors, 6 warnings (React hook dependency hints in `index.tsx`); `archive/` excluded |
 | TST-CMD-05 | `npm run test:legacy-platform` (`node --test 'scripts/**/*.test.mjs'`) | 197: 184 pass / 13 fail | 197: 184 pass / 13 fail, **same IDs** as the audit (27, 28, 29, 89, 101, 105, 106, 107, 109, 110, 115, 134, 196). Grok-script tests updated to the new rule and pass |
 | TST-CMD-06 | `npm run test:template` | 59/59 PASS (run separately) | 59/59 PASS |
-| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS; **69/69 PASS** after the durable-limits commit (2026-12-08); **OC-4 (2026-12-08, docs commit after `6019424`): 99 tests, 90 PASS, 0 FAIL, 9 skipped** (the real-Postgres file skips without `GSG_TEST_PG_URL`) |
-| TST-CMD-09 | `npm run test:pg` with `GSG_TEST_PG_URL` (local PostgreSQL 16.15) | — | **9/9 PASS** 2026-12-08 (TST-DB-05…09, TST-FIN-03d/TST-SEC-04c, TST-Q-09, TST-OPS-04, cleanup). Neon not tested |
+| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS; **69/69 PASS** after the durable-limits commit (2026-12-08); **OC-4 (2026-12-08, docs commit after `6019424`): 99 tests, 90 PASS, 0 FAIL, 9 skipped** (the real-Postgres file skips without `GSG_TEST_PG_URL`); **DEC-028: 108 tests, 98 PASS, 0 FAIL, 10 skipped** |
+| TST-CMD-09 | `npm run test:pg` with `GSG_TEST_PG_URL` (local PostgreSQL 16.15) | — | **9/9 PASS** 2026-12-08 (TST-DB-05…09, TST-FIN-03d/TST-SEC-04c, TST-Q-09, TST-OPS-04, cleanup); **10/10 PASS** after DEC-028 (adds TST-EVD-08). Neon not tested |
 | TST-CMD-07 | Browser smoke, dev server, Playwright headless Chromium at 360, 390, 430 px | Renders; honest map-failure message; one console error (Google Fonts blocked) | PASS at all three widths: no console errors, no horizontal overflow, no grok.com script, state defaults to "Choose a state (optional)", restored session shows only sourced meals (legacy board meal hidden), evidence label, "listed price", "—" for unknown carbs/fat, no invented add-on. Live town search: "The town search did not answer." (providers blocked by the session network). An earlier run on `76c1682` found the page crashing (node:dns in the client bundle); fixed in `988ab21` |
 
 **Note on #27/#28:** these template tests read `AGENTS.md` for Grok skill text. They failed before the change and still fail after `AGENTS.md` was replaced. They test retired Grok scaffolding and are removed together with it in Phase 2 (ENG-08). Their failure is not a GSG defect.
@@ -229,3 +229,17 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-PERF-26f | Harness `scripts/measure/beta-timing.mjs`: emulated Pixel 7, 4x CPU, slow 4G, concurrency 4, against the production build; runs tagged `synthetic` in the report | PERF-26 | PASS 2026-12-08 as a harness check only: discovery was blocked by the session network, so every run ended at the discovery error. **No performance figures.** |
 | TST-PERF-26g | Live beta figures: p50/p95/p99 of `first_useful_ms` and `complete_ms` on real phones, cold and warm, chains and independents, Quick and Lunch, with concurrent customers | PERF-10…16, PERF-26 | BLOCKED: needs a beta with an isolated database and live providers (O-DEC-04, O-DEC-18) |
 
+## 13. Database-level evidence enforcement (OC-4 §7; DEC-028; EVD-03)
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-EVD-01 | A complete evidence record is stored and served in ranked order; the database computes source host and applicability | EVD-03 | PASS 2026-12-08 |
+| TST-EVD-02 | The database refuses meals with no source URL, a non-http or relative URL, no identity, no or unparseable retrieval time, a blank title, `INSUFFICIENT`, a legacy label or an unknown identity; the complete one is served | EVD-03, INT-24 | PASS 2026-12-08 |
+| TST-EVD-03 | A chain listing marked official is refused; an official establishment menu with name-only identity is refused; an official chain menu without (or with blank) scope is refused | EVD-02, CHN-04 | PASS 2026-12-08 |
+| TST-EVD-04 | Database-computed applicability equals the app's `applicabilityOf`; a writer cannot set it | DEC-025 | PASS 2026-12-08 |
+| TST-EVD-05 | Served evidence, identity, source and scope come from the checked columns even if the stored JSON is altered; updates are checked too | EVD-03 | PASS 2026-12-08 |
+| TST-EVD-06 | A new menu version replaces the old; a 30-day-old official read has expired and is not served unless stale reads are allowed | EVD-03, RES-04 | PASS 2026-12-08 |
+| TST-EVD-07 | `gsg_menu` refuses a pre-Phase-1 label on a new write | INT-14 | PASS 2026-12-08 |
+| TST-EVD-08 | Real Postgres: migration 0009 applies (twice, idempotent) over a database holding a legacy-labelled row, keeps it, refuses rewriting it or adding new ones; the owner-run restore script still restores and puts the check back | INT-14, INT-15 | PASS 2026-12-08 (local PostgreSQL 16) |
+| TST-EVD-09 | A menu stored before 0009 is checked once on first read; only passing meals are served; no second backfill; broken JSON yields nothing | EVD-03 | PASS 2026-12-08 |
+| TST-EVD-10 | Real `food-store` path through Vite SSR on PGLite: an old-style menu with one valid meal, one without retrieval time and one forged official chain listing serves only the valid meal; rejections logged | EVD-03, INT-24 | PASS 2026-12-08 (manual run; menu read 10 ms) |

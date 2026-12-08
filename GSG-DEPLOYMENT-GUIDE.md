@@ -82,12 +82,13 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 ### Migration 0004 (durable limits)
 `migrations/0004_durable_limits.sql` adds two tables (`gsg_rate_window`, `gsg_provider_spend`). Additive only; nothing existing changes. Preview builds skip it (DEC-019). Until it is applied to a Neon database, shared rate limits fail open and paid reservations fail closed, so a missing table can never cause paid spend.
 
-### Migrations 0005–0008 (OC-4)
+### Migrations 0005–0009 (OC-4)
 All additive; nothing existing changes. They apply in production on the next production deploy, and in Preview only against an isolated database (`GSG_DB_ISOLATED=1`).
 - `0005_environment_label.sql`: `gsg_environment` label row (production / preview) with a host fingerprint (DEC-024).
 - `0006_chain_applicability.sql`: `gsg_chain_scope`, `gsg_chain_location` (DEC-025).
 - `0007_research_queue.sql`: `gsg_research_queue`, `gsg_worker_slot` (DEC-026). The older `gsg_research_job` table is kept for history and no longer used.
 - `0008_timing.sql`: `gsg_timing` real-device timing samples (DEC-027).
+- `0009_evidence_items.sql`: `gsg_menu_item` (one checked evidence record per served meal), view `gsg_servable_item`, and a `NOT VALID` check on `gsg_menu.evidence` (DEC-028). Safe on a production database that still holds legacy rows (TST-EVD-08).
 
 ### Operational endpoints (OC-4)
 | Endpoint | Purpose | Access |

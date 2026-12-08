@@ -169,7 +169,7 @@ Run this only if both are true:
 - §2 shows `DATABASE_URL` set for Preview, pointing at the production database;
 - the production site (code on `main`) shows fewer saved menus since 2026-12-08.
 
-**Do not run it until you have approved it explicitly** (owner Phase 1 review). When approved, run `scripts/sql/restore-0003-quarantined-menus.sql` against that database (Neon SQL editor). Run the read-only count queries at the bottom of the file first. The script only inserts missing rows (`on conflict do nothing`); it never overwrites or deletes. It was tested on a real Postgres 16 server against an exact reproduction of the draft migration: every deleted row came back with all columns identical (TST-DB-09).
+**Do not run it until you have approved it explicitly** (owner Phase 1 review). When approved, run `scripts/sql/restore-0003-quarantined-menus.sql` against that database (Neon SQL editor). Run the read-only count queries at the bottom of the file first. The script only inserts missing rows (`on conflict do nothing`); it never overwrites or deletes. It runs as one transaction, and it still works after migration 0009 (DEC-028) has been applied (TST-EVD-08). It was tested on a real Postgres 16 server against an exact reproduction of the draft migration: every deleted row came back with all columns identical (TST-DB-09).
 
 ## 5. Archive tag (O-DEC-02)
 

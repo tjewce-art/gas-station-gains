@@ -10,7 +10,7 @@ A meal reaches a customer only if there is a recorded evidence item showing that
 | Layer | Enforcement | Code location (target) |
 |---|---|---|
 | Ingestion | Identity verification, extraction validation, evidence classification, unknown ≠ 0 | `menu-stages.ts`, `source-discovery.ts`, `menu-intel.ts` |
-| Storage | Schema rejects menu items without an evidence row; quarantine table is never read by servers | `migrations/`, `food-store.ts` |
+| Storage | **Implemented (DEC-028, migration 0009):** every served meal is a `gsg_menu_item` row whose evidence record Postgres checks on insert and update (see §4a); a meal that fails is refused by the database and never served. Quarantine table is never read by servers | `migrations/0009_evidence_items.sql`, `evidence-store.ts`, `food-store.ts` |
 | Retrieval | Server functions return only items whose evidence class is servable and unexpired; place resolved server-side | `nearby.ts`, `food-store.ts` |
 | Presentation | Displays evidence class and source; never shows pending research as qualifying; client holds no menu data of its own | `index.tsx`; `src/data/*` boards removed from client bundle |
 
@@ -30,6 +30,24 @@ Each record holds:
 - `extractor_version`
 
 Each menu item references ≥ 1 evidence record. Each nutrition and price value carries its own status and source.
+
+### 4a. What the database enforces today (DEC-028)
+
+| Target field | `gsg_menu_item` column | Database rule |
+|---|---|---|
+| `establishment_id` / `chain_id` | `menu_key` (server place id, or `chain:<slug>`) | References a `gsg_menu` row |
+| `scope` | `scope` | Required (non-blank) for `OFFICIAL_CHAIN_APPLICABLE` |
+| `source_url` | `source_url` | Required; must be `http(s)://host…` |
+| `source_domain` | `source_host` | **Computed by the database** from the URL |
+| `evidence_class` | `evidence` | One of the four servable classes; `INSUFFICIENT` and legacy labels refused |
+| `verification_method` | `identity` | Required; one of `official-domain`, `linked-from-official`, `name-and-locality`, `chain-listing` |
+| `verification_status` | `applicability` | **Computed by the database:** `chain_verified`, `chain_unconfirmed` or `establishment` (DEC-025) |
+| `retrieved_at`, `expires_at` | same | Both required; expiry after retrieval; expiry runs from retrieval by class (14 / 7 / 3 days) |
+| `excerpt` | `excerpt` | Column exists; not yet filled |
+
+Cross-field rules: a `chain-listing` is never `OFFICIAL_*`; `OFFICIAL_ESTABLISHMENT` needs `official-domain` or `linked-from-official`. The served evidence, identity, source, scope and retrieval time are read from these checked columns, never from the stored JSON. `gsg_menu.evidence` refuses legacy labels on new writes (`NOT VALID`: rows already stored are kept for forensics, never served).
+
+Not yet in the schema: `source_identity` as a name, `content_hash`, `extractor_version`, several evidence records per item, and per-value nutrition and price sources.
 
 ## 5. Prohibited (permanent)
 - Cuisine templates, usual orders, hand-written chain or convenience boards, invented prices, invented modifications.

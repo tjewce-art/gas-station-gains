@@ -6,7 +6,9 @@
  * - Chain menus are stored once under `chain:<slug>` and reused for every
  *   location and every customer.
  * - Only servable evidence is ever read back. Rows with pre-Phase-1 evidence
- *   labels are moved to gsg_menu_quarantine by migration 0003, never served.
+ *   labels are copied to gsg_menu_quarantine by migration 0003, never served.
+ * - Meals are served only from gsg_menu_item, whose evidence rules the database
+ *   enforces (evidence-store.ts, migration 0009, DEC-028).
  * - The customer never waits more than the inline budget; anything found is
  *   written as it arrives and later requests read it.
  * - The local research index (index-store, data/gsg-index.sqlite) is not read
@@ -14,10 +16,11 @@
  */
 import { publicNote } from "./copy";
 import { getSql } from "./db";
+import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dailyBudgetUsd, dayKey, globalResearchPerMinute, hitWindow, spentToday, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
-import { isServableEvidence, type Order } from "./order";
+import { isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
 import { claim, complete, enqueue, fail, heartbeat, queueSettings, queueSnapshot, status, workerId, type Job, type JobMode } from "./research-queue";
 
@@ -30,30 +33,26 @@ export function inlineBudgetMs() {
   return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 15_000) : 9000;
 }
 
-export function ttlMs(evidence: string) {
-  if (evidence === "OFFICIAL_ESTABLISHMENT" || evidence === "OFFICIAL_CHAIN_APPLICABLE") return 14 * 24 * 60 * 60 * 1000;
-  if (evidence === "SECONDARY_SOURCED") return 7 * 24 * 60 * 60 * 1000;
-  if (evidence === "INDEPENDENT_EVIDENCE") return 3 * 24 * 60 * 60 * 1000;
-  return 6 * 60 * 60 * 1000;
-}
+export { ttlMs };
 
 /** The shared key for an establishment's menu: chain menus are shared by every location. */
 export function researchKey(place: Pick<DiscoveredPlace, "id" | "menuSlug">) {
   return place.menuSlug ? `chain:${place.menuSlug}` : place.id;
 }
 
-type Row = { evidence: string; note: string; source_url: string | null; orders_json: string; expires_at: string };
+type Row = { evidence: string; note: string; source_url: string | null; orders_json: string; expires_at: string; version: number };
 
 async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch | null> {
   const sql = await getSql();
-  const rows = await sql.query<Row>("select evidence, note, source_url, orders_json, expires_at from gsg_menu where place_id = $1", [key]);
+  const rows = await sql.query<Row>("select evidence, note, source_url, orders_json, expires_at, version from gsg_menu where place_id = $1", [key]);
   const row = rows[0];
   if (!row) return null;
   const known = isServableEvidence(row.evidence) || row.evidence === "INSUFFICIENT";
   if (!known) return null; // pre-Phase-1 label: never served
   const expired = new Date(row.expires_at).getTime() <= Date.now();
   if (!allowStale && (row.evidence === "INSUFFICIENT" || expired)) return null;
-  const orders = (JSON.parse(row.orders_json) as Order[]).filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
+  // Served only from rows the database checked; older menus are checked once on first read.
+  const orders = await itemsWithBackfill(key, Number(row.version) || 1, row.orders_json, { allowStale });
   return {
     evidence: (orders.length ? row.evidence : "INSUFFICIENT") as MenuResearch["evidence"],
     note: row.note,
@@ -81,12 +80,15 @@ async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResear
   const orders = result.orders.filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
   const evidence = orders.length ? result.evidence : "INSUFFICIENT";
   const expires = new Date(Date.now() + ttlMs(evidence)).toISOString();
-  await sql.query(
+  const saved = await sql.query<{ version: number }>(
     `insert into gsg_menu (place_id, evidence, note, source_url, orders_json, researched_at, expires_at, version)
      values ($1, $2, $3, $4, $5, now(), $6, 1)
-     on conflict (place_id) do update set evidence = excluded.evidence, note = excluded.note, source_url = excluded.source_url, orders_json = excluded.orders_json, researched_at = now(), expires_at = excluded.expires_at, version = gsg_menu.version + 1`,
+     on conflict (place_id) do update set evidence = excluded.evidence, note = excluded.note, source_url = excluded.source_url, orders_json = excluded.orders_json, researched_at = now(), expires_at = excluded.expires_at, version = gsg_menu.version + 1
+     returning version`,
     [key, evidence, result.note, result.sourceUrl ?? null, JSON.stringify(orders), expires],
   );
+  const stored = await storeItems(key, Number(saved[0]?.version) || 1, orders);
+  if (stored.rejected.length > 0) recordMetric("evidence_rejected", stored.rejected.length, { chain: key.startsWith("chain:") });
 }
 
 async function recordSpend(usd: number) {
