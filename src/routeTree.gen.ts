@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiTimingRouteImport } from './routes/api/timing'
 import { Route as ApiResearchDrainRouteImport } from './routes/api/research/drain'
+import { Route as ApiTimingReportRouteImport } from './routes/api/timing.report'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -23,39 +25,72 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTimingRoute = ApiTimingRouteImport.update({
+  id: '/api/timing',
+  path: '/api/timing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiResearchDrainRoute = ApiResearchDrainRouteImport.update({
   id: '/api/research/drain',
   path: '/api/research/drain',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTimingReportRoute = ApiTimingReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => ApiTimingRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health' | '/api/research/drain'
+  fullPaths:
+    | '/'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/research/drain'
+    | '/api/timing/report'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/health' | '/api/research/drain'
-  id: '__root__' | '/' | '/api/health' | '/api/research/drain'
+  to:
+    | '/'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/research/drain'
+    | '/api/timing/report'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/research/drain'
+    | '/api/timing/report'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiTimingRoute: typeof ApiTimingRouteWithChildren
   ApiResearchDrainRoute: typeof ApiResearchDrainRoute
 }
 
@@ -75,6 +110,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/timing': {
+      id: '/api/timing'
+      path: '/api/timing'
+      fullPath: '/api/timing'
+      preLoaderRoute: typeof ApiTimingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/research/drain': {
       id: '/api/research/drain'
       path: '/api/research/drain'
@@ -82,12 +124,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiResearchDrainRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/timing/report': {
+      id: '/api/timing/report'
+      path: '/report'
+      fullPath: '/api/timing/report'
+      preLoaderRoute: typeof ApiTimingReportRouteImport
+      parentRoute: typeof ApiTimingRoute
+    }
   }
 }
+
+interface ApiTimingRouteChildren {
+  ApiTimingReportRoute: typeof ApiTimingReportRoute
+}
+
+const ApiTimingRouteChildren: ApiTimingRouteChildren = {
+  ApiTimingReportRoute: ApiTimingReportRoute,
+}
+
+const ApiTimingRouteWithChildren = ApiTimingRoute._addFileChildren(
+  ApiTimingRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiTimingRoute: ApiTimingRouteWithChildren,
   ApiResearchDrainRoute: ApiResearchDrainRoute,
 }
 export const routeTree = rootRouteImport

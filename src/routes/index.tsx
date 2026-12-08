@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
 import { findNearby, findTown, loadPlaceMenu, preloadStateMenus, type NearbyPlace } from "@/lib/nearby";
@@ -38,16 +39,25 @@ const MAX_BLOCKING_MS = 15_000;
 const CHECKING = "Checking this restaurant's menu.";
 const STILL_CHECKING = "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
 
-type ClientMetric = { name: string; ms: number; at: number };
+type ClientMetric = { name: string; ms: number; at: number } & BeaconTags;
 
-/** Client timing marks for the speed targets. Read them from window.__gsgPerf in the browser console. */
-function mark(name: string, ms: number) {
+/** Metrics reported to /api/timing for the real-device p50/p95/p99 report (src/lib/timing.ts). */
+const REPORTED = new Set(["discovery_ms", "first_useful_ms", "complete_ms", "menu_open_ms", "menu_switch_ms", "filter_ms"]);
+
+/**
+ * Client timing marks for the speed targets. Read them from window.__gsgPerf in the
+ * browser console; reported metrics are also sent, without location, to /api/timing.
+ */
+function mark(name: string, ms: number, tags: BeaconTags = {}) {
   if (typeof window === "undefined") return;
   const holder = window as unknown as { __gsgPerf?: ClientMetric[] };
   const list = (holder.__gsgPerf ??= []);
-  list.push({ name, ms: Math.round(ms), at: Date.now() });
+  list.push({ name, ms: Math.round(ms), at: Date.now(), ...tags });
   if (list.length > 200) list.shift();
+  if (REPORTED.has(name)) sendTiming(name, ms, tags);
 }
+
+type SearchTiming = { gen: number; started: number; lane: "quick" | "lunch"; useful: boolean; done: boolean; results: number; gaveUp: boolean };
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -110,6 +120,9 @@ function Home() {
   const researchState = useRef<Record<string, MenuResult["research"]>>({});
   const inFlight = useRef<Set<string>>(new Set());
   const openedAt = useRef<{ id: string; at: number; cached: boolean } | null>(null);
+  const searchTiming = useRef<SearchTiming | null>(null);
+  /** Places whose menu had to be researched (not already stored) during this search: "cold". */
+  const coldIds = useRef<Set<string>>(new Set());
   const nearbyRef = useRef(nearby);
   nearbyRef.current = nearby;
   const nearIdRef = useRef(nearId);
@@ -255,13 +268,15 @@ function Home() {
   function runSearch(lat: number, lng: number, label = "") {
     const gen = ++searchGen.current;
     const started = performance.now();
+    searchTiming.current = { gen, started, lane: laneRef.current, useful: false, done: false, results: 0, gaveUp: false };
+    coldIds.current = new Set();
     setLocError("");
     if (label) setLocLabel(label);
     setLocStatus("loading");
     findNearby({ data: { lat, lng } })
       .then((result) => {
         if (gen !== searchGen.current) return;
-        mark("discovery_ms", performance.now() - started);
+        mark("discovery_ms", performance.now() - started, { lane: laneRef.current, outcome: result.places.length > 0 ? "ok" : result.error ? "error" : "none" });
         if (result.error && result.places.length === 0) {
           setLocStatus("error");
           setLocError(result.error);
@@ -387,6 +402,14 @@ function Home() {
           ? "This menu is taking longer than expected. Open it again later."
           : COPY.unavailable;
     const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
+    if (result.orders.length === 0 && (result.pending || result.research === "active" || result.research === "queued")) {
+      for (const id of ids) coldIds.current.add(id);
+    }
+    const timing = searchTiming.current;
+    if (timing && timing.gen === searchGen.current) {
+      timing.results += 1;
+      if (result.pending && expired) timing.gaveUp = true;
+    }
     for (const id of ids) {
       menuCache.current[id] = { orders, note };
       researchState.current[id] = result.research;
@@ -484,9 +507,42 @@ function Home() {
     const opened = openedAt.current;
     if (!opened || !near || opened.id !== near.id || shownOrders.length === 0) return;
     const ms = performance.now() - opened.at;
-    window.requestAnimationFrame(() => mark(opened.cached ? "menu_switch_cached_ms" : "menu_first_result_ms", ms));
+    const tags: BeaconTags = {
+      kind: near.menuSlug ? "chain" : "independent",
+      lane: near.lane === "quick" ? "quick" : "lunch",
+      cache: opened.cached || !coldIds.current.has(near.id) ? "warm" : "cold",
+    };
+    window.requestAnimationFrame(() => mark(opened.cached ? "menu_switch_ms" : "menu_open_ms", ms, tags));
     openedAt.current = null;
   }, [near?.id, shownOrders.length]);
+
+  // Search timing: first location-confirmed recommendation, then every prefetched menu settled.
+  useEffect(() => {
+    const timing = searchTiming.current;
+    if (!timing || timing.done || timing.gen !== searchGen.current || !nearby?.length) return;
+    const elapsed = performance.now() - timing.started;
+    const confirmed = nearby.filter((place) => (menuCache.current[place.id]?.orders ?? []).some(isLocationConfirmed));
+    if (!timing.useful && confirmed.length > 0) {
+      timing.useful = true;
+      const first = confirmed.find((place) => !coldIds.current.has(place.id)) ?? confirmed[0];
+      const tags: BeaconTags = { lane: timing.lane, kind: first.menuSlug ? "chain" : "independent", cache: coldIds.current.has(first.id) ? "cold" : "warm", outcome: "ok" };
+      window.requestAnimationFrame(() => mark("first_useful_ms", elapsed, tags));
+    }
+    const prefetchable = nearby.some((place) => place.foodService !== "none");
+    if (working.length > 0 || (prefetchable && timing.results === 0)) return;
+    timing.done = true;
+    const researched = nearby.filter((place) => menuCache.current[place.id]);
+    const chains = researched.some((place) => place.menuSlug);
+    const independents = researched.some((place) => !place.menuSlug);
+    const tags: BeaconTags = {
+      lane: timing.lane,
+      kind: chains && independents ? "mixed" : chains ? "chain" : "independent",
+      cache: researched.some((place) => coldIds.current.has(place.id)) ? "cold" : "warm",
+      outcome: timing.gaveUp ? "timeout" : timing.useful ? "ok" : "none",
+    };
+    if (!timing.useful) mark("first_useful_ms", elapsed, { ...tags, outcome: "none" });
+    mark("complete_ms", elapsed, tags);
+  }, [menuTick, working, nearby]);
 
   // Polling: a few pending places per tick, the open one first. Stops after the give-up window.
   const workingRef = useRef(working);
