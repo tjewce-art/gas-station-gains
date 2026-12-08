@@ -52,10 +52,17 @@ function zipCode(query: string) {
 
 async function zipIndexLoad() {
   if (zipIndex) return zipIndex;
-  const { readFile } = await import("node:fs/promises");
-  const raw = await readFile(new URL("../data/us-zips.json", import.meta.url), "utf8");
-  zipIndex = JSON.parse(raw) as Record<string, ZipRow>;
-  return zipIndex;
+  try {
+    const { readFile } = await import("node:fs/promises");
+    const raw = await readFile(new URL("../data/us-zips.json", import.meta.url), "utf8");
+    zipIndex = JSON.parse(raw) as Record<string, ZipRow>;
+    return zipIndex;
+  } catch {
+    // The serverless bundle does not keep the JSON next to the compiled file.
+    const bundled = (await import("../data/us-zips.json")) as { default?: Record<string, ZipRow> } | Record<string, ZipRow>;
+    zipIndex = ("default" in bundled && bundled.default ? bundled.default : bundled) as Record<string, ZipRow>;
+    return zipIndex;
+  }
 }
 
 export async function geocodePlace(query: string): Promise<{ lat: number; lng: number; label: string } | null> {
