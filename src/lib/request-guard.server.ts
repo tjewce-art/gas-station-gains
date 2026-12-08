@@ -1,5 +1,6 @@
 import { getRequestHeader, getRequestIP } from "@tanstack/react-start/server";
-import { enforce } from "./rate-limit";
+import { takeShared } from "./durable-limits";
+import { enforce, RateLimitError } from "./rate-limit";
 
 /**
  * Server-only (`.server.ts`): reads the caller's address for rate limiting.
@@ -17,6 +18,13 @@ export function clientKey() {
   return (forwarded || real || ip || "unknown").slice(0, 64);
 }
 
-export function guard(action: string) {
-  enforce(clientKey(), action);
+/**
+ * Per-instance token bucket first (cheap, no I/O), then the shared limit across
+ * instances for actions that cause outbound work (SEC-04). Saved-menu reads
+ * ("menu") have no shared limit, so they never wait on the database.
+ */
+export async function guard(action: string) {
+  const key = clientKey();
+  enforce(key, action);
+  if (!(await takeShared(key, action))) throw new RateLimitError();
 }

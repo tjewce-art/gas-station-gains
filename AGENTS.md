@@ -36,6 +36,7 @@
 **Money**
 - No paid services, purchased menu databases or unapproved API spend.
 - Do not set paid-provider keys (e.g. Google Places, xAI) without a decision-log entry.
+- Any new paid call must reserve its cost first with `reservePaidCall` (`src/lib/durable-limits.ts`); never call a paid API without a successful reservation.
 
 **Security**
 - Never commit secrets. Never trust client-supplied URLs or establishment identifiers: the client sends only `{id, lat, lng}` and the server resolves the place (`place-registry.ts`).
@@ -93,6 +94,7 @@
 |---|---|
 | UI (single route) | `src/routes/index.tsx` |
 | Server functions | `src/lib/nearby.ts` (+ `request-guard.server.ts`, `rate-limit.ts`, `place-registry.ts`) |
+| Durable limits and paid-spend ledger | `src/lib/durable-limits.ts` (every paid call goes through `reservePaidCall`; migration 0004) |
 | Shared types and evidence classes | `src/lib/order.ts` |
 | Safe outbound fetching | `src/lib/safe-fetch.ts` |
 | Metrics | `src/lib/perf.ts` (server), `window.__gsgPerf` (client marks in `index.tsx`) |

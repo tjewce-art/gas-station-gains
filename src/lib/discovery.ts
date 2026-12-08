@@ -297,8 +297,19 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
   } catch {
     chains = [];
   }
+  // Each paid call reserves its estimated cost in the durable ledger first (FIN-03, FIN-07).
+  // Without a durable database, or once the daily cap is reached, no paid call is made.
+  const { reservePaidCall } = await import("./durable-limits.ts");
+  const perCall = Number(process.env.GSG_GOOGLE_PLACES_USD_PER_CALL ?? "0.035");
+  const allowed: typeof groups = [];
+  for (const group of groups) {
+    const reservation = await reservePaidCall({ provider: "google-places", usd: Number.isFinite(perCall) && perCall >= 0 ? perCall : 0.035 });
+    if (reservation.ok) allowed.push(group);
+    else break;
+  }
+  if (!allowed.length) return null;
   await Promise.all(
-    groups.map(async (group) => {
+    allowed.map(async (group) => {
     try {
       const response = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
         method: "POST",

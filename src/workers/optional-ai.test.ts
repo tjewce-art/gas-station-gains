@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { aiCandidateUrls, aiConfig, parseCandidateUrls, resetAiUsage, type AiConfig } from "./optional-ai/ai-candidate-urls.ts";
 
+/** Stands in for the durable ledger, which is tested in durable-limits.test.ts. */
+const reserve = async () => true;
+
 const PLACE = { name: "Harbor Grill", detail: "Port Jefferson, NY", lat: 40.95, lng: -73.07 };
 const ON: AiConfig = { enabled: true, apiKey: "test", dailyCalls: 2, concurrency: 1, timeoutMs: 1000, model: "test-model" };
 
@@ -29,12 +32,32 @@ test("TST-AI-07 the daily budget caps calls regardless of demand", async () => {
     called += 1;
     return "https://harborgrill.example/menu";
   };
-  for (let i = 0; i < 5; i += 1) await aiCandidateUrls(PLACE, { config: ON, transport });
+  for (let i = 0; i < 5; i += 1) await aiCandidateUrls(PLACE, { config: ON, transport, reserve });
   assert.equal(called, 2);
 });
 
 test("TST-AI-09 an AI outage returns nothing and never throws", async () => {
   resetAiUsage();
-  const out = await aiCandidateUrls(PLACE, { config: ON, transport: async () => { throw new Error("provider down"); } });
+  const out = await aiCandidateUrls(PLACE, { config: ON, reserve, transport: async () => { throw new Error("provider down"); } });
   assert.deepEqual(out, []);
+});
+
+test("TST-FIN-03b without a durable database the AI call is refused before it is made", async () => {
+  resetAiUsage();
+  let called = 0;
+  // Default reservation: this test process has no DATABASE_URL, so the store is PGLite (not durable).
+  const out = await aiCandidateUrls(PLACE, { config: ON, transport: async () => { called += 1; return "https://harborgrill.example/menu"; } });
+  assert.deepEqual(out, []);
+  assert.equal(called, 0);
+});
+
+test("TST-FIN-07a a refused reservation means no provider call and no budget used", async () => {
+  resetAiUsage();
+  let called = 0;
+  const transport = async () => { called += 1; return "https://harborgrill.example/menu"; };
+  await aiCandidateUrls(PLACE, { config: ON, transport, reserve: async () => false });
+  assert.equal(called, 0);
+  await aiCandidateUrls(PLACE, { config: ON, transport, reserve });
+  await aiCandidateUrls(PLACE, { config: ON, transport, reserve });
+  assert.equal(called, 2, "refused reservations do not consume the in-process daily count");
 });

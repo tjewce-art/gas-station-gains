@@ -21,8 +21,9 @@ function toNearby(place: DiscoveredPlace): NearbyPlace {
 }
 
 async function guard(action: string) {
-  const { guard: check } = await import("./request-guard.server");
-  check(action);
+  const { guard: check, clientKey } = await import("./request-guard.server");
+  await check(action);
+  return clientKey();
 }
 
 export async function lookupNearby(lat: number, lng: number): Promise<NearbyResponse> {
@@ -81,10 +82,10 @@ export const loadPlaceMenu = createServerFn({ method: "POST" })
     return { id: data.id, lat: data.lat, lng: data.lng };
   })
   .handler(async ({ data }) => {
-    await guard("menu");
+    const client = await guard("menu");
     const place = await resolvePlace(data);
     if (!place) {
       return { evidence: "INSUFFICIENT" as const, orders: [], note: "This place could not be confirmed. Search the area again.", pending: false };
     }
-    return sharedResearch(place);
+    return sharedResearch(place, { clientKey: client });
   });

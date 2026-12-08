@@ -14,6 +14,7 @@
  */
 import { publicNote } from "./copy";
 import { getSql } from "./db";
+import { dailyBudgetUsd, dayKey, globalResearchPerMinute, hitWindow, spentToday, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
 import { isServableEvidence, type Order } from "./order";
@@ -25,15 +26,6 @@ const inflight = new Map<string, Promise<MenuResearch>>();
 export function inlineBudgetMs() {
   const raw = Number(process.env.GSG_INLINE_RESEARCH_MS ?? "9000");
   return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 15_000) : 9000;
-}
-
-function budgetUsd() {
-  const raw = Number(process.env.GSG_DAILY_RESEARCH_BUDGET_USD ?? "10");
-  return Number.isFinite(raw) && raw > 0 ? raw : 10;
-}
-
-function dayKey() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 export function ttlMs(evidence: string) {
@@ -95,12 +87,6 @@ async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResear
   );
 }
 
-async function spentToday() {
-  const sql = await getSql();
-  const rows = await sql.query<{ estimated_usd: number }>("select estimated_usd from gsg_spend_day where day = $1", [dayKey()]);
-  return Number(rows[0]?.estimated_usd ?? 0);
-}
-
 async function recordSpend(usd: number) {
   if (!(usd > 0)) return;
   const sql = await getSql();
@@ -136,9 +122,8 @@ async function researchOnce(key: string, place: DiscoveredPlace): Promise<MenuRe
     return (await readMenu(key, true)) ?? { evidence: "INSUFFICIENT", orders: [], note: "Checking this menu." };
   }
   try {
-    if ((await spentToday()) >= budgetUsd()) {
-      return (await readMenu(key, true)) ?? { evidence: "INSUFFICIENT", orders: [], note: "Menu information currently unavailable." };
-    }
+    // No blanket budget check here: free research continues when the paid cap is
+    // reached. Each paid call reserves its own cost first (durable-limits.ts, FIN-07).
     const started = Date.now();
     let firstAt = 0;
     const result = await researchPlace(place, async (partial) => {
@@ -169,7 +154,7 @@ function withPending(result: MenuResearch, pending: boolean, note?: string): Men
  * Cached: immediately. Otherwise research runs (once, shared) and the request waits
  * at most the inline budget before answering "still researching".
  */
-export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch & { pending: boolean }> {
+export async function kickResearch(place: DiscoveredPlace, options: { clientKey?: string } = {}): Promise<MenuResearch & { pending: boolean }> {
   const started = Date.now();
   const key = researchKey(place);
   const fresh = await readMenu(key, false);
@@ -183,6 +168,16 @@ export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch
   }
   let job = inflight.get(key);
   if (!job) {
+    // Starting new research causes outbound requests: limit it per client and
+    // globally, across instances (SEC-04). Cached reads above are never limited.
+    const allowed =
+      (options.clientKey === undefined || (await takeShared(options.clientKey, "research"))) &&
+      (await hitWindow("global|research", globalResearchPerMinute()));
+    if (!allowed) {
+      const saved = await readMenu(key, true);
+      if (saved && saved.orders.length) return withPending(saved, false, "Showing the saved menu. New research is busy; try again in a minute.");
+      return { evidence: "INSUFFICIENT", orders: [], note: "Menu research is busy right now. Try again in a minute.", pending: false };
+    }
     job = researchOnce(key, place)
       .catch(() => ({ evidence: "INSUFFICIENT" as const, orders: [], note: "Menu information currently unavailable." }))
       .finally(() => inflight.delete(key));
@@ -203,10 +198,10 @@ export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch
   return { evidence: "INSUFFICIENT", orders: [], note: "Still researching this menu in the background.", pending: true };
 }
 
-export function sharedResearch(place: DiscoveredPlace) {
-  return kickResearch(place);
+export function sharedResearch(place: DiscoveredPlace, options: { clientKey?: string } = {}) {
+  return kickResearch(place, options);
 }
 
 export async function spendSnapshot() {
-  return { day: dayKey(), estimatedUsd: await spentToday(), budgetUsd: budgetUsd() };
+  return { day: dayKey(), estimatedUsd: await spentToday(), budgetUsd: dailyBudgetUsd() };
 }

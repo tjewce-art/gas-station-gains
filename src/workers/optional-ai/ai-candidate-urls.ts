@@ -11,7 +11,10 @@
  *   (safe fetch, identity check, extraction, evidence class) before anything
  *   is stored, and results are shared across customers like any research.
  * - Spend is bounded by the daily call budget and a concurrency limit, not by
- *   customer traffic.
+ *   customer traffic. Each call first reserves its estimated cost in the durable
+ *   ledger (src/lib/durable-limits.ts), so the daily call budget and the overall
+ *   daily cap hold across every worker process. Without a durable database the
+ *   reservation is refused and no call is made (FIN-03, FIN-07).
  *
  * Kept from the removed customer-path Grok research (archive/legacy-code/grok-menu.ts).
  */
@@ -29,6 +32,20 @@ export type AiConfig = {
 export type AiTransport = (body: unknown, config: AiConfig, signal: AbortSignal) => Promise<string>;
 
 export type AiPlace = { name: string; detail: string; lat: number; lng: number };
+
+/** Reserves one paid call before it is made; false means no call. */
+export type AiReserve = (config: AiConfig) => Promise<boolean>;
+
+const durableReserve: AiReserve = async (config) => {
+  const { reservePaidCall } = await import("../../lib/durable-limits.ts");
+  const usd = Number(process.env.GSG_AI_USD_PER_CALL ?? "0.02");
+  const result = await reservePaidCall({
+    provider: "optional-ai",
+    usd: Number.isFinite(usd) && usd >= 0 ? usd : 0.02,
+    maxCallsPerDay: config.dailyCalls,
+  });
+  return result.ok;
+};
 
 const ENDPOINT = "https://api.x.ai/v1/responses";
 const MAX_CANDIDATES = 8;
@@ -99,7 +116,7 @@ const defaultTransport: AiTransport = async (body, config, signal) => {
  */
 export async function aiCandidateUrls(
   place: AiPlace,
-  options: { config?: AiConfig; transport?: AiTransport } = {},
+  options: { config?: AiConfig; transport?: AiTransport; reserve?: AiReserve } = {},
 ): Promise<string[]> {
   const config = options.config ?? aiConfig();
   if (!config.enabled || !config.model) return [];
@@ -108,8 +125,18 @@ export async function aiCandidateUrls(
     used = 0;
   }
   if (used >= config.dailyCalls || running >= config.concurrency) return [];
-  used += 1;
   running += 1;
+  let reserved = false;
+  try {
+    reserved = await (options.reserve ?? durableReserve)(config);
+  } catch {
+    reserved = false;
+  }
+  if (!reserved) {
+    running -= 1;
+    return [];
+  }
+  used += 1;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
   try {

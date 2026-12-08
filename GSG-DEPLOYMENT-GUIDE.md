@@ -24,7 +24,9 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 | `GSG_INLINE_RESEARCH_MS` | How long a menu request waits for shared research | — | Default 9000, maximum 15000 (DEC-017). Keep below the function's maximum duration (Vercel `maxDuration`: *unverified*) |
 | `GSG_METRICS_LOG` | `0` silences `{"gsg_metric":…}` log lines | — | Default on |
 | `GSG_MIGRATE_PREVIEW` | `1` lets a Preview build migrate a dedicated preview database | — | Never set it when Preview shares the production database |
-| `GSG_DAILY_RESEARCH_BUDGET_USD`, `GSG_ESTIMATED_USD_PER_RESEARCH` | Spend guard | — | Non-durable today |
+| `GSG_DAILY_RESEARCH_BUDGET_USD` | Overall daily cap for all paid providers (estimated USD, default 10) | — | Enforced in Postgres before each paid call (`durable-limits.ts`). Paid calls are refused without `DATABASE_URL` |
+| `GSG_GOOGLE_PLACES_USD_PER_CALL`, `GSG_AI_USD_PER_CALL` | Estimated cost reserved per paid call (defaults 0.035 and 0.02; **estimates, unverified**) | — | Set from actual bills once reconciled |
+| `GSG_SHARED_SEARCH_PER_MIN`, `GSG_SHARED_TOWN_PER_MIN`, `GSG_SHARED_PRELOAD_PER_MIN`, `GSG_SHARED_RESEARCH_PER_MIN`, `GSG_GLOBAL_RESEARCH_PER_MIN` | Shared rate limits per client per minute (30, 30, 10, 60) and global research starts per minute (600) | — | Optional; defaults apply |
 | `VITE_AUTH_ENABLED` | Template auth flag | — | false |
 | `VITE_GROK_EXTENSIONS` | Formerly toggled the grok.com script | — | Ignored since Phase 1: the script is never injected (DEC-015) |
 | `GROK_*`, `VITE_PUBLIC_HOSTNAME` | Grok platform plumbing | — | Remove in Phase 2 |
@@ -65,3 +67,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 - Tester gate active.
 - Version visible.
 - The owner completes a field test on their own phone (TST-08).
+
+### Migration 0004 (durable limits)
+`migrations/0004_durable_limits.sql` adds two tables (`gsg_rate_window`, `gsg_provider_spend`). Additive only; nothing existing changes. Preview builds skip it (DEC-019). Until it is applied to a Neon database, shared rate limits fail open and paid reservations fail closed, so a missing table can never cause paid spend.
+

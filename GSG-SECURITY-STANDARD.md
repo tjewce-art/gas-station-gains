@@ -8,7 +8,7 @@ Source: directive §42–§43; audit S1–S9; register SEC, FIN.
 |---|---|---|
 | §1 Outbound requests | Implemented in `src/lib/safe-fetch.ts`: 8 s timeout, 1.5 MB streamed cap after decompression, ≤ 3 manually checked redirects, content-type allowlist, DNS-pinned connections. Node modules load lazily so the browser bundle never contains them | TST-SEC-01…04, TST-SEC-08 |
 | §2 Identity | Client sends `{id, lat, lng}` only; server resolves from its own registry; cache key from server identity | TST-INT-10 |
-| §3 Abuse | Per-client token buckets per instance (search 20/min, town 20/min, menu 120/min, preload 6/min). Durable limits and budgets not built | TST-SEC-05 |
+| §3 Abuse | Per-client token buckets per instance (search 20/min, town 20/min, menu 120/min, preload 6/min) **plus shared Postgres windows** (search 30/min, town 30/min, preload 10/min, research starts 60/min per client and 600/min globally). Paid calls reserve cost in Postgres first and are refused without a durable database (`src/lib/durable-limits.ts`) | TST-SEC-05, TST-SEC-04a/b, TST-FIN-03a/b/c, TST-FIN-07a/b |
 | §6 Scripts | grok.com extensions script never injected. Google Fonts remain | TST-SEC-06 |
 | §5 Repository | Owner steps in `GSG-OWNER-INSTRUCTIONS.md` §1 | — |
 
@@ -29,7 +29,9 @@ All server-side fetches of non-allowlisted hosts go through one `safeFetch`:
 - **Rate limits** per IP and per anonymous visitor ID: e.g. 30 searches per minute, 60 research requests per hour. Exact limits are tuned on beta.
 - **Durable per-day research budget** in Postgres, with alerts at 50/80/100 %.
 - **Single-flight per establishment** across instances (DB lease).
-- **Without a durable database** (current production), paid providers must stay disabled.
+- **Without a durable database** (current production), paid providers must stay disabled. **Enforced in code:** `reservePaidCall` refuses with `not_durable` unless the store is Neon.
+- **Failure policy:** if Postgres cannot be reached, shared rate limits fail open (per-instance buckets still apply) and paid reservations fail closed (DEC-022).
+- **Limits are configurable** with `GSG_SHARED_*_PER_MIN` and `GSG_GLOBAL_RESEARCH_PER_MIN` (deployment guide).
 
 ## 4. Secrets (SEC-08)
 - No secrets in git. A full-history scan at audit time was clean (S7). Add a secret scan to CI (e.g. gitleaks).

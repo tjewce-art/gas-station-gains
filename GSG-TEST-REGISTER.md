@@ -20,7 +20,7 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-CMD-04 | `eslint .` | FAIL, 7 errors / 16 warnings | PASS: 0 errors, 6 warnings (React hook dependency hints in `index.tsx`); `archive/` excluded |
 | TST-CMD-05 | `npm run test:legacy-platform` (`node --test 'scripts/**/*.test.mjs'`) | 197: 184 pass / 13 fail | 197: 184 pass / 13 fail, **same IDs** as the audit (27, 28, 29, 89, 101, 105, 106, 107, 109, 110, 115, 134, 196). Grok-script tests updated to the new rule and pass |
 | TST-CMD-06 | `npm run test:template` | 59/59 PASS (run separately) | 59/59 PASS |
-| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS |
+| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS; **69/69 PASS** after the durable-limits commit (2026-12-08) |
 | TST-CMD-07 | Browser smoke, dev server, Playwright headless Chromium at 360, 390, 430 px | Renders; honest map-failure message; one console error (Google Fonts blocked) | PASS at all three widths: no console errors, no horizontal overflow, no grok.com script, state defaults to "Choose a state (optional)", restored session shows only sourced meals (legacy board meal hidden), evidence label, "listed price", "—" for unknown carbs/fat, no invented add-on. Live town search: "The town search did not answer." (providers blocked by the session network). An earlier run on `76c1682` found the page crashing (node:dns in the client bundle); fixed in `988ab21` |
 
 **Note on #27/#28:** these template tests read `AGENTS.md` for Grok skill text. They failed before the change and still fail after `AGENTS.md` was replaced. They test retired Grok scaffolding and are removed together with it in Phase 2 (ENG-08). Their failure is not a GSG defect.
@@ -73,7 +73,9 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-SEC-02 | Redirect to private address rejected; > 3 redirects rejected | SEC-02 | PASS 2026-12-08 |
 | TST-SEC-03 | DNS rebinding: connect to validated IP only | SEC-02 | PASS 2026-12-08 (guarded lookup; transport receives the checked address) |
 | TST-SEC-04 | Response size cap and timeout enforced while streaming | SEC-03 | PASS 2026-12-08 (streamed cap incl. compression bombs; timeout; type allowlist; 04b pure isIP parity with node:net) |
-| TST-SEC-05 | Rate limit returns 429 after threshold | SEC-04 | PASS 2026-12-08 (token bucket per client; `RateLimitError` status 429). Per instance only |
+| TST-SEC-05 | Rate limit returns 429 after threshold | SEC-04 | PASS 2026-12-08 (token bucket per client; `RateLimitError` status 429). Per instance |
+| TST-SEC-04a | Shared per-client limit counted in Postgres; resets each minute; clients independent; saved-menu reads not limited | SEC-04 | PASS 2026-12-08 (PGLite, same SQL as Neon). Neon run unverified |
+| TST-SEC-04b | Global research-start window caps total research across clients | SEC-04 | PASS 2026-12-08 (PGLite) |
 | TST-SEC-06 | No grok.com or other unjustified external origin in served HTML | SEC-13 | PASS 2026-12-08 (`readGrokExtensionsEnabled()` false even with the old flag; baked-in script stripped). Built HTML not yet checked on a deployment |
 | TST-SEC-07 | Secret scan of history in CI | SEC-08 | PLANNED |
 | TST-SEC-08 | The screen's static import graph contains no `node:` built-in or `.server` module (prevents the browser crash found on `76c1682`) | ENG-02, SEC-08 | PASS 2026-12-08 (fails on the pre-fix code, verified) |
@@ -142,7 +144,7 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-OPS-02 | Restore drill: measured data loss ≤ RPO, recovery time ≤ RTO | OPS-03, INF-08 | PLANNED (needs U-19, U-20) |
 | TST-OPS-03 | Emergency control and kill switch take effect within 60 s without a deploy; flag store unreadable → paid and AI off, core search on | OPS-07, OPS-08 | PLANNED |
 | TST-OPS-04 | Failing health check triggers an owner alert within 5 min; failing deployment rolls back automatically | OPS-04, OPS-06 | PLANNED |
-| TST-FIN-07 | Simulated spend cap: alerts at 50/80/100 %; paid path stops at 100 % while free paths continue | FIN-07 | PLANNED |
+| TST-FIN-07 | Simulated spend cap: alerts at 50/80/100 %; paid path stops at 100 % while free paths continue | FIN-07 | PARTIAL: automatic stop tested (TST-FIN-07a/b PASS); alerts PLANNED |
 | TST-RES-11 | Platform fingerprinting and incremental change detection: unchanged source skipped; extraction success vs generic on a fixed sample | RES-I06, RES-I08 | PLANNED |
 | TST-RES-13 | Expired record shows its retrieval date, is queued for revalidation, never labeled current | RES-13 | PLANNED |
 | TST-RES-14 | Unverified customer or restaurant submission never appears as a menu item | RES-14 | PLANNED |
@@ -150,3 +152,17 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-FEAT-30 | GSG Anywhere: switch location twice; permanent preferences and mission unchanged | FEAT-30, UX-04 | PLANNED |
 | TST-BIZ-06 | Schema check: no personal fields in food-intelligence tables; export below aggregation threshold refused | BIZ-06, CDI-02 | PLANNED |
 | TST-BI-02 | Every dashboard and report figure carries measured / estimated / projected and a date | BI-02 | PLANNED |
+
+## 8. Durable limits and budget (Phase 1 remainder; FIN-03, FIN-07, SEC-04)
+
+`src/lib/durable-limits.test.ts` and `src/workers/optional-ai.test.ts`. Run on the PGLite fallback, which executes the same SQL as Neon with one shared database standing in for every instance. Concurrency on PGLite is serialized, so true parallel transactions on Neon are **unverified**; atomicity relies on Postgres's row-locked `INSERT … ON CONFLICT DO UPDATE … WHERE`.
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-FIN-03a | 10 concurrent reservations of $0.30 against a $1 cap: exactly 3 succeed; ledger ≤ cap; next day has a new budget | FIN-03 | PASS 2026-12-08 |
+| TST-FIN-03b | Optional AI with no durable database: reservation refused, provider never called | FIN-03, AI-06 | PASS 2026-12-08 |
+| TST-FIN-03c | Paid reservation refused on a non-durable store (`not_durable`) | FIN-03 | PASS 2026-12-08 |
+| TST-FIN-07a | Refused reservation: no provider call and no daily count used | FIN-07 | PASS 2026-12-08 |
+| TST-FIN-07b | Provider daily call cap holds; a single call above the cap, a zero cap and an invalid cost are refused | FIN-07 | PASS 2026-12-08 |
+| TST-CMD-07b | Browser smoke after the change at 360/390/430 px, plus three town searches through the shared guard | SEC-04, PERF-10 | PASS 2026-12-08: no console errors, no overflow; server functions answered 200; session restore 310–331 ms, menu switch 23–30 ms (dev build, headless desktop browser) |
+

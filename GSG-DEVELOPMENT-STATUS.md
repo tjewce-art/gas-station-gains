@@ -19,7 +19,8 @@
 | M5 | 2026-12-08 | Quarantine moved and revalidation report; migration 0003 copy-only; preview migration guard; optional AI module; integrity tests | `76c1682` | Preview page crashed (found later) |
 | M6 | 2026-12-08 | Browser crash fixed (Node modules kept out of the client bundle); regression test TST-SEC-08; smoke test at 360/390/430 px | `988ab21` | — |
 | M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | `884fdae` | Documentation and test-ID alignment |
-| M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | commit containing this row | Documentation only; no activation |
+| M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | `9f8e04c` | Documentation only; no activation |
+| M9 | 2026-12-08 | Durable limits and budget (WI 1.11 remainder): shared Postgres rate windows, atomic paid-spend reservation, paid calls refused without a durable database; migration 0004; DEC-022 | commit containing this row | test:gsg 69/69; live Neon run unverified |
 
 ## 2. Phase 1 results (2026-12-08)
 
@@ -121,7 +122,7 @@ Commit each work item separately with register and test-register updates.
 ## 4. Remaining defects (open)
 
 **Phase 1 leftovers**
-- Durable budgets and cross-instance rate limits (FIN-03, SEC-04).
+- ~~Durable budgets and cross-instance rate limits (FIN-03, SEC-04)~~: done offline (M9, DEC-022); a run against a real Neon database is still needed.
 - Verified chain applicability (CHN-04, INT-07/13/19).
 - Evidence schema fields in the database (EVD-03).
 - Durable background research (PERF-03).
@@ -177,7 +178,7 @@ Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items 
    - server metric p50/p95 for cached and uncached menus;
    - TST-AI-01 outage run;
    - phone check of session restore and filters.
-3. Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04), which removes the last paid-risk gap.
+3. ~~Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04)~~: done in M9; verify on the beta database once it exists.
 4. Separate migrations from the build (ENG-11).
 5. Evidence fields in the database (EVD-03), then CHN-04 (verified chain applicability).
 
@@ -187,7 +188,7 @@ OC-3 items never delay Phases 1–3 (GOV-18). Every item passes the feature eval
 
 | Phase | Critical path (unchanged) | OC-3 additions scheduled here |
 |---|---|---|
-| 1 Integrity and security | Exit criteria in §2; FIN-03, SEC-04 durable limits | — |
+| 1 Integrity and security | Exit criteria in §2; FIN-03, SEC-04 durable limits (done offline, M9) | — |
 | 2 Builds, tests, decoupling | ENG-07, ENG-10, ENG-11 | — |
 | 3 Live beta, mobile, discovery, session | ENV-*, SES-*, DISC-*, INF-07 | OPS-06 health monitoring, OPS-07 emergency controls, OPS-08 kill switches, FIN-07 spend caps; LEG-01, LEG-04…08 (privacy policy, terms, disclosures before outside testers) |
 | 4 Persistent intelligence, accounts | INF-01, INF-08, ACC-*, EVD-03 | OPS-03 DR, OPS-09 portability, RES-12 menu version history, FEAT-28 Get My Usual, FEAT-30 GSG Anywhere, BIZ-02/03 asset boundaries, BIZ-06 data separation |
