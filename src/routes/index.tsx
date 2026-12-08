@@ -1,48 +1,52 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import { CUISINES, MANORVILLE, type LunchSpot } from "@/data/lunch";
 import { findNearby, findTown, loadPlaceMenu, preloadStateMenus, type NearbyPlace } from "@/lib/nearby";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
-import { FUEL_GOALS, goalMatch, meetsGoals, placeMatch, qualifyingCount, type GoalId } from "@/lib/goals";
+import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
-import { CHAIN_NOTE, franchiseKey, localChainOrders } from "@/lib/chains";
-import { INTENTS, STOPS, type Intent, type Line, type Order, type Stop } from "@/data/stops";
+import { EVIDENCE_LABEL, INTENTS, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
 
+/** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
-  return (orders ?? []).filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER");
+  return (orders ?? []).filter((order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl));
 }
 
-function chainOrdersFor(place: { name: string; menuSlug?: string }) {
-  return localChainOrders(franchiseKey(place.name) || place.menuSlug);
-}
-
+/** Places of the same chain share one researched menu (RES-dedup). Independent places never share. */
 function sameBrand(places: NearbyPlace[], place: NearbyPlace) {
-  const brand = franchiseKey(place.name);
-  if (!brand) return [place];
-  return places.filter((item) => franchiseKey(item.name) === brand);
+  if (!place.menuSlug) return [place];
+  return places.filter((item) => item.menuSlug === place.menuSlug);
 }
 
+/** The server resolves identity, website and chain from its own registry. The client sends only the reference (SEC-03). */
 function placeData(place: NearbyPlace) {
-  return {
-    id: place.id,
-    name: place.name,
-    miles: place.miles,
-    lane: place.lane,
-    detail: place.detail,
-    phone: place.phone,
-    lat: place.lat,
-    lng: place.lng,
-    website: place.website,
-    cuisine: place.cuisine,
-    kinds: place.kinds,
-    foodService: place.foodService,
-    menuSlug: place.menuSlug,
-    mapsUrl: place.mapsUrl,
-  };
+  return { id: place.id, lat: place.lat, lng: place.lng };
+}
+
+/** Prefetch is prioritized and bounded (PERF owner requirement). */
+const PREFETCH_CONCURRENCY = 4;
+const PREFETCH_MAX = 24;
+const POLL_EVERY_MS = 4000;
+const POLL_PER_TICK = 4;
+/** After this long a menu stops showing as "searching". The research itself is shared and may still finish later. */
+const POLL_GIVE_UP_MS = 120_000;
+/** Maximum blocking wait on a detail screen before it says research continues in the background. */
+const MAX_BLOCKING_MS = 15_000;
+const CHECKING = "Checking this restaurant's menu.";
+const STILL_CHECKING = "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
+
+type ClientMetric = { name: string; ms: number; at: number };
+
+/** Client timing marks for the speed targets. Read them from window.__gsgPerf in the browser console. */
+function mark(name: string, ms: number) {
+  if (typeof window === "undefined") return;
+  const holder = window as unknown as { __gsgPerf?: ClientMetric[] };
+  const list = (holder.__gsgPerf ??= []);
+  list.push({ name, ms: Math.round(ms), at: Date.now() });
+  if (list.length > 200) list.shift();
 }
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -63,27 +67,14 @@ const STATES: { code: string; name: string }[] = [
 ].map(([code, name]) => ({ code, name }));
 
 function sum(lines: Line[]) {
-  return lines.reduce(
-    (total, line) => ({
-      cal: total.cal + line.cal,
-      p: total.p + line.p,
-      c: total.c + line.c,
-      f: total.f + line.f,
-      fiber: total.fiber + (line.fiber ?? 0),
-    }),
-    { cal: 0, p: 0, c: 0, f: 0, fiber: 0 },
-  );
+  return plateTotals(lines);
 }
 
-function stopsFor(code: string) {
-  return STOPS.filter((stop) => stop.states === "*" || (Array.isArray(stop.states) && stop.states.includes(code)));
-}
+type MenuResult = { orders: Order[]; note: string; pending?: boolean };
 
 function Home() {
-  const [stateCode, setStateCode] = useState("NY");
+  const [stateCode, setStateCode] = useState("");
   const [lane, setLane] = useState<"quick" | "lunch">("quick");
-  const [stopId, setStopId] = useState<string | null>(null);
-  const [spotId, setSpotId] = useState<string | null>(null);
   const [intent, setIntent] = useState<Intent>("hungry");
   const [nearby, setNearby] = useState<NearbyPlace[] | null>(null);
   const [nearId, setNearId] = useState<string | null>(null);
@@ -100,19 +91,31 @@ function Home() {
   const [working, setWorking] = useState<string[]>([]);
   const [menuTick, setMenuTick] = useState(0);
   const listScroll = useRef(0);
-  const [showSaved, setShowSaved] = useState(false);
   const [locStatus, setLocStatus] = useState<"idle" | "asking" | "loading" | "denied" | "error" | "ready">("idle");
   const [locError, setLocError] = useState("");
-  const [provider, setProvider] = useState("");
   const [menuNote, setMenuNote] = useState("");
   const [emptyIds, setEmptyIds] = useState<string[]>([]);
   const [menuOrders, setMenuOrders] = useState<Order[] | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [chainStat, setChainStat] = useState<{ ready: number; waiting: number; total: number } | null>(null);
+  const [waitedLong, setWaitedLong] = useState(false);
   const searchGen = useRef(0);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string }>>({});
+  const pendingSince = useRef<Record<string, number>>({});
+  const inFlight = useRef<Set<string>>(new Set());
+  const openedAt = useRef<{ id: string; at: number; cached: boolean } | null>(null);
+  const nearbyRef = useRef(nearby);
+  nearbyRef.current = nearby;
+  const nearIdRef = useRef(nearId);
+  nearIdRef.current = nearId;
+  const laneRef = useRef(lane);
+  laneRef.current = lane;
 
   useEffect(() => {
+    if (!stateCode) {
+      setChainStat(null);
+      return;
+    }
     let stop = false;
     setChainStat(null);
     preloadStateMenus({ data: { state: stateCode } })
@@ -151,13 +154,10 @@ function Home() {
         const session = JSON.parse(raw) as {
           lane?: "quick" | "lunch";
           nearId?: string | null;
-          stopId?: string | null;
-          spotId?: string | null;
           nearby?: NearbyPlace[] | null;
           menus?: Record<string, { orders: Order[]; note: string }>;
           scroll?: number;
           intent?: Intent;
-          showSaved?: boolean;
           openNow?: boolean;
           locLabel?: string;
           placeQuery?: string;
@@ -171,14 +171,13 @@ function Home() {
         if (typeof session.locLabel === "string") setLocLabel(session.locLabel);
         if (typeof session.placeQuery === "string") setPlaceQuery(session.placeQuery);
         setNearId(session.nearId ?? null);
-        setStopId(session.stopId ?? null);
-        setSpotId(session.spotId ?? null);
-        setShowSaved(Boolean(session.showSaved));
         setOpenNow(Boolean(session.openNow));
         if (session.menus) {
-          const menus: typeof session.menus = {};
+          const menus: Record<string, { orders: Order[]; note: string }> = {};
           for (const [id, menu] of Object.entries(session.menus)) {
-            menus[id] = { orders: sourceOrders(menu.orders), note: menu.note };
+            // Menus saved by older versions may hold boards or unlabeled meals. Only sourced meals come back.
+            const orders = sourceOrders(menu?.orders);
+            if (orders.length) menus[id] = { orders, note: typeof menu.note === "string" ? menu.note : "" };
           }
           menuCache.current = menus;
         }
@@ -188,6 +187,7 @@ function Home() {
           setMenuNote(menuCache.current[session.nearId].note);
         }
         listScroll.current = session.scroll ?? 0;
+        mark("session_restore_ms", performance.now());
       } catch {
         // A broken saved session should not block the screen.
       }
@@ -199,44 +199,28 @@ function Home() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  useEffect(() => {
-    if (!booted) return;
-    const menus = Object.fromEntries(Object.entries(menuCache.current).slice(-8));
-    localStorage.setItem(
-      "gsg-session",
-      JSON.stringify({
-        lane,
-        nearId,
-        stopId,
-        spotId,
-        nearby,
-        menus,
-        scroll: listScroll.current,
-        intent,
-        showSaved,
-        openNow,
-        locLabel,
-        placeQuery,
-      }),
-    );
-  }, [booted, lane, nearId, stopId, spotId, nearby, intent, showSaved, openNow, locLabel, placeQuery]);
+  function saveSession() {
+    const menus = Object.fromEntries(Object.entries(menuCache.current).filter(([, menu]) => menu.orders.length > 0).slice(-8));
+    try {
+      localStorage.setItem(
+        "gsg-session",
+        JSON.stringify({ lane, nearId, nearby, menus, scroll: listScroll.current, intent, openNow, locLabel, placeQuery }),
+      );
+    } catch {
+      // Storage can be full or blocked. The app keeps working without a saved session.
+    }
+  }
 
   useEffect(() => {
     if (!booted) return;
-    const save = () => {
-      const menus = Object.fromEntries(Object.entries(menuCache.current).slice(-8));
-      localStorage.setItem(
-        "gsg-session",
-        JSON.stringify({ lane, nearId, stopId, spotId, nearby, menus, scroll: listScroll.current, intent, showSaved, openNow, locLabel, placeQuery }),
-      );
-    };
-    document.addEventListener("visibilitychange", save);
-    window.addEventListener("pagehide", save);
+    saveSession();
+    document.addEventListener("visibilitychange", saveSession);
+    window.addEventListener("pagehide", saveSession);
     return () => {
-      document.removeEventListener("visibilitychange", save);
-      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", saveSession);
+      window.removeEventListener("pagehide", saveSession);
     };
-  }, [booted, lane, nearId, stopId, spotId, nearby, intent, showSaved, openNow, locLabel, placeQuery]);
+  }, [booted, lane, nearId, nearby, intent, openNow, locLabel, placeQuery]);
 
   useEffect(() => {
     if (!booted || nearby?.length || locLabel) return;
@@ -264,13 +248,14 @@ function Home() {
 
   function runSearch(lat: number, lng: number, label = "") {
     const gen = ++searchGen.current;
+    const started = performance.now();
     setLocError("");
     if (label) setLocLabel(label);
-    setProvider("");
     setLocStatus("loading");
     findNearby({ data: { lat, lng } })
       .then((result) => {
         if (gen !== searchGen.current) return;
+        mark("discovery_ms", performance.now() - started);
         if (result.error && result.places.length === 0) {
           setLocStatus("error");
           setLocError(result.error);
@@ -285,13 +270,12 @@ function Home() {
         }
         setNearby(result.places);
         setNearId((current) => (current && result.places.some((place) => place.id === current) ? current : null));
-        setProvider(result.provider);
         setLocStatus("ready");
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (gen !== searchGen.current) return;
         setLocStatus("error");
-        setLocError(COPY.failed);
+        setLocError(/429|too many/i.test(String(error)) ? "Too many searches in a short time. Wait a minute and try again." : COPY.failed);
       });
   }
 
@@ -339,28 +323,15 @@ function Home() {
 
   function pickState(code: string) {
     setStateCode(code);
-    localStorage.setItem(STATE_KEY, code);
-    setStopId(null);
-    setSpotId(null);
-    setNearId(null);
+    if (code) localStorage.setItem(STATE_KEY, code);
+    else localStorage.removeItem(STATE_KEY);
   }
 
   function openPlace(place: string) {
     listScroll.current = window.scrollY;
     window.scrollTo(0, 0);
-    if (place.startsWith("stop:")) {
-      setStopId(place.slice(5));
-      setSpotId(null);
-      setNearId(null);
-    } else if (place.startsWith("spot:")) {
-      setSpotId(place.slice(5));
-      setStopId(null);
-      setNearId(null);
-    } else {
-      setNearId(place);
-      setStopId(null);
-      setSpotId(null);
-    }
+    openedAt.current = { id: place, at: performance.now(), cached: sourceOrders(menuCache.current[place]?.orders).length > 0 };
+    setNearId(place);
     window.history.pushState({ gsgPlace: place }, "", window.location.href);
   }
 
@@ -371,34 +342,14 @@ function Home() {
       return;
     }
     setNearId(null);
-    setStopId(null);
-    setSpotId(null);
   }
 
   useEffect(() => {
     const onPop = () => {
       const state = window.history.state;
       const place = state && typeof state === "object" && typeof state.gsgPlace === "string" ? state.gsgPlace : null;
-      if (!place) {
-        setNearId(null);
-        setStopId(null);
-        setSpotId(null);
-        window.requestAnimationFrame(() => window.scrollTo(0, listScroll.current));
-        return;
-      }
-      if (place.startsWith("stop:")) {
-        setStopId(place.slice(5));
-        setSpotId(null);
-        setNearId(null);
-      } else if (place.startsWith("spot:")) {
-        setSpotId(place.slice(5));
-        setStopId(null);
-        setNearId(null);
-      } else {
-        setNearId(place);
-        setStopId(null);
-        setSpotId(null);
-      }
+      setNearId(place);
+      if (!place) window.requestAnimationFrame(() => window.scrollTo(0, listScroll.current));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -409,66 +360,97 @@ function Home() {
   const shownOrders = sourceOrders(menuReady ? menuOrders ?? undefined : undefined);
   const shownReality = near && shownOrders.length > 0 ? `${near.name} is ${near.miles} miles away. ${menuNote}` : "";
 
-  const stop = STOPS.find((item) => item.id === stopId) ?? null;
-  const lunchList = stateCode === "NY" ? MANORVILLE : CUISINES;
-  const spot = lunchList.find((item) => item.id === spotId) ?? null;
+  /** One place for every answer from the server: prefetch, detail and polling. */
+  function applyResult(place: NearbyPlace, result: MenuResult) {
+    const places = nearbyRef.current ?? [place];
+    const targets = sameBrand(places, place);
+    const ids = targets.map((target) => target.id);
+    const previous = menuCache.current[place.id];
+    const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
+    const expired = Date.now() - (pendingSince.current[place.id] ?? Date.now()) > POLL_GIVE_UP_MS;
+    const stillPending = Boolean(result.pending) && !expired;
+    const note = orders.length > 0
+      ? publicNote(result.note)
+      : stillPending
+        ? CHECKING
+        : result.pending
+          ? "This menu is taking longer than expected. Open it again later."
+          : COPY.unavailable;
+    const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
+    for (const id of ids) menuCache.current[id] = { orders, note };
+    if (changed) setMenuTick((tick) => tick + 1);
+    if (stillPending) {
+      for (const id of ids) pendingSince.current[id] ??= Date.now();
+      setWorking((current) => [...new Set([...current, ...ids])]);
+    } else {
+      for (const id of ids) delete pendingSince.current[id];
+      setWorking((current) => current.filter((id) => !ids.includes(id)));
+      if (orders.length === 0) setEmptyIds((current) => [...new Set([...current, ...ids])]);
+    }
+    const open = nearIdRef.current;
+    if (open && ids.includes(open)) {
+      setMenuFor(open);
+      setMenuOrders(orders);
+      setMenuNote(orders.length > 0 || stillPending ? note : COPY.unavailable);
+    }
+  }
 
+  async function fetchMenu(place: NearbyPlace) {
+    if (inFlight.current.has(place.id)) return;
+    inFlight.current.add(place.id);
+    pendingSince.current[place.id] ??= Date.now();
+    const gen = searchGen.current;
+    try {
+      const result = await loadPlaceMenu({ data: placeData(place) });
+      if (gen !== searchGen.current) return;
+      applyResult(place, result);
+    } catch {
+      // A failed request leaves the place in its current state. Polling retries within the give-up window.
+    } finally {
+      inFlight.current.delete(place.id);
+    }
+  }
+
+  // Prioritized, bounded prefetch: the selected lane first, then nearest; one request per chain.
   useEffect(() => {
     if (!nearby?.length) return;
-    let seeded = false;
-    for (const place of nearby) {
-      const orders = chainOrdersFor(place);
-      if (!orders?.length || menuCache.current[place.id]?.orders.length) continue;
-      menuCache.current[place.id] = { orders, note: CHAIN_NOTE };
-      seeded = true;
-    }
-    if (seeded) setMenuTick((tick) => tick + 1);
-    const gen = searchGen.current;
     const seenBrand = new Set<string>();
-    const picks = [...nearby.filter((place) => place.foodService !== "none" && !chainOrdersFor(place))].sort((a, b) => {
-      if (a.lane !== b.lane) return a.lane === "lunch" ? -1 : 1;
-      return a.miles - b.miles;
-    });
+    const picks = nearby
+      .filter((place) => place.foodService !== "none")
+      .sort((a, b) => {
+        if (a.lane !== b.lane) return a.lane === laneRef.current ? -1 : 1;
+        return a.miles - b.miles;
+      });
+    const queue: NearbyPlace[] = [];
     for (const place of picks) {
-      const brand = franchiseKey(place.name);
-      if (brand) {
-        if (seenBrand.has(brand)) continue;
-        seenBrand.add(brand);
+      if (place.menuSlug) {
+        if (seenBrand.has(place.menuSlug)) continue;
+        seenBrand.add(place.menuSlug);
       }
       if (menuCache.current[place.id]?.orders.length) continue;
-      setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-      loadPlaceMenu({ data: placeData(place) })
-        .then((result) => {
-          if (gen !== searchGen.current) return;
-          const note = result.orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : publicNote(result.note);
-          for (const target of sameBrand(nearby, place)) {
-            if (chainOrdersFor(target)) continue;
-            menuCache.current[target.id] = { orders: result.orders, note };
-          }
-          setMenuTick((tick) => tick + 1);
-          if (result.pending) setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-          if (result.orders.length === 0 && !result.pending) {
-            for (const target of sameBrand(nearby, place)) {
-              setEmptyIds((ids) => (ids.includes(target.id) ? ids : [...ids, target.id]));
-            }
-          }
-        })
-        .catch(() => {});
+      queue.push(place);
+      if (queue.length >= PREFETCH_MAX) break;
     }
+    const queuedIds = queue.flatMap((place) => sameBrand(nearby, place).map((target) => target.id));
+    setWorking((current) => [...new Set([...current, ...queuedIds])]);
+    let cancelled = false;
+    const worker = async () => {
+      while (!cancelled && queue.length) {
+        const place = queue.shift();
+        if (place) await fetchMenu(place);
+      }
+    };
+    for (let i = 0; i < PREFETCH_CONCURRENCY; i += 1) void worker();
+    return () => {
+      cancelled = true;
+    };
   }, [nearby]);
 
+  // Detail screen: show what is saved at once, then ask the server.
   useEffect(() => {
     if (!near) return;
     const place = near;
-    const fixed = chainOrdersFor(place);
-    if (fixed?.length) {
-      menuCache.current[place.id] = { orders: fixed, note: CHAIN_NOTE };
-      setMenuFor(place.id);
-      setMenuOrders(sourceOrders(fixed));
-      setMenuNote(CHAIN_NOTE);
-      setWorking((ids) => ids.filter((id) => id !== place.id));
-      return;
-    }
+    setWaitedLong(false);
     const cached = menuCache.current[place.id];
     if (cached && sourceOrders(cached.orders).length > 0) {
       setMenuFor(place.id);
@@ -476,78 +458,55 @@ function Home() {
       setMenuNote(cached.note);
     } else {
       setMenuFor(place.id);
-      setMenuOrders([]);
-      setMenuNote("Checking this restaurant's menu.");
+      setMenuOrders(null);
+      setMenuNote(CHECKING);
     }
-    let stop = false;
-    loadPlaceMenu({ data: placeData(place) })
-      .then((result) => {
-        const previous = menuCache.current[place.id];
-        const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
-        const note = orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : COPY.unavailable;
-        const targets = nearby ? sameBrand(nearby, place) : [place];
-        for (const target of targets) {
-          if (chainOrdersFor(target)) continue;
-          menuCache.current[target.id] = { orders, note };
-        }
-        setMenuTick((tick) => tick + 1);
-        if (result.pending) setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-        else setWorking((ids) => ids.filter((id) => id !== place.id));
-        if (stop) return;
-        setMenuFor(place.id);
-        setMenuOrders(orders);
-        setMenuNote(note);
-        if (result.orders.length === 0 && !result.pending) {
-          setEmptyIds((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-        }
-      })
-      .catch(() => {
-        if (stop || cached) return;
-        setMenuFor(place.id);
-        setMenuOrders([]);
-        setMenuNote(COPY.failed);
-      });
-    return () => {
-      stop = true;
-    };
-  }, [near, nearby]);
+    const blocking = window.setTimeout(() => setWaitedLong(true), MAX_BLOCKING_MS);
+    void fetchMenu(place);
+    return () => window.clearTimeout(blocking);
+  }, [near?.id]);
 
+  // Client timing: open-to-meals for a saved menu and for a new one.
+  useEffect(() => {
+    const opened = openedAt.current;
+    if (!opened || !near || opened.id !== near.id || shownOrders.length === 0) return;
+    const ms = performance.now() - opened.at;
+    window.requestAnimationFrame(() => mark(opened.cached ? "menu_switch_cached_ms" : "menu_first_result_ms", ms));
+    openedAt.current = null;
+  }, [near?.id, shownOrders.length]);
+
+  // Polling: a few pending places per tick, the open one first. Stops after the give-up window.
   const workingRef = useRef(working);
   workingRef.current = working;
-  const nearIdRef = useRef(nearId);
-  nearIdRef.current = nearId;
   useEffect(() => {
     if (!nearby) return;
+    let turn = 0;
     const timer = window.setInterval(() => {
-      const active = workingRef.current;
+      const active = workingRef.current.filter((id) => !inFlight.current.has(id));
       if (!active.length) return;
-      for (const id of active) {
+      const open = nearIdRef.current;
+      const rest = active.filter((id) => id !== open);
+      const offset = rest.length ? turn % rest.length : 0;
+      turn += POLL_PER_TICK;
+      const order = [...(open && active.includes(open) ? [open] : []), ...rest.slice(offset), ...rest.slice(0, offset)];
+      const seen = new Set<string>();
+      for (const id of order) {
+        if (seen.size >= POLL_PER_TICK) break;
         const place = nearby.find((item) => item.id === id);
-        if (!place || chainOrdersFor(place)) {
-          if (place) setWorking((ids) => ids.filter((item) => item !== id));
+        if (!place) {
+          setWorking((ids) => ids.filter((item) => item !== id));
           continue;
         }
-        loadPlaceMenu({ data: placeData(place) })
-          .then((result) => {
-            const previous = menuCache.current[id];
-            const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
-            const note = orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : COPY.unavailable;
-            const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders);
-            for (const target of sameBrand(nearby, place)) {
-              if (chainOrdersFor(target)) continue;
-              menuCache.current[target.id] = { orders, note };
-            }
-            if (changed) setMenuTick((tick) => tick + 1);
-            if (!result.pending) setWorking((ids) => ids.filter((item) => item !== id));
-            if (sameBrand(nearby, place).some((target) => target.id === nearIdRef.current) && changed) {
-              setMenuFor(nearIdRef.current ?? id);
-              setMenuOrders(orders);
-              setMenuNote(note);
-            }
-          })
-          .catch(() => {});
+        const key = place.menuSlug ?? place.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (Date.now() - (pendingSince.current[id] ?? Date.now()) > POLL_GIVE_UP_MS) {
+          applyResult(place, { orders: [], note: "", pending: true });
+          continue;
+        }
+        void fetchMenu(place);
       }
-    }, 4000);
+    }, POLL_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [nearby]);
 
@@ -587,14 +546,16 @@ function Home() {
             Back
           </button>
           <h1 className="font-display mt-4 text-3xl font-extrabold text-fg">{near.name}</h1>
-          {near && !menuReady ? (
+          {near && (!menuReady || working.includes(near.id)) && !waitedLong ? (
             <div className="mt-6 flex flex-col gap-3" aria-live="polite">
               <p className="text-sm font-semibold text-muted">Finding your best fuel.</p>
               <div className="h-28 animate-pulse rounded-2xl bg-surface" />
               <div className="h-28 animate-pulse rounded-2xl bg-surface" />
             </div>
+          ) : near && working.includes(near.id) ? (
+            <p className="mt-4 text-base text-fg" aria-live="polite">{STILL_CHECKING}</p>
           ) : (
-            <p className="mt-4 text-base text-fg">{menuNote || "Your saved results are ready."}</p>
+            <p className="mt-4 text-base text-fg">{menuNote || COPY.unavailable}</p>
           )}
           {near.mapsUrl ? (
             <a className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent" href={near.mapsUrl} target="_blank" rel="noreferrer">
@@ -650,6 +611,7 @@ function Home() {
             onChange={(event) => pickState(event.target.value)}
             className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
           >
+            <option value="">Choose a state (optional)</option>
             {STATES.map((state) => (
               <option key={state.code} value={state.code}>
                 {state.name}
@@ -657,9 +619,11 @@ function Home() {
             ))}
           </select>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            {chainStat
-              ? `${chainStat.ready} chain menus are already saved for this state. ${chainStat.waiting ? `${chainStat.waiting} more are loading in the background. ` : ""}Search still looks up every place near you.`
-              : "Saving chain menus for this state. That does not replace the area search."}
+            {!stateCode
+              ? "Optional. Picking a state saves its chain menus ahead of time so they open faster."
+              : chainStat
+                ? `${chainStat.ready} chain menus are saved for this state. ${chainStat.waiting ? `${chainStat.waiting} more are loading. ` : ""}Chain menus come from a third-party listing and are not confirmed for each store.`
+                : "Saving chain menus for this state. The area search still looks up every place near you."}
           </p>
 
           <div className="mt-4 flex flex-col gap-3">
@@ -867,7 +831,7 @@ function Home() {
             <button type="button" onClick={shareLocation} className="mt-6 text-sm font-semibold text-accent">
               Try the search again
             </button>
-          ) : nearby && !showSaved ? (
+          ) : nearby ? (
             <>
               {locStatus === "loading" || locStatus === "asking" ? <p className="mt-4 text-sm text-muted">Finding your best fuel.</p> : null}
               <NearList
@@ -876,92 +840,17 @@ function Home() {
                 pending={working}
                 menus={menuCache.current}
                 revision={menuTick}
+                empty={emptyIds}
                 onPick={(id) => openPlace(id)}
-                onSaved={() => setShowSaved(true)}
               />
             </>
           ) : (
-            <p className="mt-6 text-base text-fg">Search a town or use your location. Menus show up only after they are read from that restaurant. Nothing is filled in.</p>
+            <p className="mt-6 text-base text-fg">Search a town or use your location. Meals show up only after they are read from a menu tied to that restaurant.</p>
           )}
-          {nearby && showSaved ? (
-            <button type="button" onClick={() => setShowSaved(false)} className="mt-4 text-sm font-semibold text-accent">
-              Back to places within 6 miles
-            </button>
-          ) : null}
         </>
       )}
     </main>
   );
-}
-
-const TIERS = ["Really good", "Pretty good", "Decent", "Okay", "Last choice"] as const;
-type Tier = (typeof TIERS)[number];
-
-const TIER_LINE: Record<Tier, string> = {
-  "Really good": "Most of what you'd order here is high protein.",
-  "Pretty good": "You can eat here and stay on track.",
-  Decent: "There's a good order. You have to ask for it.",
-  Okay: "You'll get by. Not if something better is close.",
-  "Last choice": "Mostly bread or fried. Only if you're stuck.",
-};
-
-function judge(orders: Order[], board: string) {
-  const ratios: number[] = [];
-  const grams: number[] = [];
-  const waits: number[] = [];
-  for (const order of orders) {
-    if (order.intent !== "hungry") continue;
-    const totals = sum(order.lines);
-    if (totals.p <= 0) continue;
-    ratios.push(totals.cal / totals.p);
-    if (order.price != null && order.price > 0) grams.push(order.price / totals.p);
-    const minutes = Number(String(order.minutes ?? "").replace(/[^0-9]/g, ""));
-    if (Number.isFinite(minutes) && minutes > 0) waits.push(minutes);
-  }
-  ratios.sort((a, b) => a - b);
-  grams.sort((a, b) => a - b);
-  waits.sort((a, b) => a - b);
-  const mid = ratios.length ? ratios[Math.floor((ratios.length - 1) / 2)] : 40;
-  const bestRatio = ratios[0] ?? 40;
-  const bestGram = grams[0] ?? null;
-  const wait = waits.length ? waits[Math.floor((waits.length - 1) / 2)] : 20;
-  let tier: Tier = "Last choice";
-  if (board === "any-pizza") tier = "Last choice";
-  else if (board === "any-grill") tier = "Decent";
-  else if (mid <= 15) tier = "Really good";
-  else if (mid <= 19) tier = "Pretty good";
-  else if (mid <= 24) tier = "Decent";
-  else if (mid <= 30) tier = "Okay";
-  return { tier, mid, bestRatio, bestGram, wait, board };
-}
-
-function menuBoard(place: NearbyPlace) {
-  const n = place.name.toLowerCase();
-  if (n.includes("fancy lee") || n.includes("fancylee")) return "fancy-lee";
-  if (n.includes("sushi") || n.includes("sashimi") || n.includes("japanese")) return "any-sushi";
-  return place.board;
-}
-
-function boardFor(id: string): { reality: string; orders: Order[] } | null {
-  if (id === "typical-cooler") {
-    const cooler = STOPS.find((item) => item.id === "seven");
-    if (!cooler) return null;
-    return {
-      reality:
-        "Typical convenience cooler, not this store's inventory. A shake, a turkey sandwich, or a tuna kit if you can see them. Skip the hot dogs unless they're actually in the case.",
-      orders: cooler.orders,
-    };
-  }
-  const stop = STOPS.find((item) => item.id === id);
-  if (stop) return { reality: stop.reality, orders: stop.orders };
-  const spot = [...MANORVILLE, ...CUISINES].find((item) => item.id === id);
-  if (spot) return { reality: spot.reality, orders: spot.orders };
-  return null;
-}
-
-function nearReality(place: NearbyPlace, fallback: string) {
-  const miles = place.miles < 0.1 ? "under 0.1 miles" : `${place.miles} miles`;
-  return `${place.name} is ${miles} from you. ${fallback}`;
 }
 
 function NearList({
@@ -970,16 +859,16 @@ function NearList({
   pending,
   menus,
   revision,
+  empty,
   onPick,
-  onSaved,
 }: {
   places: NearbyPlace[];
   profile: FuelProfile;
   pending: string[];
   menus: Record<string, { orders: Order[]; note: string }>;
   revision: number;
+  empty: string[];
   onPick: (id: string) => void;
-  onSaved: () => void;
 }) {
   void revision;
   const limited = profile.maxPrice != null || profile.minProtein != null || profile.maxMinutes != null || profile.maxCalories != null;
@@ -1001,7 +890,7 @@ function NearList({
     return orders.some((order) => fitsProfile(order, profile));
   });
   const ready = withFood;
-  const checking = ranked.filter((row) => (menus[row.place.id]?.orders.length ?? 0) === 0);
+  const checking = ranked.filter((row) => pending.includes(row.place.id));
   const unlocks = ranked.flatMap((row) => {
     const hint = menus[row.place.id] ? budgetUnlock(menus[row.place.id].orders, profile) : null;
     return hint ? [hint] : [];
@@ -1014,8 +903,10 @@ function NearList({
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
           : ready.length > 0
-            ? `${places.length} places found within 6 miles. ${ready.length} already have meals. ${checking.length ? `${checking.length} menus are being read at the same time.` : ""}`
-            : `${places.length} places found within 6 miles. Their menus are being read at the same time. Nothing is being skipped because it was not saved before.`}
+            ? `${places.length} places found within 6 miles. ${ready.length} already have meals. ${checking.length ? `${checking.length} menus are being read now.` : ""}`
+            : checking.length
+              ? `${places.length} places found within 6 miles. ${checking.length} menus are being read now, nearest first.`
+              : `${places.length} places found within 6 miles. Open a place to check its menu.`}
       </p>
       {bestUnlock ? (
         <p className="mt-2 text-sm font-semibold text-[#ffb547]">{bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you set it.</p>
@@ -1023,25 +914,29 @@ function NearList({
       <ul className="mt-3 flex flex-col gap-2">
         {ranked.map((row) => {
           const orders = menus[row.place.id]?.orders ?? [];
-          const searching = orders.length === 0;
+          const searching = pending.includes(row.place.id);
+          const status = orders.length > 0
+            ? row.fit === "matching" ? `${row.matches} fit` : row.place.detail
+            : searching
+              ? "Searching this menu"
+              : empty.includes(row.place.id)
+                ? "No menu found yet"
+                : "Tap to check the menu";
           return (
             <li key={row.place.id}>
               <PickRow
                 title={row.place.name}
-                detail={[`${row.place.miles} mi`, searching ? "Searching this menu" : row.fit === "matching" ? `${row.matches} fit` : row.place.detail].filter(Boolean).join(" · ")}
+                detail={[`${row.place.miles} mi`, status].filter(Boolean).join(" · ")}
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
-                mark={row.fit === "matching"}
-                tags={[searching ? "Searching" : row.fit === "matching" ? "Fits" : ""].filter(Boolean)}
+                mark={false}
+                tags={[searching && orders.length === 0 ? "Searching" : row.fit === "matching" ? "Fits" : ""].filter(Boolean)}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
           );
         })}
       </ul>
-      <button type="button" onClick={onSaved} className="mt-4 text-sm font-semibold text-accent">
-        Show the sample board
-      </button>
     </div>
   );
 }
@@ -1088,108 +983,6 @@ function LaneButton({
         {hint}
       </span>
     </button>
-  );
-}
-
-function StopList({ stops, stateCode, goals, profile, onPick }: { stops: Stop[]; stateCode: string; goals: GoalId[]; profile: FuelProfile; onPick: (id: string) => void }) {
-  const groups = ["Convenience", "Fast food"] as const;
-  const stateName = STATES.find((state) => state.code === stateCode)?.name ?? stateCode;
-  const regional = stops.some((stop) => stop.states !== "*");
-  const ranked = stops.slice().sort((a, b) => rankStore(b.orders, goals, profile, "quick") - rankStore(a.orders, goals, profile, "quick"));
-
-  return (
-    <div className="mt-6 flex flex-col gap-8">
-      {stateCode === "NY" ? (
-        <section>
-          <h2 className="text-sm font-semibold text-muted">
-            Around Manorville
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Saved stops for this state. Open one and pick an order.
-          </p>
-          <ul className="mt-3 flex flex-col gap-2">
-            {ranked
-              .filter((stop) => stop.board === "manorville")
-              .map((stop) => (
-                <li key={stop.id}>
-                  <PickRow
-                    title={stop.name}
-                    detail={stop.how}
-                    shot={logoFor(stop.name) ?? shotFor(`${stop.name} ${stop.how} ${stop.group}`)}
-                    logo={logoFor(stop.name) != null}
-                    mark={strongBoard(stop.orders)}
-                    onClick={() => onPick(stop.id)}
-                  />
-                </li>
-              ))}
-          </ul>
-        </section>
-      ) : null}
-      {groups.map((group) => {
-        const items = ranked.filter((stop) => stop.group === group && stop.board !== "manorville");
-        if (items.length === 0) return null;
-        return (
-          <section key={group}>
-            <h2 className="text-sm font-semibold text-muted">{group}</h2>
-            <ul className="mt-3 flex flex-col gap-2">
-              {items.map((stop) => (
-                <li key={stop.id}>
-                  <PickRow
-                    title={stop.name}
-                    detail={stop.how}
-                    shot={logoFor(stop.name) ?? shotFor(`${stop.name} ${stop.how} ${stop.group}`)}
-                    logo={logoFor(stop.name) != null}
-                    mark={strongBoard(stop.orders)}
-                    onClick={() => onPick(stop.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-      <p className="text-sm leading-relaxed text-muted">
-        {regional
-          ? `Showing national chains plus the local ones loaded for ${stateName}. Not a live shelf count.`
-          : `${stateName} local chains aren't loaded yet. These are the national stops. Not a live shelf count.`}
-      </p>
-    </div>
-  );
-}
-
-function LunchList({ spots, stateCode, goals, profile, onPick }: { spots: LunchSpot[]; stateCode: string; goals: GoalId[]; profile: FuelProfile; onPick: (id: string) => void }) {
-  const local = stateCode === "NY";
-  const ranked = spots.slice().sort((a, b) => rankStore(b.orders, goals, profile, "lunch") - rankStore(a.orders, goals, profile, "lunch"));
-  return (
-    <div className="mt-6">
-      <h2 className="text-sm font-semibold text-muted">
-        {local ? "Around Manorville" : "How to order"}
-      </h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
-        {local
-          ? "Lunch spots for this area. Availability may vary."
-          : "This state doesn't have a town board yet. Pick the kind of place you can see, and use the order."}
-      </p>
-      <ul className="mt-3 flex flex-col gap-2">
-        {ranked.map((spot) => (
-          <li key={spot.id}>
-            <PickRow
-              title={spot.name}
-              detail={`${spot.where} · ${qualifyingCount(spot.orders, goals, "lunch")} strong matches`}
-              shot={shotFor(`${spot.name} ${spot.how}`)}
-              logo={false}
-              mark={strongBoard(spot.orders)}
-              onClick={() => onPick(spot.id)}
-            />
-          </li>
-        ))}
-      </ul>
-      {local ? (
-        <p className="mt-6 text-sm leading-relaxed text-muted">
-          Nothing on this list is open or close enough? Switch to Quick stop. A 7-Eleven shake beats standing in a pizza shop talking yourself into a pie.
-        </p>
-      ) : null}
-    </div>
   );
 }
 
@@ -1256,10 +1049,6 @@ function logoFor(name: string) {
   return null;
 }
 
-function strongBoard(orders: Order[]) {
-  return orders.filter((order) => order.intent === "hungry" && (ratioOf(order) ?? 99) <= 12).length >= 2;
-}
-
 function PickRow({
   title,
   detail,
@@ -1302,7 +1091,7 @@ function PickRow({
             ))}
           </span>
         ) : null}
-        {mark ? <span className="mt-1 block text-sm font-semibold text-accent">Strong board</span> : null}
+        {mark ? <span className="mt-1 block text-sm font-semibold text-accent">Fits your goals</span> : null}
       </span>
       <ChevronRight className="size-5 shrink-0 text-accent" aria-hidden="true" />
     </button>
@@ -1340,11 +1129,19 @@ function PlaceView({
   onSave: (id: string) => void;
 }) {
   const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value" | "fast">("ratio");
+  const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
-    const rows = orders.filter((order) => order.intent === intent && (!strictGoals || (order.evidence !== "UNCONFIRMED_USUAL_ORDER" && meetsGoals(order, goals, lane))) && fitsProfile(order, profile)).slice();
+    const rows = orders.filter((order) => order.intent === intent && (!strictGoals || meetsGoals(order, goals, lane)) && fitsProfile(order, profile)).slice();
     const protein = (order: Order) => sum(order.lines).p;
-    const carbs = (order: Order) => sum(order.lines).c;
-    const fiber = (order: Order) => sum(order.lines).fiber ?? -1;
+    // Unknown values sort last instead of counting as zero (NUT-03).
+    const carbs = (order: Order) => {
+      const plate = sum(order.lines);
+      return plate.known.c ? plate.c : Number.POSITIVE_INFINITY;
+    };
+    const fiber = (order: Order) => {
+      const plate = sum(order.lines);
+      return plate.known.fiber ? plate.fiber : -1;
+    };
     rows.sort((a, b) => {
       if (goals[0] !== "overall" || goals.length > 1) return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
       if (focus === "lean") return protein(b) - protein(a);
@@ -1360,6 +1157,12 @@ function PlaceView({
     });
     return rows;
   }, [orders, intent, focus, goals, lane, strictGoals, profile]);
+  useEffect(() => {
+    const at = changedAt.current;
+    if (at == null) return;
+    changedAt.current = null;
+    window.requestAnimationFrame(() => mark("filter_ms", performance.now() - at));
+  }, [shown]);
   const bestBuy = shown.reduce<number | null>((lowest, order) => {
     const cost = perGram(order);
     if (cost == null) return lowest;
@@ -1394,7 +1197,10 @@ function PlaceView({
               key={item.id}
               type="button"
               aria-pressed={selected}
-              onClick={() => onIntent(item.id)}
+              onClick={() => {
+                changedAt.current = performance.now();
+                onIntent(item.id);
+              }}
               className={
                 "min-h-12 rounded-xl border px-4 py-3 text-left transition-colors duration-200 " +
                 (selected
@@ -1423,7 +1229,10 @@ function PlaceView({
           <button
             key={id}
             type="button"
-            onClick={() => setFocus(id as typeof focus)}
+            onClick={() => {
+              changedAt.current = performance.now();
+              setFocus(id as typeof focus);
+            }}
             className={
               "shrink-0 rounded-full border px-3 py-2 text-sm font-semibold " +
               (focus === id
@@ -1512,12 +1321,6 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
   );
 }
 
-function rankStore(orders: Order[], goals: GoalId[], profile: FuelProfile, lane: "quick" | "lunch") {
-  const fit = orders.filter((order) => fitsProfile(order, profile));
-  if (!fit.length) return -1;
-  return placeMatch(fit, goals, lane);
-}
-
 function money(value: number) {
   return `$${value.toFixed(2)}`;
 }
@@ -1525,17 +1328,19 @@ function money(value: number) {
 function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Order; bestBuy: boolean; lane: "quick" | "lunch"; goals: GoalId[]; saved: boolean; onSave: () => void }) {
   const unavailable = order.nutritionStatus === "unavailable";
   const totals = sum(order.lines);
-  const ratio = !unavailable && totals.p > 0 ? Math.round(totals.cal / totals.p) : null;
+  const known = totals.known;
+  const ratio = !unavailable && known.p && known.cal && totals.p > 0 ? Math.round(totals.cal / totals.p) : null;
+  const show = (key: "cal" | "c" | "f", unit = "") => (unavailable || !known[key] ? "—" : `${totals[key]}${unit}`);
   const cost = perGram(order);
   const card = unavailable ? null : scoreBreakdown(order, lane);
   const match = unavailable ? null : goalMatch(order, goals, lane);
   const ask = unavailable ? null : smartAsk(order, lane);
   const badges = nutritionBadges({
     title: order.title,
-    protein: totals.p,
-    carbs: totals.c,
-    fat: totals.f,
-    fiber: totals.fiber,
+    protein: known.p ? totals.p : 0,
+    carbs: known.c ? totals.c : Number.NaN,
+    fat: known.f ? totals.f : Number.NaN,
+    fiber: known.fiber ? totals.fiber : 0,
     minutes: order.minutes,
     bestValue: bestBuy,
     published: order.nutritionStatus === "published",
@@ -1558,19 +1363,19 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
         </div>
         {card ? <ScoreRing score={card.total} /> : (
         <p className="text-right">
-          <span className="font-display block text-4xl leading-none font-bold text-protein">{unavailable ? "—" : `${totals.p}`}<span className="text-lg">g</span></span>
+          <span className="font-display block text-4xl leading-none font-bold text-protein">{unavailable || !known.p ? "—" : `${totals.p}`}<span className="text-lg">g</span></span>
           <span className="text-xs text-muted">protein</span>
         </p>
         )}
       </div>
       <div className="px-4 pb-3">
       <MealBadges badges={badges} limit={3} />
-      {!unavailable ? <MacroBar protein={totals.p} carbs={totals.c} fat={totals.f} /> : null}
-      <dl className={"mt-3 grid gap-2 text-center " + (totals.fiber > 0 ? "grid-cols-4" : "grid-cols-3")}>
-        <Stat label="Cal" value={unavailable ? "—" : String(totals.cal)} tone="text-[var(--color-cal)]" />
-        <Stat label="Carb" value={unavailable ? "—" : `${totals.c}g`} tone="text-[var(--color-carb)]" />
-        <Stat label="Fat" value={unavailable ? "—" : `${totals.f}g`} tone="text-[var(--color-fat)]" />
-        {totals.fiber > 0 ? <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" /> : null}
+      {!unavailable && known.p && known.c && known.f ? <MacroBar protein={totals.p} carbs={totals.c} fat={totals.f} /> : null}
+      <dl className={"mt-3 grid gap-2 text-center " + (known.fiber && totals.fiber > 0 ? "grid-cols-4" : "grid-cols-3")}>
+        <Stat label="Cal" value={show("cal")} tone="text-[var(--color-cal)]" />
+        <Stat label="Carb" value={show("c", "g")} tone="text-[var(--color-carb)]" />
+        <Stat label="Fat" value={show("f", "g")} tone="text-[var(--color-fat)]" />
+        {known.fiber && totals.fiber > 0 ? <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" /> : null}
       </dl>
       <div className={"mt-2 grid gap-2 text-center " + (order.minutes ? "grid-cols-3" : "grid-cols-2")}>
         {order.minutes ? (
@@ -1581,7 +1386,7 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
         ) : null}
         <p className="rounded-2xl bg-surface-2 px-1 py-2">
           <span className="font-display block text-xl leading-none font-extrabold tabular-nums">{order.price == null ? "—" : money(order.price)}</span>
-          <span className="text-xs tracking-wide text-muted uppercase">{order.priceStatus === "verified" ? "price" : "est. price"}</span>
+          <span className="text-xs tracking-wide text-muted uppercase">{order.price == null ? "price n/a" : order.priceStatus === "verified" ? "price" : order.priceStatus === "listed" ? "listed price" : "est. price"}</span>
         </p>
         <p className="rounded-2xl bg-surface-2 px-1 py-2">
           <span className="font-display block text-xl leading-none font-extrabold tabular-nums">{ratio == null ? "—" : `1:${ratio}`}</span>
@@ -1605,14 +1410,15 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
       </div>
       {ask ? (
         <div className="mt-3 rounded-2xl bg-[#101411] p-3 ring-1 ring-[#32b768]">
-          <p className="text-xs font-semibold tracking-wide text-[#32b768] uppercase">Ask for it this way</p>
+          <p className="text-xs font-semibold tracking-wide text-[#32b768] uppercase">Say this at the counter</p>
           <p className="mt-1 text-sm text-fg">{ask.say}</p>
-          <p className="mt-2 text-sm text-[#b6f23d]">{ask.protein}g protein · {ask.calories} cal · score {Math.round(ask.before)} to {Math.round(ask.after)}</p>
-          {ask.price != null ? <p className="text-sm text-[#facc15]">About {money(ask.price)} if they charge for the extra protein.</p> : null}
           <p className="mt-1 text-xs text-muted">{ask.note}</p>
         </div>
       ) : null}
-      <p className="mt-1 text-xs text-muted">{order.nutritionStatus === "published" ? COPY.published : order.nutritionStatus === "unavailable" ? "Nutrition was not printed with this item." : COPY.estimated}</p>
+      {order.evidence && isServableEvidence(order.evidence) ? (
+        <p className="mt-2 text-xs font-semibold text-muted">{EVIDENCE_LABEL[order.evidence]}{order.scope ? `. ${order.scope}` : ""}</p>
+      ) : null}
+      <p className="mt-1 text-xs text-muted">{order.nutritionStatus === "published" ? (known.c && known.f ? COPY.published : `${COPY.published} Values shown as — were not listed.`) : order.nutritionStatus === "unavailable" ? "Nutrition was not printed with this item." : order.nutritionLabel ?? COPY.estimated}</p>
       <details className="mt-2">
         <summary className="cursor-pointer text-sm font-semibold text-muted">Performance breakdown</summary>
         {card ? (

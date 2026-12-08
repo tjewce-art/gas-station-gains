@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
 import { sharedResearch } from "./food-store";
+import { recordMetric } from "./perf";
+import { PLACE_ID_PATTERN, rememberPlaces, resolvePlace, type PlaceRef } from "./place-registry";
 import { preloadState } from "./state-preload";
 
 export type NearbyPlace = DiscoveredPlace & {
@@ -8,7 +10,7 @@ export type NearbyPlace = DiscoveredPlace & {
   guess: boolean;
 };
 
-export type NearbyResponse = Omit<DiscoveryResult, "places"> & { places: NearbyPlace[] };
+export type NearbyResponse = Omit<DiscoveryResult, "places"> & { places: NearbyPlace[]; ms?: number };
 
 function toNearby(place: DiscoveredPlace): NearbyPlace {
   return {
@@ -18,26 +20,44 @@ function toNearby(place: DiscoveredPlace): NearbyPlace {
   };
 }
 
+async function guard(action: string) {
+  const { guard: check } = await import("./request-guard.server");
+  check(action);
+}
+
 export async function lookupNearby(lat: number, lng: number): Promise<NearbyResponse> {
+  const started = Date.now();
   const result = await discover(lat, lng);
-  return { ...result, places: result.places.map(toNearby) };
+  await rememberPlaces(result.places);
+  const ms = Date.now() - started;
+  recordMetric("discovery_ms", ms, { provider: result.provider, places: result.places.length });
+  return { ...result, places: result.places.map(toNearby), ms };
+}
+
+function coordinate(value: unknown, max: number) {
+  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= max;
 }
 
 export const findNearby = createServerFn({ method: "POST" })
   .validator((data: { lat: number; lng: number }) => {
-    if (!data || typeof data.lat !== "number" || typeof data.lng !== "number") throw new Error("Need a location");
-    if (Math.abs(data.lat) > 90 || Math.abs(data.lng) > 180) throw new Error("Need a location");
-    return data;
+    if (!data || !coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a location");
+    return { lat: data.lat, lng: data.lng };
   })
-  .handler(async ({ data }) => lookupNearby(data.lat, data.lng));
+  .handler(async ({ data }) => {
+    await guard("search");
+    return lookupNearby(data.lat, data.lng);
+  });
 
 export const findTown = createServerFn({ method: "POST" })
   .validator((data: { query: string }) => {
-    const query = data?.query?.trim() ?? "";
+    const query = typeof data?.query === "string" ? data.query.trim().slice(0, 120) : "";
     if (query.length < 3) throw new Error("Need a town or ZIP");
     return { query };
   })
-  .handler(async ({ data }) => geocodePlace(data.query));
+  .handler(async ({ data }) => {
+    await guard("town");
+    return geocodePlace(data.query);
+  });
 
 export const preloadStateMenus = createServerFn({ method: "POST" })
   .validator((data: { state?: string }) => {
@@ -45,11 +65,26 @@ export const preloadStateMenus = createServerFn({ method: "POST" })
     if (!/^[A-Z]{2}$/.test(state)) throw new Error("Need a state");
     return { state };
   })
-  .handler(async ({ data }) => preloadState(data.state));
+  .handler(async ({ data }) => {
+    await guard("preload");
+    return preloadState(data.state);
+  });
 
+/**
+ * Menu for one establishment. The browser names the place only by id and
+ * approximate coordinates; everything else comes from the server's own record.
+ */
 export const loadPlaceMenu = createServerFn({ method: "POST" })
-  .validator((data: DiscoveredPlace) => {
-    if (!data?.name || typeof data.lat !== "number" || typeof data.lng !== "number") throw new Error("Need a place");
-    return data;
+  .validator((data: PlaceRef): PlaceRef => {
+    if (!data || typeof data.id !== "string" || !PLACE_ID_PATTERN.test(data.id)) throw new Error("Need a place");
+    if (!coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a place");
+    return { id: data.id, lat: data.lat, lng: data.lng };
   })
-  .handler(async ({ data }) => sharedResearch(data));
+  .handler(async ({ data }) => {
+    await guard("menu");
+    const place = await resolvePlace(data);
+    if (!place) {
+      return { evidence: "INSUFFICIENT" as const, orders: [], note: "This place could not be confirmed. Search the area again.", pending: false };
+    }
+    return sharedResearch(place);
+  });

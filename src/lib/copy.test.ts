@@ -15,7 +15,8 @@ const BANNED = [
 
 test("internal research notes never reach the customer", () => {
   assert.equal(publicNote("Identity locked. 3 searches prepared."), "Menu information currently unavailable.");
-  assert.equal(publicNote("Suggested deli order — confirm availability. Not confirmed on this shop's menu."), "Availability may vary.");
+  // Suggested (unsourced) orders are no longer shown at all (INT-03). Their note reads as unavailable.
+  assert.equal(publicNote("Suggested deli order — confirm availability. Not confirmed on this shop's menu."), "Menu information currently unavailable.");
   assert.equal(publicNote("Published chain nutrition. Same menu in every state."), "Published nutrition.");
   assert.equal(publicNote("Nutrition was not printed with this item."), "Estimated nutrition.");
 });

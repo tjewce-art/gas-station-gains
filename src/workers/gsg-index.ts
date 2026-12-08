@@ -12,8 +12,13 @@ type OsmElement = {
 
 const slots = Math.max(1, Number(process.env.GSG_INDEX_SLOTS || 4));
 const limit = Math.max(1, Number(process.env.GSG_INDEX_LIMIT || 25));
-const lat = Number(process.env.GSG_INDEX_LAT || 40.695);
-const lng = Number(process.env.GSG_INDEX_LNG || -73.325);
+// No default area (DISC-09): the operator must name the coordinates to index.
+const lat = Number(process.env.GSG_INDEX_LAT);
+const lng = Number(process.env.GSG_INDEX_LNG);
+if (!process.env.GSG_INDEX_LAT || !process.env.GSG_INDEX_LNG || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+  console.error("Set GSG_INDEX_LAT and GSG_INDEX_LNG. There is no default area.");
+  process.exit(2);
+}
 
 function chainKey(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -108,7 +113,7 @@ async function runPool(places: DiscoveredPlace[]) {
         const result = await researchPlace(place);
         const elapsed = Date.now() - began;
         writeIndexed(place, result, elapsed);
-        if (result.orders.some((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER")) {
+        if (result.orders.length > 0) {
           acquired += 1;
           if (firstMs == null) firstMs = Date.now() - started;
         } else {
@@ -116,7 +121,7 @@ async function runPool(places: DiscoveredPlace[]) {
         }
       } catch {
         failed += 1;
-        writeIndexed(place, { evidence: "INSUFFICIENT_INFORMATION", orders: [], note: "No source-backed menu yet. Nothing was invented." }, Date.now() - began);
+        writeIndexed(place, { evidence: "INSUFFICIENT", orders: [], note: "No menu tied to this place yet." }, Date.now() - began);
       }
     }
   };
@@ -128,4 +133,4 @@ const places = (await scout(lat, lng)).filter((place) => !hasFresh(place.id, 14 
 const report = await runPool(places);
 const readStarted = Date.now();
 const stats = indexStats();
-console.log(JSON.stringify({ ...report, ...stats, cacheReadMs: Date.now() - readStarted, index: process.env.GSG_INDEX_PATH || "/workspace/data/gsg-index.sqlite" }));
+console.log(JSON.stringify({ ...report, ...stats, cacheReadMs: Date.now() - readStarted, index: process.env.GSG_INDEX_PATH }));

@@ -1,5 +1,5 @@
 import type { DiscoveredPlace } from "../discovery.ts";
-import type { Order } from "../../data/stops.ts";
+import type { Order } from "../order.ts";
 
 export type BusinessIdentity = {
   key: string;
@@ -32,7 +32,7 @@ export function menuQueries(identity: BusinessIdentity, cuisine?: string): strin
 }
 
 export function classifyMenu(itemCount: number, evidence: string): MenuCompleteness {
-  if (itemCount <= 0 || evidence === "INSUFFICIENT_INFORMATION") return "insufficient";
+  if (itemCount <= 0 || evidence === "INSUFFICIENT" || evidence === "INSUFFICIENT_INFORMATION") return "insufficient";
   if (evidence === "UNCONFIRMED_USUAL_ORDER") return "suggested";
   if (itemCount >= MEAL_TARGET) return "comprehensive";
   if (itemCount >= 8) return "substantial";

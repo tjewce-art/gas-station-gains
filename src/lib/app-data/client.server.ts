@@ -278,7 +278,9 @@ function tokenIdentityKey(token: string): string {
             .digest("base64url");
         }
       }
-    } catch {}
+    } catch {
+      // An unreadable token falls through to the hashed fallback below.
+    }
   }
   return createHash("sha256").update(token).digest("base64url");
 }

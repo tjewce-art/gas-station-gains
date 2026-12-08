@@ -1,4 +1,4 @@
-import type { Order } from "../data/stops.ts";
+import { knownNutrient, type Order } from "./order.ts";
 import { estimateDish, NUTRITION_VERSION } from "./nutrition.ts";
 
 export const RULES_VERSION = 1;
@@ -86,15 +86,15 @@ function baseTags(order: Order): MealTag[] {
   const spread = published ? 0 : limited ? 0.3 : 0.15;
   const protein = published ? line.p : estimate!.p;
   const calories = published ? line.cal : estimate!.kcal;
-  const carbs = published ? line.c : estimate!.c;
-  const fat = published ? line.f : estimate!.f;
-  const fiber = published ? line.fiber ?? null : estimate!.fiber;
+  const carbs = published ? (knownNutrient(line, "c") ? line.c : null) : estimate!.c;
+  const fat = published ? (knownNutrient(line, "f") ? line.f : null) : estimate!.f;
+  const fiber = published ? (knownNutrient(line, "fiber") ? line.fiber ?? null : null) : estimate!.fiber;
   const sugar = published ? null : estimate!.sugar;
   const sat = published ? null : estimate!.sat;
   const p = band(protein, spread);
   const cal = band(calories, spread);
-  const c = band(carbs, spread);
-  const f = band(fat, spread);
+  const c = carbs == null ? null : band(carbs, spread);
+  const f = fat == null ? null : band(fat, spread);
   const parts = !published && estimate ? estimate.parts : [];
   const vegGrams = parts.filter((part) => VEG.has(part.id)).reduce((sum, part) => sum + part.grams, 0);
   const friedGrams = parts.filter((part) => FRIED.has(part.id)).reduce((sum, part) => sum + part.grams, 0);
@@ -102,10 +102,10 @@ function baseTags(order: Order): MealTag[] {
 
   if (p.lo >= 50) tags.push({ id: "protein-powerhouse", label: "Protein Powerhouse", why: `About ${Math.round(protein)} grams of protein. The low end of the estimate still clears 50 grams.` });
   if (p.lo >= 30 && cal.hi / p.lo <= 10) tags.push({ id: "lean-fuel", label: "Lean Fuel", why: `About ${Math.round(protein)} grams of protein, and even the high calorie estimate stays within 10 calories per gram.` });
-  if (c.hi <= 20) tags.push({ id: "fewer-carbs", label: "Fewer carbs", why: `About ${Math.round(carbs)} grams of carbohydrate. The high end of the estimate stays at or under 20 grams.` });
-  if (f.hi <= 10) tags.push({ id: "lighter-fat", label: "Lighter fat", why: `About ${Math.round(fat)} grams of fat. The high end of the estimate stays at or under 10 grams.` });
+  if (c && carbs != null && c.hi <= 20) tags.push({ id: "fewer-carbs", label: "Fewer carbs", why: `About ${Math.round(carbs)} grams of carbohydrate. The high end of the estimate stays at or under 20 grams.` });
+  if (f && fat != null && f.hi <= 10) tags.push({ id: "lighter-fat", label: "Lighter fat", why: `About ${Math.round(fat)} grams of fat. The high end of the estimate stays at or under 10 grams.` });
   if (fiber != null && band(fiber, spread).lo >= 8) tags.push({ id: "fiber", label: "Higher fiber", why: `About ${Math.round(fiber)} grams of fiber. The low end still clears 8 grams.` });
-  if (sugar != null && band(sugar, spread).hi <= 5 && f.hi <= 20 && friedGrams < 80) tags.push({ id: "little-sugar", label: "Little sugar", why: `About ${Math.round(sugar)} grams of sugar. The high end stays at or under 5 grams.` });
+  if (sugar != null && band(sugar, spread).hi <= 5 && f != null && f.hi <= 20 && friedGrams < 80) tags.push({ id: "little-sugar", label: "Little sugar", why: `About ${Math.round(sugar)} grams of sugar. The high end stays at or under 5 grams.` });
   if (vegGrams > 0 && band(vegGrams, spread).lo >= 150) {
     const names = parts.filter((part) => VEG.has(part.id)).map((part) => `${part.grams}g ${part.label}`).join(", ");
     tags.push({ id: "veggie", label: "Veggie Loaded", why: `About ${Math.round(vegGrams)} grams of vegetables: ${names}.` });

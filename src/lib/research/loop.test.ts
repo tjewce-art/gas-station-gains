@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Order } from "../../data/stops.ts";
+import type { Order } from "../order.ts";
 import { classifyMenu, menuQueries, resolveIdentity, selectBestMeals, timeLimitReached } from "./loop.ts";
 import { connectedProviders, RESEARCH_PROVIDERS } from "./providers.ts";
 
@@ -49,9 +49,10 @@ test("selection keeps variety and stops at 15", () => {
   assert.ok(picked.some((meal) => meal.title === "Turkey hero"));
 });
 
-test("the time limit is a hard stop", () => {
+test("the time limit is a hard stop at the 15-second maximum initial wait", () => {
   assert.equal(timeLimitReached(1_000, 47_000), true);
-  assert.equal(timeLimitReached(1_000, 21_000), false);
+  assert.equal(timeLimitReached(1_000, 16_000), true);
+  assert.equal(timeLimitReached(1_000, 14_000), false);
 });
 
 test("unpaid providers are not marked connected", () => {

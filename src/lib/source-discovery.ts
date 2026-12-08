@@ -1,53 +1,142 @@
-const DENIED = /tripadvisor\.|yelp\.com|tangeroutlet\.|roostcafe|facebook\.com|instagram\.com|tiktok\.com|wikipedia\.org|mapquest\.|foursquare\.|yellowpages\.|zomato\.|allmenus\.|sirved\.|menuism\./i;
-const GENERIC = /^(restaurant|grill|cafe|diner|kitchen|pizza|deli|house|street|food|chicken|burger|burgers|bar|the|and)$/i;
+/**
+ * Source discovery and establishment identity (register INT-06, INT-18, DIR-04).
+ *
+ * A page may be attached to an establishment only when one of these holds:
+ * - official-domain: the page is on the website the map provider lists for it;
+ * - linked-from-official: the page was linked from a verified official page and names the business;
+ * - name-and-locality: the page names the business AND shows its phone, street address or town.
+ * A hostname that merely contains a word of the name is only a hint, never proof.
+ */
+import type { IdentityMethod } from "./order.ts";
+import { pageText } from "./menu-extract.ts";
+import { safeFetch, safeFetchJson, screenUrl } from "./safe-fetch.ts";
 
-export function deniedHost(url: string) {
+/** Directories, review sites, social networks and menu aggregators: never this business's own menu. */
+const DENIED =
+  /(^|\.)(tripadvisor\.[a-z.]+|yelp\.[a-z.]+|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|wikipedia\.org|mapquest\.com|foursquare\.com|yellowpages\.com|zomato\.com|allmenus\.com|sirved\.com|menuism\.com|menupages\.com|menuweb\.menu|unilocal\.net|restaurantji\.com|menuwithprice\.com|fastfoodmenuprices\.com|roostcafeandbistro\.com|tangeroutlet\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|opentable\.com|zmenu\.com|menu-world\.com|grubhub\.com|seamless\.com|postmates\.com|slicelife\.com|beyondmenu\.com|menufy\.com\/directory|healthyfastfood\.org)$/i;
+
+/** Third-party marketplaces: a listing there is secondary evidence even when linked by the restaurant. */
+const MARKETPLACE = /(^|\.)(doordash\.com|ubereats\.com|grubhub\.com|seamless\.com|postmates\.com|slicelife\.com|caviar\.com)$/i;
+
+/** The restaurant's own ordering systems (accounts the business controls). */
+const OWN_ORDERING = /(^|\.)(toasttab\.com|chownow\.com|square\.site|squareup\.com|olo\.com|clover\.com|menufy\.com|spoton\.com|popmenu\.com|bentobox\.com|order\.online|orderexperience\.net|hungerrush\.com|owner\.com)$/i;
+
+const GENERIC = /^(restaurant|restaurants|grill|cafe|diner|kitchen|pizza|pizzeria|deli|house|street|food|foods|chicken|burger|burgers|bar|the|and|bagel|bagels|cafe|market|express|shop|place|eatery|co|inc|llc|of|ny|nyc)$/i;
+
+function hostOf(url: string) {
   try {
-    return DENIED.test(new URL(url).hostname);
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
   } catch {
-    return true;
+    return "";
   }
 }
 
-export function ownedSource(url: string, name: string, official?: string | null) {
-  if (deniedHost(url)) return false;
-  let host = "";
-  try {
-    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    return false;
-  }
-  if (official) {
-    try {
-      if (new URL(official).hostname.toLowerCase().replace(/^www\./, "") === host) return true;
-    } catch {
-      // The stored website is not a usable address. The host still has to match the name.
-    }
-  }
-  const tokens = name
+export function deniedHost(url: string) {
+  const host = hostOf(url);
+  return !host || DENIED.test(host);
+}
+
+export function isMarketplace(url: string) {
+  return MARKETPLACE.test(hostOf(url));
+}
+
+export function isOwnOrdering(url: string) {
+  return OWN_ORDERING.test(hostOf(url));
+}
+
+/** Same registrable site (www and subdomains of the official host count). */
+export function sameSite(url: string, official: string | null | undefined) {
+  if (!official) return false;
+  const a = hostOf(url);
+  const b = hostOf(official);
+  if (!a || !b) return false;
+  return a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+}
+
+export function nameTokens(name: string) {
+  return name
     .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/['’]/g, "")
     .split(/[^a-z0-9]+/)
     .filter((token) => token.length >= 3 && !GENERIC.test(token));
-  const flat = host.replace(/[^a-z0-9]/g, "");
-  return tokens.some((token) => flat.includes(token));
+}
+
+/** Cheap pre-filter for search results: not denied, and the host carries a distinctive word of the name. */
+export function hostHintsName(url: string, name: string) {
+  if (deniedHost(url)) return false;
+  const flat = hostOf(url).replace(/[^a-z0-9]/g, "");
+  const tokens = nameTokens(name);
+  return tokens.length > 0 && tokens.some((token) => flat.includes(token));
+}
+
+function digits(value: string | undefined) {
+  return (value ?? "").replace(/\D/g, "");
+}
+
+export type PlaceIdentity = {
+  name: string;
+  detail: string;
+  phone?: string;
+  website?: string;
+  town?: string;
+};
+
+/** True when the page text names this business. Generic-only names need a phone match instead. */
+export function pageNamesBusiness(text: string, name: string) {
+  const hay = text.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/['’]/g, "");
+  const tokens = nameTokens(name);
+  if (tokens.length === 0) return false;
+  return tokens.every((token) => hay.includes(token));
+}
+
+/** True when the page shows the business's phone, street address or town. */
+export function pageShowsLocality(text: string, place: PlaceIdentity) {
+  const phone = digits(place.phone).slice(-10);
+  if (phone.length === 10) {
+    const flat = digits(text);
+    if (flat.includes(phone) || flat.includes(phone.slice(-7))) return true;
+  }
+  const hay = text.toLowerCase();
+  const street = place.detail.match(/^(\d+[a-z]?)\s+([a-z0-9 .]+?)(?:\s+(?:st|street|ave|avenue|rd|road|blvd|hwy|highway|ln|lane|dr|drive|pl|place|pkwy|way|tpke|turnpike)\b|$)/i);
+  if (street && hay.includes(street[1].toLowerCase()) && hay.includes(street[2].trim().split(" ")[0].toLowerCase())) return true;
+  const town = (place.town ?? "").trim().toLowerCase();
+  if (town.length >= 3 && new RegExp(`\\b${town.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(hay)) return true;
+  return false;
+}
+
+/**
+ * Decides how (and whether) a fetched page is tied to the establishment.
+ * `linkedFromOfficial` is true only for pages linked from a page already verified as official.
+ */
+export function verifyIdentity(url: string, html: string, place: PlaceIdentity, linkedFromOfficial = false): IdentityMethod | null {
+  if (!screenUrl(url)) return null;
+  if (sameSite(url, place.website) && !deniedHost(url)) return "official-domain";
+  if (DENIED.test(hostOf(url)) && !MARKETPLACE.test(hostOf(url))) return null;
+  const text = pageText(html);
+  if (!pageNamesBusiness(text, place.name)) return null;
+  if (linkedFromOfficial && (isOwnOrdering(url) || isMarketplace(url) || /\.pdf(\?|$)/i.test(url))) return "linked-from-official";
+  if (MARKETPLACE.test(hostOf(url))) return pageShowsLocality(text, place) ? "name-and-locality" : null;
+  return pageShowsLocality(text, place) ? "name-and-locality" : null;
 }
 
 const towns = new Map<string, { town: string; state: string }>();
 
+/** Town and state for the establishment's coordinates (used for search queries and locality checks). */
 export async function placeWhere(lat: number, lng: number, detail: string) {
   const tagged = detail.match(/,\s*([A-Za-z][A-Za-z .]+)$/);
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   const saved = towns.get(key);
   if (saved) return saved;
   try {
-    const response = await fetch(
+    const { data } = await safeFetchJson<{ address?: { town?: string; village?: string; city?: string; hamlet?: string; state?: string } }>(
       `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-      { headers: { "User-Agent": "GasStationGains/1.0 (menu-index)", Accept: "application/json" }, signal: AbortSignal.timeout(8000) },
+      { timeoutMs: 6000 },
     );
-    const data = (await response.json()) as { address?: { town?: string; village?: string; city?: string; hamlet?: string; state?: string } };
     const where = {
-      town: data.address?.city || data.address?.town || data.address?.village || data.address?.hamlet || "",
-      state: data.address?.state || tagged?.[1] || "",
+      town: data?.address?.city || data?.address?.town || data?.address?.village || data?.address?.hamlet || "",
+      state: data?.address?.state || tagged?.[1] || "",
     };
     towns.set(key, where);
     return where;
@@ -58,16 +147,13 @@ export async function placeWhere(lat: number, lng: number, detail: string) {
   }
 }
 
+/** Search for the establishment's own menu pages. Results are candidates only; each must pass verifyIdentity. */
 export async function discoverMenuUrls(place: { name: string; detail: string; lat: number; lng: number }) {
   const where = await placeWhere(place.lat, place.lng, place.detail);
   const query = `"${place.name}" ${where.town} ${where.state} menu`.replace(/\s+/g, " ").trim();
   try {
-    const response = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
-      headers: { "User-Agent": "Mozilla/5.0", Accept: "text/html" },
-      signal: AbortSignal.timeout(6000),
-    });
-    const html = await response.text();
-    const urls = [...html.matchAll(/uddg=([^&"]+)/g)]
+    const response = await safeFetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { timeoutMs: 6000 });
+    const urls = [...response.text.matchAll(/uddg=([^&"]+)/g)]
       .map((match) => {
         try {
           return decodeURIComponent(match[1]);
@@ -75,9 +161,9 @@ export async function discoverMenuUrls(place: { name: string; detail: string; la
           return "";
         }
       })
-      .filter((url) => /^https?:/i.test(url) && ownedSource(url, place.name));
-    return { urls: [...new Set(urls)].slice(0, 4), town: `${where.town} ${where.state}`.trim(), status: response.status, query };
+      .filter((url) => screenUrl(url) && (hostHintsName(url, place.name) || isOwnOrdering(url)));
+    return { urls: [...new Set(urls)].slice(0, 4), town: where.town, state: where.state, status: response.status, query };
   } catch {
-    return { urls: [] as string[], town: `${where.town} ${where.state}`.trim(), status: 0, query };
+    return { urls: [] as string[], town: where.town, state: where.state, status: 0, query };
   }
 }

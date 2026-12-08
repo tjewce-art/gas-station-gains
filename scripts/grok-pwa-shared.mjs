@@ -207,9 +207,14 @@ export function readGrokProjectId() {
   return String(fromProcess ?? "").trim();
 }
 
+/**
+ * The external Grok extensions script is removed by owner decision (Phase 1,
+ * GSG-DECISION-LOG DEC-015). It is never injected, whatever VITE_GROK_EXTENSIONS
+ * says, and any copy already in the HTML is stripped. Kept as a function so the
+ * plugin and middleware call sites stay unchanged.
+ */
 export function readGrokExtensionsEnabled() {
-  const fromProcess = typeof process !== "undefined" ? process.env?.VITE_GROK_EXTENSIONS : "";
-  return String(fromProcess ?? "").trim() !== "0";
+  return false;
 }
 
 export function readXCreator() {

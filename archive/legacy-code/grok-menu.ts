@@ -1,4 +1,4 @@
-import type { Order } from "../data/stops.ts";
+import type { Order } from "./order.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
 import { menuQueries, resolveIdentity } from "./research/loop.ts";
 import type { MenuEvidence, MenuResearch } from "./menu-intel.ts";

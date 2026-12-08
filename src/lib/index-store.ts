@@ -3,13 +3,21 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { DiscoveredPlace } from "./discovery.ts";
 import type { MenuResearch } from "./menu-intel.ts";
+import { isServableEvidence } from "./order.ts";
 
-const file = process.env.GSG_INDEX_PATH || "/workspace/data/gsg-index.sqlite";
+/**
+ * Local research index for indexing workers only. Never read or written by the
+ * customer-facing app (INT-14). There is no default path: the committed
+ * pre-Phase-1 file is quarantined at archive/quarantine/ and must not be used.
+ */
+const file = process.env.GSG_INDEX_PATH?.trim() || "";
 
 let database: DatabaseSync | null = null;
 
 function db() {
   if (database) return database;
+  if (!file) throw new Error("GSG_INDEX_PATH is not set. The index has no default location.");
+  if (/archive\/quarantine\//.test(file)) throw new Error("The quarantined index cannot be opened as a live index.");
   mkdirSync(dirname(file), { recursive: true });
   database = new DatabaseSync(file);
   database.exec("pragma journal_mode = WAL; pragma busy_timeout = 5000;");
@@ -47,7 +55,7 @@ export function readIndexed(placeId: string): MenuResearch | null {
     .get(placeId) as
     | { evidence: MenuResearch["evidence"]; note: string; source_url: string | null; orders_json: string; item_count: number }
     | undefined;
-  if (!row) return null;
+  if (!row || !isServableEvidence(row.evidence)) return null;
   return {
     evidence: row.evidence,
     note: row.note,
@@ -64,7 +72,7 @@ export function hasFresh(placeId: string, maxAgeMs: number) {
 }
 
 export function writeIndexed(place: DiscoveredPlace, result: MenuResearch, elapsedMs: number) {
-  const real = result.orders.filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER");
+  const real = result.orders.filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
   const now = Date.now();
   const sql = db();
   sql.prepare(
@@ -78,8 +86,8 @@ export function writeIndexed(place: DiscoveredPlace, result: MenuResearch, elaps
      on conflict(place_id) do update set evidence = excluded.evidence, note = excluded.note, source_url = excluded.source_url, orders_json = excluded.orders_json, item_count = excluded.item_count, researched_at = excluded.researched_at, elapsed_ms = excluded.elapsed_ms`,
   ).run(
     place.id,
-    real.length > 0 ? result.evidence : "INSUFFICIENT_INFORMATION",
-    real.length > 0 ? result.note : result.note || "No source-backed menu yet. Nothing was invented.",
+    real.length > 0 ? result.evidence : "INSUFFICIENT",
+    real.length > 0 ? result.note : result.note || "No menu tied to this place yet.",
     result.sourceUrl ?? null,
     JSON.stringify(real),
     real.length,
@@ -163,7 +171,7 @@ export function placesMissingWebsite(limit: number, offset: number): DiscoveredP
     name: row.name,
     miles: 0,
     lane: "lunch" as const,
-    detail: row.address || "Long Island, NY",
+    detail: row.address || "",
     lat: row.lat,
     lng: row.lng,
     cuisine: row.cuisine ?? undefined,

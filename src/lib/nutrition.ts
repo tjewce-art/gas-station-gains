@@ -1,4 +1,4 @@
-import type { Order } from "../data/stops.ts";
+import type { Order } from "./order.ts";
 import { matchTemplate } from "./meals.ts";
 
 export const NUTRITION_VERSION = 3;
@@ -312,6 +312,7 @@ export function withNutrition(order: Order): Order {
         fiber: estimate.fiber,
         basis: "estimate",
         detail: prior,
+        unknown: undefined,
       },
       ...order.lines.slice(1),
     ],

@@ -1,6 +1,5 @@
-import type { Order } from "../data/stops.ts";
+import { isServableEvidence, type Order } from "./order.ts";
 import type { GoalId } from "./goals.ts";
-import { gsgScore } from "./rank.ts";
 
 export type FuelProfile = {
   maxPrice: number | null;
@@ -43,27 +42,19 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
   return true;
 }
 
-export function smartAsk(order: Order, lane: "lunch" | "quick" = "lunch") {
-  const name = order.title.toLowerCase();
-  if (!/sandwich|hero|sub|wrap|burger|bowl|plate/.test(name)) return null;
-  const food = totals(order);
-  const extraProtein = 26;
-  const extraCalories = 140;
-  const extraPrice = order.price == null ? null : Math.round((order.price + 3) * 100) / 100;
-  const next: Order = {
-    ...order,
-    id: `${order.id}-smart`,
-    price: extraPrice,
-    lines: [...order.lines, { name: "extra grilled chicken, if they have it", cal: extraCalories, p: extraProtein, c: 0, f: 3, fiber: 0, basis: "estimate" }],
-  };
+/**
+ * The order to say at the counter. Phase 1 (INT-15): only the item exactly as
+ * the source lists it. No add-ons, extra protein, swaps or prices are assumed,
+ * because no source has evidenced them. Evidenced modifications can be added
+ * here later, each with its own source.
+ */
+export function smartAsk(order: Order, _lane: "lunch" | "quick" = "lunch") {
+  if (!isServableEvidence(order.evidence)) return null;
+  const title = order.title.trim();
+  if (!title) return null;
   return {
-    say: `${order.title}. Extra protein if they have it. Skip the chips or fries.`,
-    protein: food.p + extraProtein,
-    calories: food.cal + extraCalories,
-    price: extraPrice,
-    before: gsgScore(order, lane),
-    after: gsgScore(next, lane),
-    note: "Ask first. Extra protein is not printed on this menu.",
+    say: `${title}.`,
+    note: "Ordered as listed. No add-ons or changes are assumed.",
   };
 }
 
@@ -95,10 +86,12 @@ export type PlaceFit = "matching" | "looking" | "outside" | "unknown";
 
 export function qualifyPlace(orders: Order[] | undefined, pending: boolean, profile: FuelProfile): PlaceFit {
   if (!orders) return pending ? "looking" : "unknown";
-  const confirmed = orders.filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER");
+  const confirmed = orders.filter((order) => isServableEvidence(order.evidence));
   const matches = confirmed.filter((order) => fitsProfile(order, profile));
   if (matches.length > 0) return "matching";
-  if (pending || confirmed.length === 0) return "looking";
+  if (pending) return "looking";
+  // Nothing sourced and nothing still being read: say so, do not imply a search is running.
+  if (confirmed.length === 0) return "unknown";
   return "outside";
 }
 

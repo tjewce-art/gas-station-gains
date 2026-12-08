@@ -1,4 +1,4 @@
-import type { Order } from "../data/stops.ts";
+import { plateTotals, type Order } from "./order.ts";
 import { isPrimaryMeal } from "./classify.ts";
 
 export const GSG_SCORE_VERSION = 1;
@@ -17,16 +17,7 @@ function clamp(value: number) {
 }
 
 function totals(order: Order) {
-  return order.lines.reduce(
-    (sum, line) => ({
-      cal: sum.cal + line.cal,
-      p: sum.p + line.p,
-      c: sum.c + line.c,
-      f: sum.f + line.f,
-      fiber: sum.fiber + (line.fiber ?? 0),
-    }),
-    { cal: 0, p: 0, c: 0, f: 0, fiber: 0 },
-  );
+  return plateTotals(order.lines);
 }
 
 function proteinKey(title: string) {
@@ -83,12 +74,15 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
     perGram: null,
     perDollar: null,
   };
-  if (food.p <= 0 || food.cal <= 0) return empty;
+  if (!food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return empty;
   const ratio = food.cal / food.p;
   const efficiency = clamp((24 - ratio) / 16);
   const protein = clamp((food.p - 5) / 55);
   const plants = /broccoli|salad|vegetable|greens|spinach|edamame|bean/.test(order.title.toLowerCase());
-  const quality = clamp(food.fiber / 8) * 0.5 + (plants ? 1 : 0.35) * 0.3 + clamp(1 - food.f / 45) * 0.2;
+  // Unknown fiber or fat earns nothing: an unknown value is never rewarded as if it were zero (NUT-03).
+  const fiberPart = food.known.fiber ? clamp(food.fiber / 8) : 0;
+  const fatPart = food.known.f ? clamp(1 - food.f / 45) : 0;
+  const quality = fiberPart * 0.5 + (plants ? 1 : 0.35) * 0.3 + fatPart * 0.2;
   const complete = isPrimaryMeal(order.title) && food.p >= 25 ? 1 : food.p >= 20 ? 0.55 : 0.2;
   const parts: ScorePart[] = [
     { id: "efficiency", label: "Protein efficiency", earned: Math.round(efficiency * weights.efficiency * 1000) / 10, max: weights.efficiency * 100 },
@@ -130,7 +124,7 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
   if (food.p >= 30) why.push(`${food.p}g of protein in one stop.`);
   if (ratio <= 10) why.push("Beats the 1:10 protein target.");
   else if (ratio <= 13) why.push("Close to the 1:10 protein target.");
-  if (food.fiber >= 5) why.push(`${food.fiber}g of fiber.`);
+  if (food.known.fiber && food.fiber >= 5) why.push(`${food.fiber}g of fiber.`);
   if (plants) why.push("Includes vegetables.");
   if (perGram != null && perGram <= 0.4) why.push("Strong protein for the price.");
   if (Number.isFinite(minutes) && minutes > 0 && minutes <= 8) why.push("Quick to order.");

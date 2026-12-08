@@ -1,11 +1,31 @@
+/**
+ * Shared menu intelligence (register CHN-06, RES-07, FIN-04, AI-04).
+ *
+ * - One research job per establishment (or per chain) at a time, across
+ *   instances (database lease) and within an instance (in-flight map).
+ * - Chain menus are stored once under `chain:<slug>` and reused for every
+ *   location and every customer.
+ * - Only servable evidence is ever read back. Rows with pre-Phase-1 evidence
+ *   labels are moved to gsg_menu_quarantine by migration 0003, never served.
+ * - The customer never waits more than the inline budget; anything found is
+ *   written as it arrives and later requests read it.
+ * - The local research index (index-store, data/gsg-index.sqlite) is not read
+ *   or written here: that file is quarantined (INT-14).
+ */
 import { publicNote } from "./copy";
-import { CHAIN_NOTE, franchiseKey, localChainOrders } from "./chains";
 import { getSql } from "./db";
 import type { DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
-import { chainInFlight, preloadedChain } from "./state-preload";
+import { isServableEvidence, type Order } from "./order";
+import { recordMetric } from "./perf";
 
 const inflight = new Map<string, Promise<MenuResearch>>();
+
+/** Research the request may wait for before answering "still researching" (owner limit: 15 s). */
+export function inlineBudgetMs() {
+  const raw = Number(process.env.GSG_INLINE_RESEARCH_MS ?? "9000");
+  return Number.isFinite(raw) && raw >= 0 ? Math.min(raw, 15_000) : 9000;
+}
 
 function budgetUsd() {
   const raw = Number(process.env.GSG_DAILY_RESEARCH_BUDGET_USD ?? "10");
@@ -16,56 +36,63 @@ function dayKey() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function ttlMs(evidence: string) {
-  if (evidence === "VERIFIED_OFFICIAL_MENU" || evidence === "SOURCED_SECONDARY_MENU") return 14 * 24 * 60 * 60 * 1000;
-  if (evidence === "EVIDENCE_SUPPORTED" || evidence === "UNCONFIRMED_USUAL_ORDER") return 2 * 24 * 60 * 60 * 1000;
+export function ttlMs(evidence: string) {
+  if (evidence === "OFFICIAL_ESTABLISHMENT" || evidence === "OFFICIAL_CHAIN_APPLICABLE") return 14 * 24 * 60 * 60 * 1000;
+  if (evidence === "SECONDARY_SOURCED") return 7 * 24 * 60 * 60 * 1000;
+  if (evidence === "INDEPENDENT_EVIDENCE") return 3 * 24 * 60 * 60 * 1000;
   return 6 * 60 * 60 * 1000;
 }
 
-async function readMenu(placeId: string, allowStale: boolean): Promise<MenuResearch | null> {
+/** The shared key for an establishment's menu: chain menus are shared by every location. */
+export function researchKey(place: Pick<DiscoveredPlace, "id" | "menuSlug">) {
+  return place.menuSlug ? `chain:${place.menuSlug}` : place.id;
+}
+
+type Row = { evidence: string; note: string; source_url: string | null; orders_json: string; expires_at: string };
+
+async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch | null> {
   const sql = await getSql();
-  const rows = await sql.query<{
-    evidence: string;
-    note: string;
-    source_url: string | null;
-    orders_json: string;
-    expires_at: string;
-  }>("select evidence, note, source_url, orders_json, expires_at from gsg_menu where place_id = $1", [placeId]);
+  const rows = await sql.query<Row>("select evidence, note, source_url, orders_json, expires_at from gsg_menu where place_id = $1", [key]);
   const row = rows[0];
   if (!row) return null;
-  if (!allowStale && (row.evidence === "INSUFFICIENT_INFORMATION" || new Date(row.expires_at).getTime() <= Date.now())) return null;
-  const orders = JSON.parse(row.orders_json) as { lines?: { p?: number; cal?: number }[] }[];
-  const fed = orders.some((order) => order.lines?.some((line) => (line.p ?? 0) > 0 && (line.cal ?? 0) > 0));
-  if (!allowStale && !fed) return null;
+  const known = isServableEvidence(row.evidence) || row.evidence === "INSUFFICIENT";
+  if (!known) return null; // pre-Phase-1 label: never served
+  const expired = new Date(row.expires_at).getTime() <= Date.now();
+  if (!allowStale && (row.evidence === "INSUFFICIENT" || expired)) return null;
+  const orders = (JSON.parse(row.orders_json) as Order[]).filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
   return {
-    evidence: row.evidence as MenuResearch["evidence"],
+    evidence: (orders.length ? row.evidence : "INSUFFICIENT") as MenuResearch["evidence"],
     note: row.note,
     sourceUrl: row.source_url ?? undefined,
-    orders: orders as MenuResearch["orders"],
+    orders,
   };
 }
 
-async function writeMenu(place: DiscoveredPlace, result: MenuResearch) {
+/** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
+async function recentMiss(key: string) {
+  const sql = await getSql();
+  const rows = await sql.query<{ evidence: string; expires_at: string }>("select evidence, expires_at from gsg_menu where place_id = $1", [key]);
+  const row = rows[0];
+  return Boolean(row && row.evidence === "INSUFFICIENT" && new Date(row.expires_at).getTime() > Date.now());
+}
+
+async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResearch) {
   const sql = await getSql();
   await sql.query(
     `insert into gsg_place (id, name, address, lat, lng, cuisine, food_service, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, now())
      on conflict (id) do update set name = excluded.name, address = excluded.address, lat = excluded.lat, lng = excluded.lng, cuisine = excluded.cuisine, food_service = excluded.food_service, updated_at = now()`,
-    [place.id, place.name, place.detail, place.lat, place.lng, place.cuisine ?? null, place.foodService],
+    [key, key.startsWith("chain:") ? key.slice(6) : place.name, key.startsWith("chain:") ? "" : place.detail, place.lat, place.lng, place.cuisine ?? null, place.foodService],
   );
-  const expires = new Date(Date.now() + ttlMs(result.evidence)).toISOString();
+  const orders = result.orders.filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
+  const evidence = orders.length ? result.evidence : "INSUFFICIENT";
+  const expires = new Date(Date.now() + ttlMs(evidence)).toISOString();
   await sql.query(
     `insert into gsg_menu (place_id, evidence, note, source_url, orders_json, researched_at, expires_at, version)
      values ($1, $2, $3, $4, $5, now(), $6, 1)
      on conflict (place_id) do update set evidence = excluded.evidence, note = excluded.note, source_url = excluded.source_url, orders_json = excluded.orders_json, researched_at = now(), expires_at = excluded.expires_at, version = gsg_menu.version + 1`,
-    [place.id, result.evidence, result.note, result.sourceUrl ?? null, JSON.stringify(result.orders), expires],
+    [key, evidence, result.note, result.sourceUrl ?? null, JSON.stringify(orders), expires],
   );
-  try {
-    const { writeIndexed } = await import("./index-store.ts");
-    writeIndexed(place, result, 0);
-  } catch {
-    // The durable index is optional if the file cannot be opened. The database copy still stands.
-  }
 }
 
 async function spentToday() {
@@ -75,6 +102,7 @@ async function spentToday() {
 }
 
 async function recordSpend(usd: number) {
+  if (!(usd > 0)) return;
   const sql = await getSql();
   await sql.query(
     `insert into gsg_spend_day (day, calls, estimated_usd) values ($1, 1, $2)
@@ -83,139 +111,96 @@ async function recordSpend(usd: number) {
   );
 }
 
-async function claimJob(placeId: string) {
+async function claimJob(key: string) {
   const sql = await getSql();
   const rows = await sql.query<{ place_id: string }>(
     `insert into gsg_research_job (place_id, status, started_at, locked_until)
-     values ($1, 'running', now(), now() + interval '90 seconds')
+     values ($1, 'running', now(), now() + interval '60 seconds')
      on conflict (place_id) do update
-       set status = 'running', started_at = now(), locked_until = now() + interval '90 seconds'
+       set status = 'running', started_at = now(), locked_until = now() + interval '60 seconds'
        where gsg_research_job.locked_until < now()
      returning place_id`,
-    [placeId],
+    [key],
   );
   return rows.length > 0;
 }
 
-async function finishJob(placeId: string, status: "done" | "failed") {
+async function finishJob(key: string, status: "done" | "failed") {
   const sql = await getSql();
-  await sql.query("update gsg_research_job set status = $2, locked_until = now() where place_id = $1", [placeId, status]);
+  await sql.query("update gsg_research_job set status = $2, locked_until = now() where place_id = $1", [key, status]);
 }
 
-function paused(stale: MenuResearch | null): MenuResearch {
-  if (stale) {
-    return { ...stale, note: publicNote(stale.note) || "Saved meals are still shown." };
-  }
-  return {
-    evidence: "INSUFFICIENT_INFORMATION",
-    orders: [],
-    note: "Menu information currently unavailable.",
-  };
-}
-
-async function researchOnce(place: DiscoveredPlace): Promise<MenuResearch> {
-  const fresh = await readMenu(place.id, false);
-  if (fresh) return fresh;
-  const own = await claimJob(place.id);
-  if (!own) {
-    for (let attempt = 0; attempt < 16; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      const ready = await readMenu(place.id, false);
-      if (ready) return ready;
-    }
-    const stale = await readMenu(place.id, true);
-    if (stale) return stale;
-    return {
-      evidence: "INSUFFICIENT_INFORMATION",
-      orders: [],
-      note: "Finding your best options.",
-    };
+/** Runs research once for this key, writing partial and final results to shared storage. */
+async function researchOnce(key: string, place: DiscoveredPlace): Promise<MenuResearch> {
+  if (!(await claimJob(key))) {
+    return (await readMenu(key, true)) ?? { evidence: "INSUFFICIENT", orders: [], note: "Checking this menu." };
   }
   try {
     if ((await spentToday()) >= budgetUsd()) {
-      return paused(await readMenu(place.id, true));
+      return (await readMenu(key, true)) ?? { evidence: "INSUFFICIENT", orders: [], note: "Menu information currently unavailable." };
     }
-    const result = await researchPlace(place, (partial) => writeMenu(place, partial));
-    const saved = await readMenu(place.id, true);
-    const savedWins = saved && saved.orders.length > result.orders.length && saved.evidence !== "UNCONFIRMED_USUAL_ORDER" && saved.evidence !== "INSUFFICIENT_INFORMATION";
-    if (!savedWins) await writeMenu(place, result);
-    await recordSpend(result.costUsd ?? (Number(process.env.GSG_ESTIMATED_USD_PER_RESEARCH ?? "0.05") || 0.05));
+    const started = Date.now();
+    let firstAt = 0;
+    const result = await researchPlace(place, async (partial) => {
+      if (!firstAt && partial.orders.length) {
+        firstAt = Date.now() - started;
+        recordMetric("research_first_item_ms", firstAt, { chain: key.startsWith("chain:") });
+      }
+      await writeMenu(key, place, partial);
+    });
+    recordMetric("research_total_ms", Date.now() - started, { chain: key.startsWith("chain:"), items: result.orders.length });
+    const saved = await readMenu(key, true);
+    if (!(saved && saved.orders.length > result.orders.length)) await writeMenu(key, place, result);
+    await recordSpend(result.costUsd ?? 0);
+    await finishJob(key, "done");
     return result;
-  } finally {
-    await finishJob(place.id, "done");
+  } catch (error) {
+    await finishJob(key, "failed");
+    throw error;
   }
 }
 
-async function indexedMenu(placeId: string): Promise<MenuResearch | null> {
-  try {
-    const { readIndexed } = await import("./index-store.ts");
-    return readIndexed(placeId);
-  } catch {
-    return null;
-  }
+function withPending(result: MenuResearch, pending: boolean, note?: string): MenuResearch & { pending: boolean } {
+  return { ...result, note: publicNote(note ?? result.note) || result.note, pending };
 }
 
-function chainResult(orders: MenuResearch["orders"]): MenuResearch & { pending: boolean } {
-  return {
-    evidence: "SOURCED_SECONDARY_MENU",
-    orders,
-    note: CHAIN_NOTE,
-    pending: false,
-  };
-}
-
+/**
+ * Returns the best shared answer for this establishment.
+ * Cached: immediately. Otherwise research runs (once, shared) and the request waits
+ * at most the inline budget before answering "still researching".
+ */
 export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch & { pending: boolean }> {
-  const brand = franchiseKey(place.name) || place.menuSlug || "";
-  const fixed = (localChainOrders(brand) ?? []).filter(
-    (order) =>
-      order.evidence === "VERIFIED_OFFICIAL_MENU" ||
-      order.evidence === "SOURCED_SECONDARY_MENU" ||
-      order.evidence === "EVIDENCE_SUPPORTED",
-  );
-  if (fixed.length) return chainResult(fixed);
-  if (brand) {
-    const preloaded = preloadedChain(brand);
-    if (preloaded?.orders.length) return { ...preloaded, pending: false };
-    if (preloaded) {
-      return { ...preloaded, pending: false, note: "No published menu for this chain. It is not checked again at every store." };
-    }
-    if (chainInFlight(brand)) {
-      return { evidence: "INSUFFICIENT_INFORMATION", orders: [], note: "Checking this chain's menu.", pending: true };
-    }
+  const started = Date.now();
+  const key = researchKey(place);
+  const fresh = await readMenu(key, false);
+  if (fresh) {
+    recordMetric("menu_cached_ms", Date.now() - started, { hit: true, chain: key.startsWith("chain:") });
+    return withPending(fresh, false);
   }
-
-  const target = brand ? { ...place, id: `brand:${brand}` } : place;
-  const indexed = await indexedMenu(target.id);
-  if (indexed && indexed.orders.length > 0 && indexed.evidence !== "UNCONFIRMED_USUAL_ORDER" && indexed.evidence !== "INSUFFICIENT_INFORMATION") {
-    return { ...indexed, pending: false };
+  if (await recentMiss(key)) {
+    recordMetric("menu_cached_ms", Date.now() - started, { hit: true, miss: true, chain: key.startsWith("chain:") });
+    return { evidence: "INSUFFICIENT", orders: [], note: "No menu tied to this restaurant was found yet.", pending: false };
   }
-  const fresh = await readMenu(target.id, false);
-  if (fresh) return { ...fresh, pending: false };
-  // Recent miss: return immediately so the customer is not blocked. A chain miss is not retried at every address.
-  const recentMiss = await readMenu(target.id, true);
-  if (recentMiss && recentMiss.evidence === "INSUFFICIENT_INFORMATION" && recentMiss.orders.length === 0) {
-    return {
-      ...recentMiss,
-      pending: false,
-      note: brand ? "No published menu for this chain. It is not checked again at every store." : "No readable menu yet. Still checking in the background.",
-    };
+  let job = inflight.get(key);
+  if (!job) {
+    job = researchOnce(key, place)
+      .catch(() => ({ evidence: "INSUFFICIENT" as const, orders: [], note: "Menu information currently unavailable." }))
+      .finally(() => inflight.delete(key));
+    inflight.set(key, job);
   }
-  const saved = recentMiss;
-  if (!inflight.has(target.id)) {
-    const job = researchOnce(target)
-      .catch(() => paused(null))
-      .finally(() => inflight.delete(target.id));
-    inflight.set(target.id, job);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())));
+  const done = await Promise.race([job, timeout]);
+  clearTimeout(timer);
+  recordMetric("menu_uncached_ms", Date.now() - started, { finished: Boolean(done), chain: key.startsWith("chain:") });
+  if (done) {
+    const saved = await readMenu(key, true);
+    const best = saved && saved.orders.length >= done.orders.length ? saved : done;
+    return withPending(best, false, best.orders.length ? best.note : "No menu tied to this restaurant was found yet.");
   }
-  if (saved && saved.orders.length > 0 && saved.evidence !== "UNCONFIRMED_USUAL_ORDER") {
-    return { ...saved, orders: saved.orders.filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER"), pending: true, note: "Your saved results are ready." };
-  }
-  return {
-    evidence: "INSUFFICIENT_INFORMATION",
-    orders: [],
-    note: brand ? "Checking this chain's menu once." : "Checking this restaurant's menu.",
-    pending: true,
-  };
+  const partial = await readMenu(key, true);
+  if (partial && partial.orders.length) return withPending(partial, true, "More of this menu is still being read.");
+  return { evidence: "INSUFFICIENT", orders: [], note: "Still researching this menu in the background.", pending: true };
 }
 
 export function sharedResearch(place: DiscoveredPlace) {

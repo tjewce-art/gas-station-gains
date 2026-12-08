@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Order } from "../data/stops.ts";
+import type { Order } from "./order.ts";
 import { gsgScore, recommendMeals } from "./rank.ts";
 
 function plate(title: string, cal: number, p: number, price: number | null, fiber = 3): Order {

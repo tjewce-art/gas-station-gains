@@ -87,7 +87,7 @@ export function nutritionBadges(input: {
   if (input.fat > 0 && input.fat <= 8) badges.push({ id: "low-fat", label: "Low fat", reason: `${input.fat}g fat` });
   if (/\b[1-8]\s*min\b/.test(input.minutes)) badges.push({ id: "quick", label: "Quick fuel", reason: input.minutes });
   if (input.bestValue) badges.push({ id: "value", label: "Best value", reason: "Lowest cost per gram of protein in this list" });
-  if (input.published) badges.push({ id: "published", label: "Published nutrition", reason: "Printed by the chain or the package" });
+  if (input.published) badges.push({ id: "published", label: "Published nutrition", reason: "Nutrition was listed with this item by its source" });
   else if (input.protein > 0) badges.push({ id: "estimated", label: "Estimated nutrition", reason: "Added up from ingredients. Not a printed label." });
   return badges;
 }

@@ -1,4 +1,4 @@
-import type { Order } from "../data/stops.ts";
+import { plateTotals, type Order } from "./order.ts";
 import { gsgScore } from "./rank.ts";
 
 export const FUEL_GOALS = [
@@ -24,29 +24,21 @@ function clamp(value: number) {
 }
 
 function food(order: Order) {
-  return order.lines.reduce(
-    (sum, line) => ({
-      cal: sum.cal + line.cal,
-      p: sum.p + line.p,
-      c: sum.c + line.c,
-      f: sum.f + line.f,
-      fiber: sum.fiber + (line.fiber ?? 0),
-    }),
-    { cal: 0, p: 0, c: 0, f: 0, fiber: 0 },
-  );
+  return plateTotals(order.lines);
 }
 
 function metric(order: Order, goal: GoalId, lane: "lunch" | "quick"): number | null {
   const plate = food(order);
-  if (plate.p <= 0 || plate.cal <= 0) return null;
+  if (!plate.known.p || !plate.known.cal || plate.p <= 0 || plate.cal <= 0) return null;
   const title = order.title.toLowerCase();
   const ratio = plate.cal / plate.p;
   if (goal === "overall") return gsgScore(order, lane) / 100;
   if (goal === "protein") return clamp((plate.p - 15) / 50);
   if (goal === "efficiency") return clamp((18 - ratio) / 13);
-  if (goal === "carb") return clamp((70 - plate.c) / 60);
-  if (goal === "fat") return clamp((35 - plate.f) / 30);
-  if (goal === "fiber") return clamp(plate.fiber / 12);
+  // A goal that depends on an unknown nutrient cannot be scored (NUT-03).
+  if (goal === "carb") return plate.known.c ? clamp((70 - plate.c) / 60) : null;
+  if (goal === "fat") return plate.known.f ? clamp((35 - plate.f) / 30) : null;
+  if (goal === "fiber") return plate.known.fiber ? clamp(plate.fiber / 12) : null;
   if (goal === "calorie") return plate.p < 20 ? clamp(plate.p / 40) * 0.25 : clamp((750 - plate.cal) / 450);
   if (goal === "value") {
     if (order.price == null || order.price <= 0) return null;

@@ -1,20 +1,24 @@
-import { STOPS, type Order } from "../data/stops.ts";
+/**
+ * Brand recognition only. The hand-written chain boards that used to live here
+ * were removed from every customer path in Phase 1 (INT-12, REJ-02) and are
+ * preserved in archive/legacy-data/. A recognized brand never implies a menu.
+ */
 
-/** One menu for the whole chain. Not fetched again at every address. */
-export const CHAIN_NOTE = "Same menu at every location of this chain. It is not looked up again.";
+/** Customer note for chain menus read from a third-party national listing (CHN-08). */
+export const CHAIN_SCOPE_NOTE = "National chain menu from a third-party listing. Not confirmed for this store.";
 
-const BRANDS: { slug: string; stopId?: string; test: RegExp }[] = [
-  { slug: "bolla", stopId: "bolla", test: /\bbolla\b/ },
-  { slug: "quickchek", stopId: "quickchek", test: /quick\s*chek/ },
-  { slug: "seven", stopId: "seven", test: /7[\s-]*eleven|seven[\s-]*eleven/ },
-  { slug: "speedway", stopId: "speedway", test: /\bspeedway\b/ },
-  { slug: "mcdonalds", stopId: "mcdonalds", test: /mc\s*donald/ },
-  { slug: "wendys", stopId: "wendys", test: /\bwendy/ },
-  { slug: "chickfila", stopId: "chickfila", test: /chick[\s-]*fil[\s-]*a/ },
-  { slug: "cumberland", stopId: "mv-cf", test: /cumberland/ },
-  { slug: "dunkin", stopId: "mv-dunkin", test: /\bdunkin/ },
-  { slug: "burger-king", stopId: "mv-bk", test: /burger\s*king/ },
-  { slug: "handy-pantry", stopId: "mv-handy", test: /handy\s*pantry/ },
+const BRANDS: { slug: string; test: RegExp }[] = [
+  { slug: "bolla", test: /\bbolla\b/ },
+  { slug: "quickchek", test: /quick\s*chek/ },
+  { slug: "seven", test: /7[\s-]*eleven|seven[\s-]*eleven/ },
+  { slug: "speedway", test: /\bspeedway\b/ },
+  { slug: "mcdonalds", test: /mc\s*donald/ },
+  { slug: "wendys", test: /\bwendy/ },
+  { slug: "chickfila", test: /chick[\s-]*fil[\s-]*a/ },
+  { slug: "cumberland", test: /cumberland/ },
+  { slug: "dunkin", test: /\bdunkin/ },
+  { slug: "burger-king", test: /burger\s*king/ },
+  { slug: "handy-pantry", test: /handy\s*pantry/ },
   { slug: "taco-bell", test: /taco\s*bell/ },
   { slug: "subway", test: /\bsubway\b/ },
   { slug: "popeyes", test: /popeyes/ },
@@ -46,24 +50,10 @@ const BRANDS: { slug: string; stopId?: string; test: RegExp }[] = [
   { slug: "caseys", test: /casey'?s/ },
 ];
 
-const STOP_SLUGS = new Map(BRANDS.filter((brand) => brand.stopId).map((brand) => [brand.slug, brand.stopId as string]));
-for (const brand of BRANDS) {
-  if (brand.stopId) STOP_SLUGS.set(brand.stopId, brand.stopId);
-}
-
 export function franchiseKey(name: string, brand = ""): string | null {
   const text = `${name} ${brand}`.toLowerCase();
   for (const row of BRANDS) {
     if (row.test.test(text)) return row.slug;
   }
   return null;
-}
-
-/** Saved orders for a chain we already know. Null means this brand is not on the fixed board. */
-export function localChainOrders(slug: string | null | undefined): Order[] | null {
-  if (!slug) return null;
-  const stopId = STOP_SLUGS.get(slug);
-  if (!stopId) return null;
-  const stop = STOPS.find((item) => item.id === stopId);
-  return stop && stop.orders.length > 0 ? stop.orders : null;
 }

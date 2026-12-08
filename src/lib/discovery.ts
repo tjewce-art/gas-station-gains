@@ -1,4 +1,4 @@
-import { franchiseKey, localChainOrders } from "./chains.ts";
+import { safeFetchJson } from "./safe-fetch.ts";
 
 const RADIUS_METERS = 9656;
 export const RADIUS_MILES = 6;
@@ -29,6 +29,7 @@ export type DiscoveryResult = {
 };
 
 type OsmElement = {
+  type?: string;
   id?: number;
   lat?: number;
   lon?: number;
@@ -36,7 +37,16 @@ type OsmElement = {
   tags?: Record<string, string>;
 };
 
-type ChainHit = { slug: string; key: string };
+export type ChainHit = { slug: string; key: string };
+
+/** Exposed for state preloading: the chain listing index (shared per instance). */
+export async function chainListingIndex() {
+  try {
+    return await chainIndex();
+  } catch {
+    return [] as ChainHit[];
+  }
+}
 
 let chainCache: ChainHit[] | null = null;
 
@@ -59,8 +69,8 @@ async function zipIndexLoad() {
     return zipIndex;
   } catch {
     // The serverless bundle does not keep the JSON next to the compiled file.
-    const bundled = (await import("../data/us-zips.json")) as { default?: Record<string, ZipRow> } | Record<string, ZipRow>;
-    zipIndex = ("default" in bundled && bundled.default ? bundled.default : bundled) as Record<string, ZipRow>;
+    const bundled = (await import("../data/us-zips.json")) as unknown as { default?: Record<string, ZipRow> } & Record<string, ZipRow>;
+    zipIndex = (bundled.default && typeof bundled.default === "object" && !Array.isArray(bundled.default) ? bundled.default : bundled) as Record<string, ZipRow>;
     return zipIndex;
   }
 }
@@ -203,12 +213,8 @@ function around(lat: number, lng: number, filter: string, cap: number) {
 
 async function chainIndex(): Promise<ChainHit[]> {
   if (chainCache) return chainCache;
-  const response = await fetch("https://healthyfastfood.org/api/v1/restaurants", {
-    headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) return [];
-  const data = (await response.json()) as { restaurants?: { name?: string; slug?: string }[] };
+  const { ok, data } = await safeFetchJson<{ restaurants?: { name?: string; slug?: string }[] }>("https://healthyfastfood.org/api/v1/restaurants", { timeoutMs: 8000 });
+  if (!ok || !data) return [];
   chainCache = (data.restaurants ?? [])
     .map((row) => ({ slug: row.slug ?? "", key: chainKey(row.name ?? "") }))
     .filter((row) => row.slug && row.key.length >= 4)
@@ -216,14 +222,16 @@ async function chainIndex(): Promise<ChainHit[]> {
   return chainCache;
 }
 
-function matchChain(name: string, brand: string, index: ChainHit[]) {
-  const local = franchiseKey(name, brand);
-  if (local && localChainOrders(local)) return local;
-  const keys = [chainKey(name), chainKey(brand)].filter(Boolean);
+/**
+ * Ties a place to a chain listing (CHN-04 identity, Phase 1 strictness):
+ * the place name must equal the chain name, or the map's brand tag must.
+ * "Wendy's Diner" no longer matches "Wendy's" unless the map's brand tag says Wendy's.
+ */
+export function matchChain(name: string, brand: string, index: ChainHit[]) {
+  const nameKey = chainKey(name);
+  const brandKey = chainKey(brand);
   for (const chain of index) {
-    for (const key of keys) {
-      if (key === chain.key || key.startsWith(`${chain.key} `) || chain.key.startsWith(`${key} `)) return chain.slug;
-    }
+    if (nameKey === chain.key || (brandKey && brandKey === chain.key)) return chain.slug;
   }
   return undefined;
 }
@@ -270,7 +278,8 @@ function pickLane(places: DiscoveredPlace[], lane: "quick" | "lunch") {
 
 async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | null> {
   const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
-  if (!key) return null;
+  // Paid provider: used only with explicit owner approval recorded in the decision log (FIN-01, EVD-06).
+  if (!key || process.env.GSG_PAID_DISCOVERY_APPROVED !== "1") return null;
   const groups: { types: string[]; lane: "quick" | "lunch"; kind: string }[] = [
     { types: ["gas_station"], lane: "quick", kind: "fuel" },
     { types: ["convenience_store"], lane: "quick", kind: "convenience" },
@@ -333,7 +342,7 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
         const kinds = [group.kind, ...(row.types ?? []), row.primaryType ?? ""].filter(Boolean);
         const cuisine = inferCuisine(name, kinds, row.primaryType ?? "");
         consider(places, seen, lat, lng, {
-          id: row.id || `${name}-${placeLat}`,
+          id: row.id ? `g-${row.id}` : `g-${name}-${placeLat}`.replace(/[^A-Za-z0-9:_\-./]/g, ""),
           name,
           lane: group.lane,
           detail: row.formattedAddress || "Nearby",
@@ -398,7 +407,7 @@ async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
     const cuisine = inferCuisine(name, kinds, tags.cuisine ?? "");
     const street = [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"]].filter(Boolean).join(" ");
     consider(places, seen, lat, lng, {
-      id: String(element.id ?? `${name}-${point.lat.toFixed(4)}`),
+      id: element.id != null ? `osm-${element.type ?? "node"}-${element.id}` : `osm-${name}-${point.lat.toFixed(4)}`.replace(/[^A-Za-z0-9:_\-./]/g, ""),
       name,
       lane: laneFor(kinds, cuisine),
       detail: street || "Nearby",
