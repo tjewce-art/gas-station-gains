@@ -1,211 +1,768 @@
-# Gas Station Gains — Master Requirements Register
-Updated: 2026-12-08
-Authoritative source: 76-section Master Development Directive
-Local source: /workspace (TanStack Start application, commit base adaf1cc plus recovery edits)
-GitHub remote before this recovery push: stub modules only (commit c836035)
-Public URL: https://gas-station-gains.vercel.app
-Public deployment: static HTML demonstration. Not the functional application.
+# GSG Requirements Register
 
-## Status key
-- Not started
-- In progress
-- Implemented — code exists in the local application. Not the same as tested or published.
-- Functionally tested
-- Published — live production behavior matches the requirement
-- Owner verified
-- Blocked — genuine external, credential, or cost blocker
-
-A requirement is not complete because a filename exists, a worker file exists, the static site loads, or a design was written down.
-
-## Accountability snapshot
-| Status | Count |
+| Field | Value |
 |---|---|
-| Not started | 31 |
-| In progress | 25 |
-| Implemented | 15 |
-| Functionally tested | 0 |
-| Published | 0 |
-| Owner verified | 0 |
-| Blocked | 1 |
-| Total tracked | 72 |
+| Status | **The single authoritative requirements register.** No other register may be created. |
+| Version | 2.0, 2026-12-08 (replaces the 72-row v1; v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
+| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
+| Status basis | Implementation status reflects the **verified audit at `536dbfd`**, not earlier claims. Where v1 said "Implemented" but the audit found a defect, status here is `DF`. |
+| Maintenance | Update in the same commit as the code or decision that changes a row. Record the evidence (commit, test ID or report). Owner decisions go to `GSG-DECISION-LOG.md` and are referenced here. |
 
-Implemented means the code exists in the local application. It does not mean tested or published. The customer application is not published as functional software. The public site is still a static demonstration, which does not count as publishing these requirements.
+## 1. Keys
 
-## Completed since previous report
-- Register expanded from P0/P2 notes to the full directive. Previously omitted requirements are restored as active obligations.
-- Customer path no longer returns cuisine-template meals. `usualFor` already returned insufficient information. `internalPortions` now returns nothing.
-- Chain boards in `stops.ts` are no longer labeled as sourced menus. They have no evidence field, so `researchPlace` and `kickResearch` will not serve them as confirmed meals.
-- Confirmed that GitHub `main` contained stub modules, not the recovered application. Local `/workspace` still holds the real TanStack application.
+**Approval**
+- **A** Approved (owner directive)
+- **P** Proposed enhancement (preserve; needs owner approval to schedule)
+- **D** Deferred (approved idea, gated to a later phase or approval)
+- **O** Owner-only decision required before work
+- **R** Rejected approach (kept for history)
+- **S** Superseded (see note)
 
-## P0 — Source recovery and control (directive §§1–2, 64–65, 71)
+**Implementation**
+- **NS** Not started
+- **PT** Partial
+- **IU** Implemented, unverified
+- **DF** Defective: exists but violates the requirement
+- **TS** Tested, with automated or recorded evidence
+- **BV** Verified on beta
+- **OV** Owner verified
+- **BL** Blocked
+- **—** Policy (applies continuously)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P0-01 | Authoritative source identified | In progress | Real app is the local TanStack tree. GitHub was stubbed. |
-| P0-02 | Recover working implementations, not placeholders | In progress | Local modules are full. Remote copies of menu-intel, discovery, workers were stubs. |
-| P0-03 | Reconcile checkpoints without losing newer work | In progress | Checkpoints remain in artifacts. Not fully diffed. |
-| P0-04 | Preserve TanStack Start application | Implemented | `src/routes/index.tsx`, router, lib modules exist locally. |
-| P0-05 | One owner-controlled repository | In progress | Repo exists. Contents on GitHub are not yet the full app. |
-| P0-06 | Requirements register kept across sessions | In progress | This file. |
-| P0-07 | Static demonstration removed from production recommendations | Not started | https://gas-station-gains.vercel.app still serves embedded sample meals. |
-| P0-08 | Rollback and deployment history | In progress | Git history exists. No tested rollback of the functional app. |
-| P0-09 | Separate dev, test, and production data | Not started | |
-| P0-10 | Backups of source, intelligence, and config, with a tested restore | Not started | |
+**Other columns**
+- **Ph**: delivery phase from directive §46.
+- **Legacy**: v1 register IDs.
+- **Evidence**: audit references (e.g. `A§8 D1`), test IDs from `GSG-TEST-REGISTER.md`, or commits.
 
-## P1 — Customer interface stability (§ customer experience, sessions)
+---
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P1-01 | No refresh/reset of results | Not started | Not verified on a phone. |
-| P1-02 | Persistent session across lock and app switch | Not started | |
-| P1-03 | Branded loading animation that stays visible | Not started | |
-| P1-04 | Return to the list without losing place | Not started | |
-| P1-05 | Guest use without an account wall | In progress | Local UI can run without an account. Not published. |
-| P1-06 | Dark and light modes | Not started | |
-| P1-07 | Mobile layout | In progress | Local UI is mobile-oriented. Not verified on the published build. |
+## 2. Register
 
-## P2 — Live discovery and real menus (§§5–9, 13–14)
+### GOV — Governance, preservation, continuity (§1, §2, §46, §47)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P2-01 | Nationwide GPS, ZIP, and town search | Implemented | ZIP and town helpers exist locally. Not published. Not tested nationwide. |
-| P2-02 | Six-mile radius, straight-line labeled as such | Implemented | `RADIUS_MILES = 6` in discovery.ts. Not measured on the live site. |
-| P2-03 | No hardcoded home area in production discovery | In progress | Manorville fixtures still exist in data files. Discovery radius itself is not hardcoded to one town. |
-| P2-04 | Quick Stops and Lunch both refresh on a new location | Implemented | Local route has both lanes. Not published. |
-| P2-05 | Live discovery, cache-first not cache-only | Implemented | discovery + kickResearch. Not published. Live site is cache/static only. |
-| P2-06 | Real menu items only | In progress | Unconfirmed cuisine orders are filtered and no longer returned. Embedded chain boards are no longer served as confirmed. Official acquisition still incomplete. |
-| P2-07 | No generic cuisine recommendations | In progress | `USUAL` templates remain in source but are quarantined from return paths. |
-| P2-08 | Evidence levels and provenance | Implemented | Evidence union and filters exist. Not tested against live sites. |
-| P2-09 | One real item can start progressive delivery | Implemented | `take`/`publish` in menu-intel. Not measured. |
-| P2-10 | National establishment directory | Not started | No PostGIS directory. |
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| GOV-01 | Repair and develop the existing application; no unnecessary rebuild | A | — | all | — | Every replacement of working code is justified in the decision log | all | Audit §15 | P0-02, P0-04 |
+| GOV-02 | Verified audit findings override previous development claims | A | — | all | — | Register statuses cite verified evidence | this file | Audit | — |
+| GOV-03 | Preserve all historical requirements, instructions, code, audit findings and rejected approaches | A | PT | 0 | — | Nothing deleted without archive copy; rejected approaches listed in `GSG-FUTURE-IDEAS.md` §4 | `archive/` | b84ea66; this commit | P0-03 |
+| GOV-04 | Preserve recovered history on GitHub with archive tag `archive/pre-recovery-2026-12-08` without modifying main, overwriting history or deploying | A (conditional) | BL | 0 | Owner push permission | Tag exists on GitHub pointing at `c836035`; main unchanged | `archive/README.md` | Tag push refused HTTP 403 (session can push only its branch). Bundle is on GitHub (b84ea66). | — |
+| GOV-05 | Maintain the 20-document permanent knowledge set plus audit, preservation report and archive | A | IU | 0 | — | All listed documents exist, cross-reference this register, no contradictions with directive | `CLAUDE.md`, `AGENTS.md`, `GSG-*.md` | This commit | P0-06 |
+| GOV-06 | Single register; each requirement has ID, approval, implementation status, dependencies, acceptance criteria, source files, evidence | A | IU | 0 | — | This file satisfies the schema; no second register | this file | This commit | P0-06 |
+| GOV-07 | Retire Grok-specific instructions from active guidance; preserve historical copies | A | IU | 0 | — | Active `AGENTS.md` contains GSG rules only; Grok copy in `archive/historical/` | `AGENTS.md`, `archive/historical/` | This commit | — |
+| GOV-08 | Milestone report: files changed, commit, branch, tests run, results, measured performance, deployment status, defects, blockers, owner decisions, next assignment | A | — | all | — | Every milestone report has all fields | `GSG-DEVELOPMENT-STATUS.md` | — | — |
+| GOV-09 | Never force-push or destroy history; never merge to main or deploy to production without authorization | A | — | all | — | No forced updates in reflog/remote; main only advanced by authorized merges | — | — | — |
+| GOV-10 | Update permanent documentation in the same development cycle | A | — | all | — | Code-changing commits include register/status/test updates | — | — | — |
+| GOV-11 | One owner-controlled repository | A | PT | 0 | GOV-12 | Repository and Vercel team confirmed under owner control; visibility decided | — | Audit §1, §12 (repo public; Vercel team `life-mechanics`) | P0-05 |
+| GOV-12 | Owner decides repository visibility and protections | O | NS | 0 | — | Decision logged; protections applied by owner | — | Audit S1 | — |
+| GOV-13 | Rollback and deployment history for the functional app | A | PT | 3 | ENV-01 | Documented, tested rollback on beta | `GSG-DEPLOYMENT-GUIDE.md` | Git history exists; no tested rollback | P0-08 |
+| GOV-14 | Reconcile Grok checkpoints without losing newer work | A | BL | 0 | Checkpoints supplied | Checkpoints diffed and anything valuable recovered | — | Checkpoints not in repository | P0-03 |
+| GOV-15 | Development follows directive §46 phase order; foundational security and privacy apply throughout | A | — | all | — | Work items tagged by phase | `GSG-DEVELOPMENT-STATUS.md` | — | supersedes README order (DEC-005) |
+| GOV-16 | Report honestly when execution stops; preserve resumable work in GitHub | A | — | all | — | No claims of continuing work after session ends; every session ends pushed | — | — | — |
 
-## P3 — Chain catalogs, preload, shared intelligence (§§10–12, 21–22)
+### ENV — Environments and hosted beta (§4)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P3-01 | Master chain catalog researched once | In progress | `franchiseKey` exists. Confirmed menus are not loaded. |
-| P3-02 | National / regional / state / location hierarchy | Not started | |
-| P3-03 | State preloading for 10+ location businesses, non-blocking | In progress | `state-preload.ts` exists. Not a shared backend. Not published. |
-| P3-04 | Do not re-research a chain per address | Implemented | Brand key short-circuit exists. Not published. |
-| P3-05 | Shared national database (Postgres/PostGIS proposed) | Blocked | No owner-approved database host. Local sqlite is not a national store. |
-| P3-06 | Positive cache with freshness | Implemented | food-store TTLs. Local only. |
-| P3-07 | Negative cache with retry, not permanent abandonment | In progress | Misses return quickly. Adaptive retry scheduler is not complete. |
-| P3-08 | Central catalog refresh, not per customer | Not started | |
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ENV-01 | Three environments: development, beta/staging, production | A | PT | 3 | O-DEC-03 | Each environment has its own URL, config, data; documented | `GSG-DEPLOYMENT-GUIDE.md` | Branch pushes create Vercel deployments; no defined beta | P0-09 |
+| ENV-02 | Beta is persistent, independently hosted, reachable from real Android/iOS devices, with real discovery, restaurants, menus and nutrition, and persistent test data | A | NS | 3 | ENV-01, INT-*, INF-01 | Owner field-tests on own phone during daily activities | — | — | — |
+| ENV-03 | Beta has restricted tester access | A | NS | 3 | ENV-01 | Unauthenticated visitor cannot use beta | — | — | — |
+| ENV-04 | Beta shows build version and deployed commit | A | NS | 3 | — | Visible version string matches deployed commit | — | — | — |
+| ENV-05 | Separate configuration and customer data per environment | A | NS | 3 | INF-01 | Different database and secrets per environment, verified | — | — | P0-09 |
+| ENV-06 | Beta/production must not be a static demo, sandbox preview or simulation | A | DF | 1 | INT-12, INT-13 | No embedded boards served; no demo data reachable | `src/data/*`, `index.tsx` | Audit D1, D2; historical static demo deployed (`76ef85f`) | P0-07 |
+| ENV-07 | Investigate existing Vercel infrastructure for a safe, affordable staging arrangement | A | IU | 0 | — | Proposal delivered with costs and options | `GSG-DEPLOYMENT-GUIDE.md` §4 | This commit (proposal) | — |
+| ENV-08 | No purchases or production configuration changes without owner approval | A | — | all | — | Every such change has a decision-log entry | — | — | P6-07 |
+| ENV-09 | Production: stable approved releases, commercial-grade security, independent infrastructure | A | NS | 6 | SEC-*, INF-* | Release checklist passed and owner approved | — | — | — |
+| ENV-10 | Evaluate Apple TestFlight and Google Play testing tracks | D | NS | 8 | REL-02 | Evaluation report | — | — | P6-11 |
 
-## P4 — Research network and 15-second window (§§15–20, 62)
+### UX — Customer experience (§5)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P4-01 | Adaptive acquisition levels 0–5 | In progress | Staged website, search, and optional model pass exist in one process. Not a full level scheduler. |
-| P4-02 | Independent engines (scout, spider, vision, nutrition, etc.) | Not started | Logic is in-process modules, not separate services. |
-| P4-03 | Parallel establishments | In progress | Promise concurrency inside one Node process. |
-| P4-04 | Parallel methods per establishment | Implemented | website, staged, and search run together in `researchPlace`. Not published. |
-| P4-05 | Distributed workers, queues, leases, heartbeats | Not started | `gsg-worker.ts` is a local loop, not a scaled worker pool. File existence is not distributed computing. |
-| P4-06 | Fast lane vs deep lane isolation | Not started | |
-| P4-07 | Entire customer search window target of 15 seconds | In progress | `Promise.race` 15s cap exists in `researchPlace`. No production measurement. |
-| P4-08 | Cached retrieval under 500 ms | Not started | Not measured. |
-| P4-09 | Continuous national indexing without the owner's devices | Not started | |
-| P4-10 | OCR, PDF, and browser rendering | Not started | Photo menus currently return insufficient information. |
-| P4-11 | Instrumentation: p50/p95/p99, hits, failures | Not started | Trace helpers exist. No production metrics. |
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| UX-01 | Exceptionally simple main interface prioritizing: current location, Quick Stops/Lunch, active mission, today's budget, available time, Find My Fuel, optional advanced preferences | A | PT | 3 | MIS-01 | First screen shows exactly these primary controls; usability check at 360/390/430 px | `src/routes/index.tsx` | Current UI has goal/budget/time/hours selects plus advanced section | — |
+| UX-02 | Customer does not repeatedly configure numerous filters | A | PT | 4 | ACC-07 | Preferences persist; repeat search needs ≤ 1 tap | `index.tsx` (localStorage) | Local persistence exists | — |
+| UX-03 | Permanent preferences live in the account | A | NS | 4 | ACC-* | Signed-in preferences sync across devices | — | — | P5-13 |
+| UX-04 | Temporary search overrides never overwrite permanent preferences | A | NS | 4 | UX-03 | Test: override, reload, permanent value unchanged | — | Current code writes filters straight to persistent storage | — |
+| UX-05 | Progressive disclosure; dropdowns instead of excessive horizontal filter scrolling | A | IU | 3 | — | Advanced options collapsed by default | `index.tsx` | `<select>` controls and "Advanced preferences" exist | — |
+| UX-06 | Guest access retained unless owner approves otherwise | A | IU | 3 | — | All core features usable without account | `index.tsx` | Auth disabled; guest works | P1-05 |
+| UX-07 | Light and dark themes | A | IU | 3 | — | Both themes pass contrast checks | `src/styles.css`, `index.tsx` | Theme toggle and light tokens exist (v1 said "Not started"; audit found code) | P1-06 |
+| UX-08 | Mobile layout verified at ~360, 390, 430 px | A | PT | 3 | — | No horizontal overflow; screenshots recorded at all three widths | `index.tsx` | Checked at 390 only (audit) | P1-07 |
+| UX-09 | Phone, directions and ordering links per establishment | A | PT | 3 | DIR-02 | Links open correct target; ordering links only if authorized source | `discovery.ts` (phone, mapsUrl) | Fields exist; not verified live | P5-11 |
 
-## P5 — Nutrition, ranking, and customer features
+### ACC — Customer accounts (§6)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P5-01 | Nutrition estimation only after a real item exists | In progress | `withNutrition` runs on acquired orders. Cuisine templates no longer enter that path. |
-| P5-02 | Unknown nutrition is not stored as zero | In progress | Needs a dedicated test. Not verified. |
-| P5-03 | Protein-to-calorie ratio | Implemented | rank.ts. Not published. |
-| P5-04 | Cost per gram of protein | Implemented | rank.ts. Not published. |
-| P5-05 | Universal performance score separate from personal goals | Implemented | rank weights exist. Not published. |
-| P5-06 | Designations and place ranking | In progress | Local UI has tags. Not the full designation set on a live search. |
-| P5-07 | Goal, budget, and time filters | In progress | Local goals/profile modules exist. Not published. |
-| P5-08 | Smart Order | Not started | |
-| P5-09 | Quick Stop combinations | In progress | stops.ts combinations exist but are not evidence-backed, so they are not served as confirmed meals. |
-| P5-10 | Family / group mode | Not started | Intent flags exist in data types only. |
-| P5-11 | Phone, directions, ordering links | In progress | Place model has phone and maps URL fields. Not verified live. |
-| P5-12 | Accurate food images and brand logos | Not started | |
-| P5-13 | Accounts, preferences, favorites | In progress | Auth scaffolding exists. Not a shipped GSG account. |
-| P5-14 | Corrections and verified photo submissions | Not started | |
-| P5-15 | Offline last-known results | Not started | Deferred until core release is stable, still an approved later requirement. |
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ACC-01 | Secure email registration with email verification | A | NS | 4 | INF-01, SEC-06 | Unverified email cannot sign in or sync | `src/lib/auth/*` (template) | Scaffold present, disabled | P5-13 |
+| ACC-02 | Google authentication | A | DF | 4 | ACC-15 | Google sign-in works via owner-controlled OAuth client | `src/lib/auth/providers.ts` | Template routes Google via **Grok auth broker** (`GROK_AUTH_ISSUER`) | P5-13 |
+| ACC-03 | Apple authentication | A | NS | 4 | ACC-15, owner Apple account | Sign in with Apple works on web and iOS | — | Not in scaffold | — |
+| ACC-04 | Password recovery | A | NS | 4 | ACC-01 | Reset flow with expiring single-use token | — | — | — |
+| ACC-05 | Persistent login and cross-device synchronization | A | NS | 4 | ACC-01 | Preferences and favorites match on two devices | — | — | P5-13 |
+| ACC-06 | Profile: home state, optional home ZIP, optional occupation and demographics | A | NS | 4 | ACC-13 | Optional fields skippable; each has a documented purpose | — | — | — |
+| ACC-07 | Nutrition preferences: goals, protein target, calorie/carb/fat preferences, dietary restrictions, preferred cuisines, typical budget, typical time | A | PT | 4 | MIS-* | Stored per account; drives recommendations | `src/lib/profile.ts`, `goals.ts` | Local-only goal/budget/time/protein/calorie settings exist | P5-07, P5-13 |
+| ACC-08 | Favorite establishments and favorite meals | A | PT | 4 | ACC-05 | Favorites sync | `index.tsx` (`gsg-favorites` localStorage) | Local meal favorites exist | P5-13 |
+| ACC-09 | Personalized recommendations | A | PT | 4 | MIS-03 | Ranking changes with preferences; universal score unchanged | `goals.ts` | Local goal ranking exists | — |
+| ACC-10 | Marketing preferences | A | NS | 4 | CRM-03 | Explicit opt-in, default off | — | — | — |
+| ACC-11 | Account deletion | A | NS | 4 | ACC-01 | Deletes personal data within documented period; verified | — | — | — |
+| ACC-12 | Data export | A | NS | 4 | ACC-01 | Machine-readable export of all personal data | — | — | — |
+| ACC-13 | Collect only purposeful data; extra profile data optional; no unnecessary sensitive data | A | — | all | — | Data inventory lists purpose for every field | `GSG-CUSTOMER-ACCOUNTS.md` | — | — |
+| ACC-14 | Design account architecture early, but never delay Phase 1 integrity/security repairs | A | IU | 0 | — | Architecture doc exists; no account code before Phase 1 exit | `GSG-CUSTOMER-ACCOUNTS.md` | This commit | — |
+| ACC-15 | Authentication must not depend on Grok's auth broker or any development platform | A | NS | 4 | ENG-08 | Auth works with owner-controlled providers only | `src/lib/auth/*` | Audit-derived (providers.ts) | P6-05 |
 
-## P6 — Brand and commercial shell
+### MIS — Nutritional missions (§7)
 
-| ID | Requirement | Status | Notes |
-|---|---|---|---|
-| P6-01 | Athletic professional identity | Not started | Current marks are not the approved finished brand. |
-| P6-02 | Stronger logo | Not started | |
-| P6-03 | Private admin command center | Not started | |
-| P6-04 | Security, privacy, no secrets in git | In progress | Needs an audit. Not claimed complete. |
-| P6-05 | Production independence from Grok | Not started | Deep research branch can call a model API if a key is present. The app must run without Grok. |
-| P6-06 | No purchased menu databases | Implemented | None are wired. This restriction is active, not a shipped feature. |
-| P6-07 | Paid services require owner approval | Implemented | No paid provider was activated this session. |
-| P6-08 | Design for 20,000 simultaneous customers | Not started | Not load tested. Not claimed. |
-| P6-09 | Path toward 100,000 | Not started | |
-| P6-10 | Route discovery | Not started | Explicitly deferred until the core app is stable. Still tracked. |
-| P6-11 | App Store packaging | Not started | Deferred until the core app is stable. Still tracked. |
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| MIS-01 | Persistent personalized nutritional plans ("missions") | A | PT | 4 | ACC-07 | Mission stored and applied on every search | `goals.ts`, `profile.ts` (`PRESETS`) | 13 goals + 4 presets, local only | P5-07 |
+| MIS-02 | Mission set: Build Muscle, Bulk Up, Lose Weight, Eat Cleaner, Maintain, Budget Gains, Low Carb, Custom | P | NS | 4 | SCR-07 | Each mission has documented priority weights and hard filters (owner-approved) | — | Exact definitions unresolved (§5 U-12) | — |
+| MIS-03 | Missions change personal ranking only, never the universal GSG score | A | IU | 4 | SCR-01 | Test: same meal, different missions, same GSG score | `goals.ts` uses `gsgScore` unchanged | Code structure | P5-05 |
+| MIS-04 | Select at onboarding; change later | A | NS | 4 | ACC-* | Onboarding step and settings entry | — | — | — |
+| MIS-05 | Custom plans with configurable nutritional targets | A | PT | 4 | — | Custom min protein, max calories etc. | `profile.ts` (`FuelProfile`) | Partial | — |
+| MIS-06 | Distinguish hard requirements from ranking preferences | A | PT | 4 | FLT-02 | UI marks each criterion as must/prefer | `index.tsx` (`strictGoals`) | Partial | — |
+| MIS-07 | Never silently relax a hard requirement | A | IU | 3 | — | Relaxation only as an explicit suggestion the customer accepts | `profile.ts` (`budgetUnlock` suggests, does not apply) | Code review | — |
+| MIS-08 | Not presented as personalized medical advice | A | NS | 3 | — | Copy reviewed; disclaimer where targets shown | — | — | — |
 
-## Permanent restrictions
-| Restriction | Status |
+### DASH — My Gains dashboard (§8)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| DASH-01 | My Gains dashboard: weekly protein/calorie summaries, recorded meal count, average efficiency, average price, favorites, achievements, weekly summaries, recommendation history | P | NS | 7 | ACC-*, DASH-02 | Owner approval, then spec | — | — | — |
+| DASH-02 | Optional one-tap "I ate this" | P | NS | 7 | ACC-* | Opt-in; single tap; undo | — | — | — |
+| DASH-03 | Never infer consumption from views, saves or directions | A | — | all | — | Analytics and dashboard count only explicit records | — | — | — |
+| DASH-04 | Totals represent explicitly recorded meals only; never claimed as complete daily intake | A | — | 7 | DASH-01 | Copy states "recorded meals" | — | — | — |
+| DASH-05 | Optional and never a burdensome diary | A | — | 7 | — | No mandatory logging anywhere | — | — | — |
+
+### DISC — Nationwide discovery (§9)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| DISC-01 | Support all 50 states | A | PT | 3 | DISC-12 | TST-NAT-100 passes across all states | `discovery.ts`, `us-zips.json` | 41,487 ZIPs offline; live discovery untested | P2-01 |
+| DISC-02 | GPS discovery | A | IU | 3 | — | Location on device returns places within 6 miles | `index.tsx`, `nearby.ts` | Not verified live (network blocked) | P2-01 |
+| DISC-03 | Manual town search | A | IU | 3 | DISC-12 | Town names in 50 states resolve correctly | `discovery.ts:78` (Nominatim) | Not verified live | P2-01 |
+| DISC-04 | ZIP search with leading-zero support | A | TS | 3 | — | `00501` and `501` resolve to Holtsville | `discovery.ts` | `geo-zip.test.ts` passed (audit §11) | P2-01 |
+| DISC-05 | State selection drives chain preloading and account preferences; never restricts search geography | A | IU | 3 | CHN-05 | Search in another state still returns local results | `index.tsx`, `state-preload.ts` | Code review | — |
+| DISC-06 | Location autocomplete where supported | A | NS | 3 | DISC-12 | Suggestions appear for partial input | — | — | — |
+| DISC-07 | Manual location override | A | IU | 3 | — | Override replaces GPS until cleared | `index.tsx` (town search) | Code review | — |
+| DISC-08 | Default six-mile straight-line radius, labeled as straight-line | A | IU | 3 | — | All results ≤ 6.0 mi haversine; label shown | `discovery.ts` (`RADIUS_METERS=9656`) | Code; worker scout uses 8 km (conflict C-09) | P2-02 |
+| DISC-09 | Never silently substitute Long Island, Babylon, Manorville or any default location | A | DF | 1 | — | No hard-coded coordinates or town strings in runtime paths; test scans source | `index-store.ts:166`, `gsg-index.ts:15-16`, `index.tsx:413,1105` | Audit D12 | P2-03 |
+| DISC-10 | Live geographic discovery mandatory; cached menus and preloaded chains supplement, never replace | A | IU | 3 | — | Discovery always queries live provider (cache ≤ 30 min allowed per policy) | `discovery.ts` (`discover`) | Code; honest failure verified | P2-05 |
+| DISC-11 | Both lanes refresh on a new location | A | IU | 3 | — | New search replaces both lanes | `index.tsx` (`runSearch`) | Code | P2-04 |
+| DISC-12 | Discovery and geocoding use providers whose terms permit commercial scale | O | NS | 3 | FIN-01 | Provider decision logged; terms reviewed | `discovery.ts` | Audit S6 (public Overpass/Nominatim) | — |
+
+### CLS — Establishment classification (§10)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| CLS-01 | Two lanes: Quick Stops (gas, convenience, fast food, drive-through, grab-and-go, quick counter) and Lunch (delis, diners, Greek, pizza, Mexican, Asian, independents, other real-meal places) | A | IU | 3 | — | Classification fixture test across categories | `discovery.ts` (`laneFor`) | Code | P2-04 |
+| CLS-02 | Differentiate capabilities: packaged-only vs made-to-order vs roller grill vs full kitchen | A | PT | 3 | DIR-02 | Capability field with ≥ 4 values, evidence-backed | `discovery.ts` (`FoodService` 3 values) | Partial | — |
+| CLS-03 | Classification is establishment-specific whenever evidence exists | A | NS | 5 | DIR-01 | Evidence recorded per capability | — | — | — |
+
+### INT — Menu integrity and repair (§11, §12)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| INT-01 | No fabricated meals (permanent) | A | DF | 1 | INT-12…24 | Invariant test suite TST-INT-* passes in CI | `index.tsx`, `state-preload.ts`, `menu-intel.ts` | Audit D1, D2, D5, D6 | P2-06, restriction |
+| INT-02 | No generic cuisine fallback meals | A | PT | 1 | INT-20 | No cuisine template reachable from any served path | `menu-intel.ts:144-492`, `lunch.ts` | Audit D8 (latent) | P2-07 |
+| INT-03 | No unconfirmed usual orders | A | PT | 1 | — | `UNCONFIRMED_USUAL_ORDER` never served | `menu-intel.ts` (`finish`), `index.tsx` (`sourceOrders`) | Filtered; but untagged boards bypass (D1) | restriction |
+| INT-04 | No invented prices represented as exact | A | PT | 1 | BT-06 | Every price has status `verified` (with source) / `estimated` (labeled) / none | `stops.ts`, `lunch.ts`, `menu-stages.ts` | Audit D11 | — |
+| INT-05 | No programming code classified as food | A | DF | 1 | INT-17 | Extraction rejects all 22 contaminated pages (fixtures) | `menu-stages.ts:66` | Audit D5 (≈250 items) | — |
+| INT-06 | No unrelated restaurant's menu attached to another establishment | A | DF | 1 | INT-18 | Identity check rejects the D6 cases (fixtures) | `source-discovery.ts:12` | Audit D6 | — |
+| INT-07 | No unsupported chain-wide menu assumptions | A | DF | 1 | CHN-04 | Chain menu served only with verified applicability | `chains.ts` (`CHAIN_NOTE`), `state-preload.ts` | Audit D1, D2 | — |
+| INT-08 | Every customer-visible meal has evidence of existence and applicability to the selected establishment | A | DF | 1 | EVD-03 | Served item without evidence record fails tests | all research paths | Audit D1–D7 | P2-06 |
+| INT-09 | Nutrition estimated only after the meal is established | A | IU | 1 | INT-08 | Estimator only called on evidenced items | `menu-intel.ts` (`finish`), `nutrition.ts` | Order correct; inputs unreliable (audit §8) | P5-01 |
+| INT-10 | Separate research-pending state; never shown as confirmed qualifying recommendation | A | PT | 3 | — | Pending places visually distinct and excluded from qualifying ranking | `index.tsx` (`working`, `qualifyPlace`) | Partial | — |
+| INT-11 | No padding; target 5–10 qualifying meals, up to 15 when justified; one real meal beats ten invented | A | PT | 3 | — | Never more than 15 shown; no filler items | `menu-intel.ts` (slice 15/40), `research/loop.ts` | Caps exist; extractor allows 40 | — |
+| INT-12 | Remove customer access to unverified embedded chain boards | A | DF | 1 | — | `chainOrdersFor` path removed or gated on verified evidence; test | `index.tsx:19-21,420,463` | Audit D1 | — |
+| INT-13 | Fix server-side state preloading bypass | A | DF | 1 | — | Preload caches only verified chain menus; test | `state-preload.ts:62-66`, `food-store.ts:177` | Audit D2 | — |
+| INT-14 | Quarantine contaminated SQLite data; preserve original for forensics | A | NS | 1 | — | Original file byte-identical in archive; quarantined store not servable | `data/gsg-index.sqlite`, `index-store.ts` | Audit D5; preserved unchanged | — |
+| INT-15 | Revalidate legitimate records before any reuse | A | NS | 1 | INT-17, INT-18 | Each reused record passes current validators; report produced | — | — | — |
+| INT-16 | Correct third-party evidence labels | A | DF | 1 | EVD-01 | healthyfastfood.org and similar are never "official" | `menu-intel.ts:495-562` | Audit D3 | — |
+| INT-17 | Reject CSS, JavaScript and unrelated page fragments | A | DF | 1 | — | Negative fixture corpus passes | `menu-stages.ts` | Audit D4, D5 | — |
+| INT-18 | Verify establishment identity of every source | A | DF | 1 | DIR-04 | Identity verification rule per EVD class enforced | `source-discovery.ts`, `menu-stages.ts` (`chooseBest`) | Audit D4, D6 | — |
+| INT-19 | Verify chain applicability | A | NS | 1 | CHN-04 | Chain menu has scope (national/regional/state/location) | — | — | — |
+| INT-20 | Eliminate unsupported cuisine-suggestion paths and instructions | A | PT | 1 | — | No code or guidance generates cuisine-based meals | `menu-intel.ts` `USUAL`; skill file | Skill retired this commit; code pending | P2-07 |
+| INT-21 | Client-supplied identifiers cannot poison shared data | A | DF | 1 | SEC-01 | Server resolves place from provider ID; test with forged ID | `nearby.ts:50-54`, `food-store.ts` | Audit D10 | — |
+| INT-22 | Evidence validation before publication | A | NS | 1 | EVD-03 | Publish step rejects unvalidated items | — | — | — |
+| INT-23 | Regression test for every discovered failure (D1–D13) | A | NS | 1 | ENG-05 | One test ID per finding in the test register | `GSG-TEST-REGISTER.md` | Planned | — |
+| INT-24 | Enforce integrity at ingestion, storage, retrieval and presentation (not UI hiding) | A | NS | 1 | — | Tests at each layer | — | — | — |
+| INT-25 | Model-asserted (LLM) evidence labels are never accepted as evidence | A | DF | 1 | — | LLM output accepted only as candidate URLs that pass INT-18 | `grok-menu.ts` | Audit D7 | — |
+| INT-26 | Customer copy must be true | A | DF | 1 | INT-12 | "Nothing is filled in" etc. true or removed | `index.tsx:884`, `chains.ts` | Audit §8 | — |
+
+### EVD — Evidence hierarchy (§13)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| EVD-01 | Five semantic classes: verified official establishment menu; verified applicable official chain menu; sourced secondary menu; other independently supported evidence; insufficient evidence. Reconciled to identifiers. | A | PT | 1 | — | Mapping table implemented (`GSG-DATA-INTEGRITY-STANDARD.md` §3) | `menu-intel.ts` (`MenuEvidence`) | Existing union lacks a chain-specific class | P2-08 |
+| EVD-02 | "Official" = published by the establishment, its authorized chain, or a verified authorized source; a third-party listing is never official | A | DF | 1 | — | Classification tests | `menu-intel.ts`, `menu-stages.ts` | Audit D3, D4 | P2-08 |
+| EVD-03 | Record per evidence item: source URL, source identity, establishment identity, scope, retrieval time, evidence type, verification status, excerpt/reference where legal, expiry/revalidation | A | NS | 1 | INF-01 (durable) | Schema contains all fields; tests | `migrations/` | Current rows store URL only | P2-08 |
+| EVD-04 | Review source usage rights | O | NS | 1 | — | Rights review per source logged | — | Audit S6 | — |
+| EVD-05 | Do not purchase menu databases | A | — | all | — | None purchased | `research/providers.ts` | — | P6-06 |
+| EVD-06 | Do not activate unapproved paid data services | A | — | all | — | Paid keys absent unless decision-logged | `discovery.ts:272`, `grok-menu.ts` | Production env unknown (audit §12) | P6-07 |
+
+### DIR — National establishment directory (§14)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| DIR-01 | Shared canonical national establishment directory | A | NS | 4 | INF-01 | Persistent directory with canonical IDs | — | — | P2-10 |
+| DIR-02 | Identity built from canonical ID, name, address, coordinates, phone, website, chain, category, capabilities, provenance | A | PT | 4 | DIR-01 | Schema and resolver tests | `discovery.ts` (`DiscoveredPlace`) | Transient objects only | P2-10 |
+| DIR-03 | Prevent duplicates and cross-establishment contamination | A | NS | 4 | DIR-02 | Dedup tests; menus keyed to canonical ID | — | — | — |
+| DIR-04 | Server-side identity resolution; never trust browser-provided URLs or IDs | A | DF | 1 | — | Server functions accept provider references only | `nearby.ts` | Audit D10 | — |
+
+### CHN — National chain intelligence (§15)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| CHN-01 | Shared national chain library | A | PT | 5 | INF-01 | Persistent library; per-chain records | `chains.ts` (40 regexes) | Per-instance only | P3-01 |
+| CHN-02 | National, regional, state and location-specific menus and exceptions | A | NS | 5 | CHN-01 | Hierarchy in schema; test | — | — | P3-02 |
+| CHN-03 | Seasonal menus, versioning, change detection | A | NS | 5 | CHN-01 | Versioned menus; diff on refresh | — | — | — |
+| CHN-04 | Applicability verification before serving a chain item at a location | A | NS | 1 | — | Item served only within verified scope | — | — | — |
+| CHN-05 | State preloading identifies chains with ≥ 10 locations in the state, from verified information, non-blocking | A | PT | 5 | CHN-01 | Count source documented; preload never blocks search | `state-chains.ts` (static list), `state-preload.ts` | List unverified | P3-03 |
+| CHN-06 | Research each chain menu once; reuse across customers and locations | A | IU | 5 | CHN-01 | Second address triggers no new research | `food-store.ts` (`brand:` key) | Code | P3-04 |
+| CHN-07 | Central catalog refresh, not per customer | A | NS | 5 | PAR-03 | Scheduled refresh job | — | — | P3-08 |
+| CHN-08 | Never assume every product is available at every location | A | DF | 1 | CHN-04 | Location exceptions honored | `chains.ts` (`CHAIN_NOTE`) | Audit D1 | — |
+
+### RES — Autonomous research engine (§16, §17)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| RES-01 | Operates independently of Claude, Grok, the owner's computer and the owner's phone | A | NS | 5 | PAR-03, ENG-08 | Runs on owner-controlled hosting with no agent involvement | `src/workers/*` | Local scripts only | P4-09 |
+| RES-02 | Adaptive stages 0–5 (saved/chain/negative cache → official site/structured data → targeted search → alternative/authorized sources → rendering/PDF/OCR/photos → deep background) | A | PT | 5 | — | Stage scheduler with per-stage telemetry | `menu-intel.ts` (`researchPlace`), `menu-stages.ts` | Single-process staged pass | P4-01 |
+| RES-03 | Skip inapplicable stages | A | PT | 5 | RES-02 | Stage skip reasons logged | `menu-intel.ts` | Partial | — |
+| RES-04 | Do not repeatedly contact known failing sources; negative cache with adaptive retry | A | PT | 5 | — | Retry schedule with backoff, per source | `food-store.ts` (6 h TTL) | No adaptive scheduler | P3-07 |
+| RES-05 | Respect access controls, permissions, rate limits; never bypass authentication or technical restrictions | A | IU | 1 | — | Bot challenges and robots policy respected; test | `menu-intel.ts` ("not bypassed") | Partial; robots.txt not checked | — |
+| RES-06 | Browser rendering, PDF extraction, OCR, photographed menus | A | NS | 5 | INF-05, FIN-01 | Stage 4 pipeline with tests | `menu-stages.ts` (`pdfToText` regex) | — | P4-10 |
+| RES-07 | Positive cache with freshness | A | IU | 4 | INF-01 | TTL per evidence class, durable | `food-store.ts` (`ttlMs`) | In-memory PGLite on serverless | P3-06 |
+| RES-08 | Independent engines (scout, spider, vision, nutrition, etc.) | A | NS | 5 | PAR-03 | Separately deployable services | — | — | P4-02 |
+| RES-09 | Continuous national indexing without the owner's devices | A | NS | 5 | RES-01 | Index grows unattended; metrics | — | — | P4-09 |
+| RES-10 | Accuracy over volume | A | — | all | — | Validation gates never relaxed for throughput | — | — | — |
+| RES-I01 | Predictive geographical indexing | A | NS | 5 | RES-09 | Spec + measured hit rate | — | — | — |
+| RES-I02 | Predictive lunch-hour research | A | NS | 5 | RES-09 | Pre-lunch jobs scheduled by demand | — | — | — |
+| RES-I03 | Aggregated demand heat mapping | A | NS | 5 | ANL-01 | Aggregated, privacy-safe | — | — | — |
+| RES-I04 | Intelligent worker allocation | A | NS | 5 | PAR-03 | Allocation policy measurable | — | — | — |
+| RES-I05 | Adaptive acquisition strategies | A | PT | 5 | RES-02 | Strategy chosen from source history | — | — | — |
+| RES-I06 | Website platform fingerprinting | A | NS | 5 | — | Platform-specific extractors | — | — | — |
+| RES-I07 | Historical source intelligence | A | NS | 5 | INF-01 | Source history stored | — | — | — |
+| RES-I08 | Menu change detection | A | NS | 5 | CHN-03 | Diffs recorded | — | — | — |
+| RES-I09 | Shared ingredient intelligence | A | NS | 5 | NUT-07 | Ingredient library reused | — | — | — |
+| RES-I10 | Precomputed recommendations | A | NS | 6 | — | Cache of ranked meals per area | — | — | — |
+| RES-I11 | Circuit breakers | A | NS | 5 | — | Per-provider breaker with metrics | — | — | — |
+| RES-I12 | Geographical cache reuse | A | PT | 4 | — | Area-keyed reuse | `discovery.ts` (0.01° key) | Per-instance | — |
+| RES-I13 | Menu completeness scoring | A | PT | 5 | — | Completeness stored per menu | `research/loop.ts` (`classifyMenu`) | Computed, unused | — |
+| RES-I14 | Automatic retry scheduling | A | NS | 5 | RES-04 | Scheduler in place | — | — | P3-07 |
+| RES-I15 | Source reliability scoring | A | NS | 5 | RES-I07 | Score per source | — | — | — |
+| RES-I16 | Research cost monitoring | A | PT | 4 | FIN-03 | Durable cost ledger with alerts | `food-store.ts` (`gsg_spend_day`) | Non-durable on serverless | — |
+
+### PAR — Parallel processing (§18)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| PAR-01 | Multiple establishments researched simultaneously | A | IU | 5 | — | Concurrency measured | `index.tsx`, `gsg-index.ts` | Single-process | P4-03 |
+| PAR-02 | Complementary research methods used intelligently in parallel | A | IU | 5 | — | Trace shows parallel starts | `menu-intel.ts` | `research-trace.test.ts` failed in sandbox | P4-04 |
+| PAR-03 | Multiple independent computing instances processing durable jobs (Promise.all/child processes on one machine do not qualify) | A | NS | 5 | INF-03, INF-05 | Two+ hosts process one queue | — | — | P4-05 |
+| PAR-04 | Durable queues, leases, heartbeats, single-flight, idempotency, dedup, backpressure, retry limits, circuit breakers, health monitoring, independent scaling | A | PT | 5 | PAR-03 | Each property has a test | `food-store.ts` (lease, single-flight) | Lease + single-flight exist in DB form | P4-05 |
+| PAR-05 | Separate fast customer-facing research from deep background research | A | NS | 5 | PAR-03 | Separate queues/priorities | — | — | P4-06 |
+
+### PERF — Performance (§19)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| PERF-01 | Useful initial result within 15 s end-to-end (not just a function timeout) | A | NS | 6 | PERF-07 | Measured p95 ≤ 15 s on beta across TST-NAT sample | `menu-intel.ts` (15 s race) | Not measured | P4-07 |
+| PERF-02 | Progressive results | A | IU | 3 | — | First evidenced meal shown before research completes | `menu-intel.ts` (`publish`), polling | Not measured | P2-09 |
+| PERF-03 | Deeper research continues via durable background infrastructure | A | NS | 5 | PAR-03 | Job survives request end/cold start | `food-store.ts` (in-request promise) | Audit §4 | — |
+| PERF-04 | Cached results p95 < 500 ms | A | NS | 6 | INF-01 | Measured | — | — | P4-08 |
+| PERF-05 | Filter response < 200 ms | A | NS | 3 | — | Measured on mid-range phone | — | — | — |
+| PERF-06 | Session restoration < 500 ms | A | NS | 3 | SES-02 | Measured | — | — | — |
+| PERF-07 | Measure actual performance (p50/p95/p99, hits, failures) | A | NS | 3 | INF-07 | Dashboard/report | `research-trace.ts` | Trace helpers only | P4-11 |
+| PERF-08 | No unverified performance claims | A | — | all | — | Claims cite measurement | — | — | restriction |
+| PERF-09 | Customers never wait indefinitely | A | PT | 3 | — | Every pending state has a time bound and outcome | `index.tsx` (4 s polling, no cap) | Polling has no cap | P1-03 |
+
+### INF — Shared infrastructure (§20)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| INF-01 | Persistent PostgreSQL with PostGIS | A (design) / O (purchase) | BL | 4 | O-DEC-04 | Owner-approved host provisioned per environment | `src/lib/db.ts` | In-memory PGLite in production | P3-05 |
+| INF-02 | Shared caching (Redis/Valkey where appropriate) | A (design) | NS | 6 | INF-12 | Justified by measurement | — | — | — |
+| INF-03 | Durable queues | A (design) | NS | 5 | INF-01 | Queue chosen (Postgres-based first preferred, §20 "avoid premature complexity") | — | — | P4-05 |
+| INF-04 | Stateless application servers | A | PT | 4 | INF-01 | No correctness depends on instance memory | `food-store.ts`, `state-preload.ts` | Instance memory used | — |
+| INF-05 | Independent research workers | A (design) / O (hosting) | NS | 5 | O-DEC-05 | Workers on owner-approved host | — | — | B-2 |
+| INF-06 | Automated scaling and CDN delivery | A | PT | 6 | — | Load-tested | Vercel | Vercel CDN exists | — |
+| INF-07 | Observability (metrics, logs, traces, errors) | A | NS | 3 | — | Dashboards per environment | — | — | P4-11 |
+| INF-08 | Backup and restoration, tested | A | NS | 4 | INF-01 | Restore drill recorded | — | — | P0-10 |
+| INF-09 | Compare alternatives and submit actual cost proposals | A | PT | 0 | — | Proposal with costs and free options | `GSG-DEPLOYMENT-GUIDE.md` §4, `GSG-ARCHITECTURE.md` §4 | This commit (initial) | B-1, B-2 |
+| INF-10 | Design for 20,000 simultaneous users | A | NS | 6 | TST-06 | Load test passes; no claim before | — | — | P6-08 |
+| INF-11 | Expansion path to 50,000 and 100,000 | A | NS | 6 | INF-10 | Documented path | — | — | P6-09 |
+| INF-12 | Avoid premature complexity | A | — | all | — | Each component justified | — | — | — |
+
+### NUT — Nutritional intelligence (§21)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| NUT-01 | Per meal: protein, calories, carbs, fat, fiber, sugar (if available), sodium (if available), efficiency, price (if available), cost per gram protein, acquisition time | A | PT | 3 | — | All fields shown or explicitly unknown | `nutrition.ts`, `index.tsx` | Sugar/sodium computed in estimator, not shown | — |
+| NUT-02 | Distinguish published, calculated, estimated, unknown | A | PT | 1 | — | Status per value; UI labels | `stops.ts` (`nutritionStatus`, `nutritionLabel`) | Board items lack status (D9) | — |
+| NUT-03 | Unknown is not zero | A | PT | 1 | — | No zero stored for unknown; tests | `menu-intel.ts:511`, `menu-stages.ts` (`toOrders`) | Audit D3, D9 | P5-02 |
+| NUT-04 | Ingredient-based estimation using credible reference data | A | IU | 3 | NUT-07 | Every reference value cites source | `nutrition.ts` (`FOODS`, FDC IDs for some) | Some sources generic | — |
+| NUT-05 | Account for portions, cooked vs raw, oils, sauces, dressings, bread, sides, preparation | A | PT | 3 | — | Benchmarks NUT-08 within tolerance | `nutrition.ts` (`plate`) | Heuristic; errors (D9) | — |
+| NUT-06 | Confidence ranges where appropriate | A | PT | 3 | — | Low/high shown for estimates | `nutrition.ts` (template ranges) | Templates only | — |
+| NUT-07 | One canonical nutrition reference system; reconcile conflicting tables | A | DF | 2 | — | Single table; other removed | `nutrition.ts` `FOODS` vs `menu-intel.ts:89` `PER100` | Audit §9 (C-05) | — |
+| NUT-08 | ≥ 30 blind nutritional estimation benchmarks | A | NS | 3 | NUT-07 | Benchmark suite with tolerance, owner-approved method | — | Tolerance unresolved (§5 U-15) | — |
+| NUT-09 | Cost per gram of protein | A | IU | 3 | BT-06 | Computed only from labeled prices | `rank.ts` | Code | P5-04 |
+| NUT-10 | Estimated acquisition time per meal | A | PT | 3 | BT-03 | Time model output | `stops.ts` (`minutes` strings) | Strings only | — |
+
+### EFF / PRO — Protein efficiency and absolute protein (§22, §23)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| EFF-01 | Efficiency = calories ÷ protein g, displayed 1:X, lower is better | A | IU | 3 | — | Unit tests | `rank.ts`, `index.tsx` | `rank.test.ts` passed | P5-03 |
+| EFF-02 | Classes: Exceptional ≤ 5; Excellent > 5–8; GSG Target > 8–10; Acceptable > 10–13; Lower Efficiency > 13–16; Poor > 16 | A | IU | 3 | — | Boundary tests at 5, 8, 10, 13, 16 | `rank.ts` (`efficiencyLabel`) | Thresholds match | — |
+| EFF-03 | Missing or zero protein handled safely | A | IU | 3 | — | No division by zero; shows "—" | `rank.ts`, `index.tsx` | Code | — |
+| PRO-01 | Absolute protein classes: ≥ 60 Exceptional; 50–59 Powerhouse; 40–49 Excellent; 30–39 High; 20–29 Moderate; 10–19 Lower | A | NS | 3 | — | Boundary tests | — | Not implemented as a classifier | — |
+| PRO-02 | < 10 g generally unsuitable as a primary high-protein lunch recommendation | A | IU | 3 | — | Excluded from lunch qualifying list | `rank.ts` (lunch penalties) | Penalty not exclusion (U-05) | — |
+| PRO-03 | Absolute protein and efficiency never conflated | A | — | 3 | — | Separate labels in UI | — | — | — |
+
+### SCR — Universal GSG Performance Score (§24)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| SCR-01 | One canonical 0–100 score | A | DF | 2 | SCR-05 | Only one implementation in code | `rank.ts` (`gsgScore`, `scoreMeal`) | Three historical implementations (C-01) | P5-05 |
+| SCR-02 | Weights: efficiency 30, absolute protein 25, overall nutrition 20, cost efficiency 15, data completeness 5, convenience 5 | A | PT | 2 | SCR-06 | Weight constants match | `rank.ts:6-13` | Weights match; "completeness" means meal completeness, not data completeness (C-02) | P5-05 |
+| SCR-03 | Tiers: 90–100 Exceptional; 80–89 Excellent; 70–79 Strong Fuel; 60–69 Good Fuel; 50–59 Moderate; < 50 Lower Performance | A | IU | 2 | — | Boundary tests | `rank.ts` (`performanceRating`) | Matches | — |
+| SCR-04 | Personal rankings separate from the universal score | A | IU | 4 | — | Test (MIS-03) | `goals.ts` | Code | P5-05 |
+| SCR-05 | Reconcile the three historical implementations | A | NS | 2 | O-DEC-08 | Reconciliation recorded in scoring spec; dead implementations removed | `GSG-SCORING-SPECIFICATION.md` | Analysis in this commit | — |
+| SCR-06 | Document exact normalization, missing-data behavior and edge cases | A | PT | 2 | — | Spec complete; golden tests | `GSG-SCORING-SPECIFICATION.md` | Current behavior documented; open items U-01…U-07 | — |
+| SCR-07 | Do not invent unresolved coefficients; list them for owner review | A | IU | 0 | — | Open coefficients listed | §5 U-01…U-07 | This commit | — |
+
+### DES — Nutritional designations (§25)
+
+All designation thresholds are approved as **proposed internal** thresholds. Public claims need validation and regulatory review (DES-12).
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| DES-01 | Protein Powerhouse ≥ 50 g protein | P (internal) | IU | 3 | DES-13 | Boundary test | `tags.ts` (low estimate ≥ 50) | Uses estimate low bound (U-08) | P5-06 |
+| DES-02 | High Protein ≥ 30 g | P | NS | 3 | — | Boundary test | — | Missing | P5-06 |
+| DES-03 | Lean Fuel ≥ 30 g protein and ≤ 10 cal/g | P | IU | 3 | — | Boundary test | `tags.ts` | Uses high-cal/low-protein bounds | P5-06 |
+| DES-04 | Low Carb ≤ 20 g | P | IU | 3 | — | Test | `tags.ts` ("Fewer carbs") | Label differs | — |
+| DES-05 | Low Fat ≤ 10 g | P | IU | 3 | — | Test | `tags.ts` ("Lighter fat") | Label differs | — |
+| DES-06 | High Fiber ≥ 8 g | P | IU | 3 | — | Test | `tags.ts` | Matches | — |
+| DES-07 | Low Sugar ≤ 5 g | P | IU | 3 | — | Test | `tags.ts` ("Little sugar") | Adds fat ≤ 20 and fried < 80 g conditions (C-11) | — |
+| DES-08 | Vegetable Rich ≥ 150 g nonstarchy vegetables | P | IU | 3 | — | Test | `tags.ts` ("Veggie Loaded") | Label differs | — |
+| DES-09 | Omega-3 Rich ≥ 500 mg EPA+DHA | P | IU | 3 | — | Test | `tags.ts` | Matches | — |
+| DES-10 | Nutrient Packed: ≥ 5 micronutrients ≥ 20 % DV | P | IU | 3 | — | Test | `tags.ts` | Matches | — |
+| DES-11 | Quick Fuel: acquisition ≤ 5 min | P | IU | 3 | BT-03 | Test | `tags.ts` | Uses `minutes` string | — |
+| DES-12 | Validation and regulatory review before public nutritional claims | O | NS | 7 | — | Review recorded | — | — | — |
+| DES-13 | Never award unsupported designations | A | PT | 1 | INT-08 | Designations only on evidenced meals with known values | `tags.ts` | Tags can attach to unevidenced items (D1) | — |
+| DES-14 | Code designations not in directive ("Balanced Fuel", "Unsaturated fats", "Best Value") | O | IU | 3 | — | Owner keeps, renames or drops | `tags.ts` | C-12 | — |
+
+### ADV — Advanced nutritional intelligence (§26)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ADV-01 | Future: protein quality, satiety, processing level, added sugar, healthy fats, omega-3, micronutrients, vegetable content, balance, pre/post-workout suitability, confidence, ranges | D | PT | 7 | NUT-07 | Spec per item before build | `tags.ts`, `nutrition.ts` | Some micronutrients/omega exist | — |
+| ADV-02 | No unsupported health claims | A | — | all | — | Copy review | — | — | — |
+
+### FLT — Filtering and ranking (§27)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| FLT-01 | Filter qualifying meals before ranking establishments | A | IU | 3 | — | Ranking input = qualifying meals only | `index.tsx` (`NearList`), `goals.ts` (`placeMatch`) | Code | P5-07 |
+| FLT-02 | One actual meal must satisfy all active strict requirements | A | IU | 3 | — | Test | `profile.ts` (`fitsProfile`) | Per-meal check | P5-07 |
+| FLT-03 | Never combine meals to falsely satisfy criteria | A | PT | 3 | — | Combinations shown only as explicit combos, never as satisfying a single-meal filter | `profile.ts` (`fuelCombos`) | C-10 | P5-09 |
+| FLT-04 | Establishment ranking: top-match quality 40, match count (diminishing) 25, nutritional quality 15, value 10, distance 5, convenience 5 | A | DF | 3 | SCR-05 | Weights in code match | `goals.ts` (`placeMatch` 65/20/15) | C-07 | P5-06 |
+| FLT-05 | Document exact normalization and tie-breaking | A | PT | 3 | — | Spec + golden tests | `GSG-SCORING-SPECIFICATION.md` §6 | Open U-09…U-11 | — |
+| FLT-06 | Clear reasons for recommendations | A | IU | 3 | — | Every recommendation shows ≥ 1 reason | `rank.ts` (`why`) | Code | — |
+
+### BT — Budget and time (§28)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| BT-01 | Budget options $5, $10, $15, $20, $25, custom | A | PT | 3 | — | Options present; custom input | `index.tsx` | $5–$25 present; no custom | P5-07 |
+| BT-02 | Time options 5, 10, 15, 20, 30 min, custom | A | PT | 3 | — | Options present; custom input | `index.tsx:735-745` | Also 45 min and "Hours"; no custom (C-13) | P5-07 |
+| BT-03 | Time accounts for travel, parking, access, ordering, preparation, waiting | A | NS | 3 | — | Documented time model | — | `minutes` strings only | — |
+| BT-04 | Estimates distinguished from confirmed information | A | PT | 3 | — | Labels | `index.tsx` ("est. price") | Partial | — |
+| BT-05 | Unknown prices cannot satisfy a strict verified budget | A | IU | 3 | — | Test | `profile.ts` (`fitsProfile`) | Null price fails; estimated price passes (U-13) | — |
+| BT-06 | Estimated prices labeled | A | IU | 3 | — | UI shows "est." | `index.tsx:1584` | Code | — |
+| BT-07 | Never silently increase budget or time | A | IU | 3 | — | Only explicit suggestions | `profile.ts` (`budgetUnlock`) | Code | — |
+
+### FEAT — Customer feature expansion (§29)
+
+All features must reuse canonical food intelligence (FEAT-27). Paid-service, route and native features stay behind their approval gates.
+
+| ID | Feature | Appr | Impl | Ph | Notes / evidence | Legacy |
+|---|---|---|---|---|---|---|
+| FEAT-01 | GSG Pick for Me | P | NS | 7 | — | — |
+| FEAT-02 | Maximum Gains | P | PT | 7 | `PRESETS` "gains" | — |
+| FEAT-03 | Budget Gains | P | PT | 7 | `PRESETS` "budget"; overlaps MIS-02 | — |
+| FEAT-04 | Emergency Fuel | P | NS | 7 | Definition needed | — |
+| FEAT-05 | Clean Fuel | P | NS | 7 | Definition needed | — |
+| FEAT-06 | Bulking Mode | P | NS | 7 | Overlaps MIS "Bulk Up" | — |
+| FEAT-07 | Smart Order (see SO-*) | A | DF | 7 | `smartAsk` invents modification (SO-02) | P5-08 |
+| FEAT-08 | Side-by-side meal comparison | P | NS | 7 | — | — |
+| FEAT-09 | Interactive meal optimizer | P | NS | 7 | — | — |
+| FEAT-10 | Family and group mode (see GRP-*) | A | NS | 7 | Intent flags only | P5-10 |
+| FEAT-11 | Fuel and food combinations | A | PT | 7 | `fuelCombos`; must use evidenced items (C-10) | P5-09 |
+| FEAT-12 | Open-now filtering | A | PT | 3 | UI toggle exists; hours data missing | — |
+| FEAT-13 | Kitchen hours | P | NS | 5 | — | — |
+| FEAT-14 | Truck-friendly establishments | P | NS | 7 | Data source needed | — |
+| FEAT-15 | Parking information | P | NS | 7 | Data source needed | — |
+| FEAT-16 | Drive-through availability | P | NS | 5 | — | — |
+| FEAT-17 | Order-ahead links | P | NS | 7 | Authorized sources only | P5-11 |
+| FEAT-18 | Breakfast recommendations | P | NS | 7 | — | — |
+| FEAT-19 | Late-night recommendations | P | NS | 7 | — | — |
+| FEAT-20 | Favorites | A | PT | 4 | Local meal favorites (ACC-08) | P5-13 |
+| FEAT-21 | Recent recommendations | P | NS | 7 | — | — |
+| FEAT-22 | Offline functionality / last-known results | A (deferred) | NS | 7 | — | P5-15 |
+| FEAT-23 | GSG On My Route | D (gate) | NS | 7 | Route discovery gate | P6-10 |
+| FEAT-24 | Safe voice interaction | P | NS | 7 | Driver safety review needed | — |
+| FEAT-25 | Home-screen widgets | D (native) | NS | 8 | Native gate | — |
+| FEAT-26 | Low-data operation | P | NS | 6 | — | — |
+| FEAT-27 | All features reuse canonical food intelligence | A | — | all | — | — |
+
+### SO / GRP — Smart Order and Family/Group (§30, §31)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| SO-01 | Smart Order shows before/after nutrition, price difference where supported, efficiency and score change, and an order instruction | A | PT | 7 | SO-02 | UI shows all elements | `profile.ts` (`smartAsk`) | Partial | P5-08 |
+| SO-02 | Only modifications supported by actual menu items and establishment capabilities; never invent | A | DF | 1 | INT-08 | Modification must reference an evidenced menu item/add-on | `profile.ts` (`smartAsk` +26 g "if they have it") | Audit §6 | — |
+| GRP-01 | Different preferences, budgets and needs per group member | A | NS | 7 | — | Per-member criteria | — | — | P5-10 |
+| GRP-02 | Find establishments with a suitable individual meal for each participant | A | NS | 7 | FLT-02 | Test | — | — | P5-10 |
+| GRP-03 | Members need no account | A | NS | 7 | — | Guest members | — | — | — |
+| GRP-04 | Never assume allergen-free without evidence | A | — | all | — | No allergen-free claims without source | — | — | — |
+
+### SES — Session stability (§32)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| SES-01 | Resolve the mobile reset problem | A | NS | 3 | SES-03 | Device test matrix passes | `index.tsx:240-261` | Hypotheses in audit | P1-01 |
+| SES-02 | Persist location, lane, active filters, results, open establishment, scroll, relevant research jobs, temporary overrides | A | PT | 3 | — | Restore test per item | `index.tsx:130-239` | All but jobs/overrides | P1-02, P1-04 |
+| SES-03 | Test lock/unlock, app switching, backgrounding, navigation, refresh, intermittent connectivity | A | NS | 3 | ENV-02 | Recorded on real iOS and Android | — | — | P1-02 |
+| SES-04 | Never reset results when new research completes; progressive updates | A | PT | 3 | — | Order stability test | `index.tsx` (polling re-sorts) | Hypothesis 4 | P1-01 |
+| SES-05 | Loading animation appears when appropriate, never indefinitely | A | PT | 3 | PERF-09 | Bounded loading states | `index.tsx:858` | Spinner exists | P1-03 |
+| SES-06 | Loading text "Finding your best fuel." | A | IU | 3 | — | Text present | `index.tsx:865` | Code | P1-03 |
+| SES-07 | Return to list without losing place | A | PT | 3 | — | Scroll restored | `index.tsx` (`listScroll`) | Not device-tested | P1-04 |
+
+### BRD / IMG — Brand, design, imagery (§33, §34)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| BRD-01 | Brand GAS STATION GAINS; tagline GAINS ON THE MOVE | A | IU | 3 | — | Present in UI and metadata | `index.tsx`, `__root.tsx` | Code | — |
+| BRD-02 | Professional athletic, modern, road-oriented identity | A | PT | 7 | BRD-11 | Owner approval | — | — | P6-01 |
+| BRD-03 | Primary palette (15 colors, `GSG-DESIGN-SYSTEM.md` §2) | A | IU | 3 | — | Tokens match hex values | `src/styles.css` | Dark tokens match | — |
+| BRD-04 | Consistent nutritional color associations | A | IU | 3 | — | Mapping documented and used everywhere | `styles.css` (`--color-protein` etc.) | Code | — |
+| BRD-05 | Typography: Barlow Condensed Bold Italic headings, Inter body, Barlow Bold metrics | A | PT | 3 | — | Fonts loaded and applied | `__root.tsx` | Barlow (non-condensed) not loaded; fonts via Google CDN | — |
+| BRD-06 | Light and dark themes (= UX-07) | A | IU | 3 | — | — | — | — | P1-06 |
+| BRD-07 | Test widths ~360, 390, 430 px (= UX-08) | A | PT | 3 | — | — | — | — | P1-07 |
+| BRD-08 | Avoid generic template branding | A | PT | 7 | — | Review | — | — | — |
+| BRD-09 | Remove Grok branding and unnecessary external scripts | A | DF | 2 | ENG-08 | No grok.com requests; external requests justified | `scripts/grok-pwa-*`, `server/middleware/grok-pwa.ts` | Audit S5 | P6-05 |
+| BRD-10 | Final visual approval by owner | A | NS | 7 | — | Logged approval | — | — | — |
+| BRD-11 | Stronger logo | A | NS | 7 | — | Owner approval | `public/logo.jpg`, `mark.svg` | — | P6-02 |
+| IMG-01 | Authorized actual food imagery where available | A | NS | 7 | IMG-06 | Source and rights per image | — | — | P5-12 |
+| IMG-02 | Otherwise accurately matched representative imagery, labeled representative | A | PT | 3 | — | Label visible on every representative image | `meal-visual.ts`, `copy.ts` | Label copy exists; display not verified | P5-12 |
+| IMG-03 | Generated imagery must not misrepresent the actual meal | A | — | all | — | Review | `public/meals`, `public/shots` | Provenance unknown | — |
+| IMG-04 | Avoid repeated generic images across unrelated meals | A | PT | 7 | — | Diversity check | `meal-visual.ts` | — | — |
+| IMG-05 | Images load asynchronously, never delaying recommendations | A | NS | 3 | — | Measured | — | — | — |
+| IMG-06 | Review image and logo usage rights | O | NS | 3 | — | Rights log; brand logos are trademarks | `public/logos/*` | Unknown | P5-12 |
+
+### ANL / CRM / CDI / XB — Analytics, CRM, commercial data, cross-brand (§35–§38)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ANL-01 | First-party analytics covering registrations, DAU/WAU/MAU, retention, searches, geographic demand, meal views, engagement, favorites, goal/budget/time preferences, filter usage, unsuccessful searches, directions/phone/ordering interactions, adoption, acquisition, marketing status | A | NS | 7 | ANL-04 | Event schema approved; privacy review | — | — | — |
+| ANL-02 | Distinguish searches, views, clicks, self-reported consumption, confirmed purchases | A | NS | 7 | — | Separate event types | — | — | — |
+| ANL-03 | Never infer consumption (= DASH-03) | A | — | all | — | — | — | — | — |
+| ANL-04 | Minimize precise location retention and unnecessary personal data | A | — | all | — | Retention policy with coarse geography | `GSG-ANALYTICS-AND-PRIVACY.md` | — | — |
+| CRM-01 | Plan owner-controlled CRM (segmentation, lifecycle, engagement, retention, regional preferences, consent, subscriptions, campaigns, unsubscribe, suppression) | A (plan) | NS | 7 | ACC-* | Plan document | — | — | — |
+| CRM-02 | Separate transactional from promotional messages | A | NS | 4 | — | Separate streams and consent | — | — | — |
+| CRM-03 | No marketing without consent and owner approval | A | — | all | — | Consent record per message | — | — | — |
+| CDI-01 | Aggregated, deidentified market intelligence products | D | NS | 8 | CDI-02, O | Legal, privacy and owner approval | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| CDI-02 | Minimum aggregation thresholds, access controls, re-identification protection | A (design) | NS | 7 | — | Threshold documented | — | U-18 | — |
+| CDI-03 | Never sell identifiable customer data, sensitive dietary profiles or precise location histories | A | — | all | — | Prohibition enforced in data access policy | — | — | — |
+| XB-01 | Preserve potential for Telos Forge / Iron Compass cross-brand intelligence, marketing, subscriptions, partnerships | D | NS | 8 | XB-02 | Separate approved framework | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| XB-02 | Separate permissions and consent records per brand | A | — | all | — | Per-brand consent | — | — | — |
+| XB-03 | No automatic transfer of identifiable GSG records to other brands | A | — | all | — | Enforced | — | — | — |
+| XB-04 | Registration is not blanket consent | A | — | all | — | Consent is granular | — | — | — |
+
+### ADM / PART / MON / REL — Command center, partnerships, monetization, release (§39–§41, §46)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ADM-01 | Plan secure private owner command center (accounts, CRM, analytics, consent, coverage, workers, queues, success rates, integrity, corrections, security, costs, performance, deployment, requirements, revenue, restaurant accounts) | A (plan) | NS | 7 | SEC-09 | Plan; then build | — | — | P6-03 |
+| ADM-02 | Owner-controlled | A | — | all | — | Owner-held credentials | — | — | P6-03 |
+| PART-01 | Future: verified restaurant accounts, ownership verification, menu/nutrition submissions, corrections, promotions, exclusive meals, GSG Approved, ordering integrations, aggregated intelligence | D | NS | 8 | — | Approval | — | — | P5-14 |
+| PART-02 | Corrections and verified photo submissions | A | NS | 7 | — | Moderated submission flow | — | — | P5-14 |
+| PART-03 | No paid placements without approval; sponsored never presented as independent recommendation | A | — | all | — | Disclosure labels | — | — | — |
+| MON-01 | Evaluate monetization options (paid download, premium, restaurant subscriptions, disclosed sponsorship, partnerships, offers, referrals, fleet, gyms, aggregated intelligence, APIs, white-label, branded products) | D | NS | 8 | O | Evaluation report | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| MON-02 | No pricing or data-sharing arrangement is approved | A | — | all | — | — | — | — | — |
+| REL-01 | Commercial mobile release | D | NS | 8 | ENV-09 | Owner approval | — | — | P6-11 |
+| REL-02 | Native packaging (approval gate) | D | NS | 8 | O | Owner approval; developer accounts | — | — | P6-11, B-5 |
+
+### SEC — Security (§42)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| SEC-01 | Server-side establishment identity validation | A | DF | 1 | DIR-04 | Forged-ID test rejected | `nearby.ts` | Audit S4/D10 | P6-04 |
+| SEC-02 | SSRF protection: private-address blocking, redirect validation, DNS/destination validation | A | DF | 1 | — | Test matrix (private IPs, redirects to private, DNS rebinding) | `menu-intel.ts:601-615`, `menu-stages.ts` (`safeHttpUrl`) | Audit S2 | P6-04 |
+| SEC-03 | Outbound request limits, response size limits, timeouts | A | PT | 1 | — | Caps per request/job | `menu-intel.ts` (1 MB slice after download, timeouts) | Body read before slicing | — |
+| SEC-04 | Rate limiting and abuse prevention | A | NS | 1 | — | Per-IP and per-visitor limits tested | — | Audit S3 | — |
+| SEC-05 | Cache-poisoning protection | A | DF | 1 | SEC-01 | Test | `food-store.ts` | Audit D10 | — |
+| SEC-06 | Secure authentication | A | NS | 4 | ACC-15 | Security review | — | — | — |
+| SEC-07 | Authorization | A | NS | 4 | — | Role tests | — | — | — |
+| SEC-08 | Secret management; no secrets in git | A | IU | all | — | Secret scan in CI | — | Full-history scan clean (audit S7) | P6-04 |
+| SEC-09 | Secure administrative access | A | NS | 7 | — | MFA, audit trail | — | — | — |
+| SEC-10 | Audit logging | A | NS | 4 | — | Security-relevant events logged | — | — | — |
+| SEC-11 | Privacy controls, data retention and deletion | A | NS | 4 | — | Policy implemented | — | — | — |
+| SEC-12 | Environment isolation | A | NS | 3 | ENV-05 | Separate secrets/data per environment | — | — | P0-09 |
+| SEC-13 | Remove unnecessary third-party scripts | A | DF | 2 | — | Only justified external requests | `grok-pwa-shared.mjs:203`, Google Fonts | Audit S5 | — |
+| SEC-14 | Review public-repository implications; recommend private-repo protections | A | IU | 0 | GOV-12 | Recommendation delivered | `GSG-SECURITY-STANDARD.md` §5 | This commit | — |
+
+### FIN — Financial controls (§43)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| FIN-01 | No paid service without explicit owner approval | A | — | all | — | Decision log entry per paid service | — | — | P6-07 |
+| FIN-02 | No purchased menu databases (= EVD-05) | A | — | all | — | — | — | — | P6-06 |
+| FIN-03 | Research budgets durable across instances | A | DF | 1 | INF-01 | Budget enforced across cold starts (test) | `food-store.ts:10-14` | In-memory on serverless (S3) | — |
+| FIN-04 | Prevent repeated work and duplicate spending | A | PT | 1 | PAR-04 | Single-flight across instances | `food-store.ts` | Per-instance + DB lease | P3-04 |
+| FIN-05 | Cost reports: estimated, measured, monthly, scaling, free alternatives, risks | A | PT | 0 | — | Report per proposal | `GSG-DEPLOYMENT-GUIDE.md` §4 | Initial (estimates marked unverified) | — |
+| FIN-06 | Prior estimates are not proof of actual cost | A | — | all | — | — | — | — | — |
+
+### ENG — Engineering quality (§44)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| ENG-01 | Fix lockfile drift; reproducible install (`npm ci`) | A | DF | 2 | — | `npm ci` passes in CI | `package-lock.json` | Audit §10 #1 | — |
+| ENG-02 | Typecheck passes | A | DF | 2 | — | `npm run typecheck` exit 0 | `discovery.ts:62` | Audit §10 #4 | — |
+| ENG-03 | Lint passes | A | DF | 2 | — | `npm run lint` exit 0 | various | 7 errors (audit §10 #5) | — |
+| ENG-04 | Failing domain tests fixed | A | DF | 2 | — | copy, research-trace, research/loop pass | `src/lib/*.test.ts` | Audit §11 | — |
+| ENG-05 | Primary test command includes all GSG tests | A | DF | 2 | — | `npm test` runs all GSG tests | `package.json` | GSG tests absent | — |
+| ENG-06 | Remove dead code | A | NS | 2 | INT-* | Lint clean of unused | `index.tsx`, `menu-intel.ts`, `rank.ts` | Audit §3 | — |
+| ENG-07 | Resolve conflicting algorithms (scoring, nutrition tables, discovery, chain matching, source search, stores) | A | NS | 2 | SCR-05, NUT-07 | One implementation each | various | Audit §9 | — |
+| ENG-08 | Remove Grok-specific infrastructure | A | NS | 2 | — | No `.grok`, grok-pwa, `/__grok`, Grok auth broker, `startup.sh` dependency | see §5.2 of preservation report | — | P6-05 |
+| ENG-09 | Remove hard-coded environment paths | A | DF | 2 | — | No `/workspace` or `/tmp` assumptions in runtime | `index-store.ts:7`, `menu-intel.ts:543` | Audit | — |
+| ENG-10 | Continuous integration | A (owner enables Actions) | NS | 2 | ENG-01 | CI runs install, typecheck, lint, tests, build on each push | — | — | — |
+| ENG-11 | Separate database migrations from build | A | DF | 2 | — | `npm run build` never touches a database | `package.json` (`build` runs `db:migrate`) | Audit §4 | — |
+| ENG-12 | Build verification never modifies external databases | A | PT | 2 | ENG-11 | Same | `scripts/migrate.mjs` | Skips without `DATABASE_URL` | — |
+
+### TST — Testing and verification (§45)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| TST-01 | Comprehensive acceptance test register | A | IU | 0 | — | Register exists and is maintained | `GSG-TEST-REGISTER.md` | This commit | — |
+| TST-02 | Coverage: GPS, town, ZIP, leading zeros, nationwide, classification, menu identity, evidence validation, invalid extraction, chain applicability, nutrition, scoring, strict filtering, budget, time, session restore, lock/unlock, mobile navigation, research timeouts, progressive results, authentication, preferences, security, backup/restore | A | PT | 1–4 | — | Test IDs exist for each | `GSG-TEST-REGISTER.md` | Planned IDs | — |
+| TST-03 | 100 randomized unseen nationwide location tests | A | NS | 6 | ENV-02 | Report | — | — | — |
+| TST-04 | Worker tests at 1, 5, 10, 20 workers | A | NS | 5 | PAR-03 | Report | — | — | — |
+| TST-05 | Chain reuse verification | A | NS | 5 | CHN-06 | Report | — | — | P3-04 |
+| TST-06 | Warm and cold load tests at 100, 1,000, 5,000, 10,000, 20,000 simultaneous users | A | NS | 6 | INF-* | Report | `scripts/load/*` (stubs) | — | P6-08 |
+| TST-07 | Never claim tests passed unless they ran successfully | A | — | all | — | — | — | — | restriction |
+| TST-08 | Nothing complete until implemented, tested, published and verified on the phone | A | — | all | — | Status `OV` requires phone verification | — | Preserved README instruction | README |
+
+---
+
+## 3. Summary counts (v2)
+
+| Approval | Count (approx.) |
 |---|---|
-| No fabricated meals in customer results | In progress. Return path filters unconfirmed orders. Live static site still violates this. |
-| No cuisine-template recommendations | In progress. Quarantined in code. Still present as unused data. |
-| No unconfirmed usual orders served | In progress. |
-| No purchased menus | Holding. |
-| No unauthorized paid services | Holding. |
-| No production hardcoding of one town as the only search | In progress. |
-| No cache-only discovery | Violated on the public site. Local code searches. |
-| No static demo presented as the finished app | Violated on the public site. Called out here. |
-| No production dependence on Grok | Not met. |
-| No unverified performance claims | Holding. 15 seconds is a target, not a measurement. |
-| No lost requirements | This register restores the omitted sections. |
+| Approved (incl. policies and conditional) | ≈ 225 |
+| Proposed | ≈ 30 |
+| Deferred | ≈ 10 |
+| Owner decision | ≈ 8 |
 
-## Actual tests this session
-- No functional customer test was run against a published build.
-- No latency measurement.
-- No nationwide sample.
-- Code change: unconfirmed and unevidenced chain boards are excluded before a result is returned.
+Implementation status among buildable rows (policies excluded): `TS` 1 (DISC-04). `DF` (defective) items concentrate in INT, SEC, ENG and FIN; these are the Phase 1–2 scope. No row is `BV` or `OV`.
 
-## Actual performance
-- Not measured.
-- Public site render time is irrelevant to menu acquisition. It only shows embedded data.
+## 4. Rejected approaches (preserved for history)
 
-## Repository
-- Recovery commit on `main`: `d08271ae42d8a1e78a4ccc9699b21067aa3c7288`
-- Remote file count after restore: 185
-- `src/lib/menu-intel.ts` on GitHub is the real module (34,822 bytes), not the earlier stub.
-- Previous stub tip `c836035` was replaced because it was not the application.
+| ID | Approach | Why rejected | Origin |
+|---|---|---|---|
+| REJ-01 | Cuisine-template "usual orders" when no menu is found | Fabrication (§11) | `menu-intel.ts` `USUAL`; GSG skill steps 5–6 |
+| REJ-02 | Hand-written chain/convenience boards served as chain menus | Unsupported chain-wide assumption; invented prices | `stops.ts`, `chains.ts` |
+| REJ-03 | Static HTML demo as the public app | Static demo represented as functional | Orphaned `index.html` |
+| REJ-04 | Location fallback button/defaults to Long Island / Manorville | Hard-coded geography (§9) | Orphaned `index.html`, `lunch.ts` `MANORVILLE`, `index-store.ts` |
+| REJ-05 | Labeling any scraped page or third-party database as "official" | Evidence misclassification (§13) | `menu-intel.ts` |
+| REJ-06 | Trusting LLM-reported evidence labels | Not establishment evidence | `grok-menu.ts` |
+| REJ-07 | "Confirm availability" labels as a cure for suggested meals | Labeling does not cure fabrication | GSG skill step 6 |
+| REJ-08 | Grok App Builder sandbox contract as project guidance | Conflicts with no-Grok rule and owner control | `AGENTS.md` (archived) |
+| REJ-09 | Speculative Smart Order additions "if they have it" | Invented modification (§30) | `profile.ts` |
 
-## Production deployment
-- https://gas-station-gains.vercel.app
-- Version: static `index.html` demonstration.
-- Functional TanStack application: not published.
+## 5. Contradictions and unresolved numerical definitions
 
-## Active workstreams
-1. Put the real application back on GitHub.
-2. Keep unconfirmed meals out of customer results.
-3. Leave the public static site identified as a demonstration until a real build replaces it.
+### 5.1 Contradictions
 
-## Deficiencies
-- Public app is still sample data.
-- No shared national database.
-- No distributed workers.
-- No OCR.
-- No measured 15-second live search.
-- Chain package combinations are not confirmed menus, so they are withheld.
-
-## Genuine blockers
-| ID | Blocker | Why it is genuine |
+| ID | Contradiction | Resolution / owner question |
 |---|---|---|
-| B-1 | Production database | Postgres/PostGIS needs an owner-controlled host. Not created without approval if it costs money. |
-| B-2 | Worker hosting | Long-running workers are not a good fit for a single static Vercel deploy. Needs an approved compute target. |
-| B-3 | OCR/browser rendering capacity | Heavier extraction needs compute budget. Not activated. |
-| B-4 | Load test at 20,000 users | Cannot be claimed or run without infrastructure. |
-| B-5 | App Store accounts | Apple/Google accounts and fees are an owner step. Deferred. |
-| B-6 | Replacing the public static site | A real deploy must not publish the sample HTML as if it were live research. The functional build is not ready to replace it this session. |
+| C-01 | Three scoring implementations: `gsgScore` (current), `scoreMeal` (current, unused), orphaned `rank.ts` (different weights) | Directive §24 weights adopted. Normalizations open (U-01…U-07). |
+| C-02 | Code's 5 % "completeness" = **meal** completeness (primary meal and ≥ 25 g). Directive's 5 % = **data** completeness. | Proposed: data completeness = share of required fields with known values. Owner to confirm (U-04). |
+| C-03 | Code renormalizes the score over known components (missing price → weight removed). Directive is silent. | Owner choice: renormalize vs score missing as 0 vs neutral 0.5 (U-06). |
+| C-04 | Code multiplies lunch scores by 0.35 (< 20 g protein) and 0.25 (< 10 g); quick stop × 0.45 (< 10 g). Directive defines no penalties. | Keep, remove, or replace with PRO-02 exclusion (U-05). |
+| C-05 | Two nutrient tables (`FOODS` vs `PER100`) with different values | Canonical = `nutrition.ts` `FOODS` after source verification (NUT-07). |
+| C-06 | Protein efficiency normalization: rank (24 − r)/16, goals (18 − r)/13, orphan (30 − r)/20 | U-01 |
+| C-07 | Establishment ranking: directive 40/25/15/10/5/5 vs code `placeMatch` 65/20/15 (quality/breadth/performance) | Directive adopted; normalizations U-09…U-11. |
+| C-08 | Legacy README order (no resets second) vs directive §46 (session stability Phase 3) | Directive §46 governs (DEC-005). |
+| C-09 | Discovery radius 6 mi (9,656 m) vs worker scout 8 km | 6 mi for customer discovery; indexing radius is an engineering parameter (DEC-006). |
+| C-10 | §27 "do not combine meals to satisfy criteria" vs §29 "fuel and food combinations" | Combos allowed only as explicitly labeled combinations of evidenced items; never counted as a single meal satisfying strict filters. Owner to confirm. |
+| C-11 | Code "Little sugar" adds fat ≤ 20 g and fried < 80 g; directive Low Sugar = sugar ≤ 5 g only | Directive governs; extra conditions dropped unless owner keeps them. |
+| C-12 | Code designations not in directive: Balanced Fuel, Unsaturated fats, Best Value (two definitions) | Owner decision (DES-14). |
+| C-13 | Time options: code has 45 min and "Hours", no custom; directive 5–30 + custom | Directive governs; 45 min removed unless owner keeps it. |
+| C-14 | Designations computed from estimate **bounds** (low/high) in code vs plain thresholds in directive | U-08 |
+| C-15 | v1 register said dark/light "Not started"; code implements a theme toggle | Corrected (UX-07 = IU). |
+| C-16 | v1 register said production is a static demo; GitHub statuses show TanStack app deployed | Unverified; owner to confirm in Vercel (O-DEC-01). |
+| C-17 | Directive §46 places "Grok decoupling" in Phase 2, but the grok.com script is a third-party script on every page (security) | Proposed: remove the script in Phase 1 as a security fix if owner agrees (O-DEC-09). |
+| C-18 | Template auth uses Grok's auth broker; directive requires Google/Apple auth and no Grok dependency | Replace with owner-controlled OAuth (ACC-15). |
 
-## Next implementation tasks
-1. Push this real tree to GitHub so the stub modules are gone.
-2. Keep building acquisition that returns only evidenced items.
-3. Do not point production recommendations at `stops.ts` boards until each item has a source.
-4. Wire discovery so a ZIP or GPS search returns real nearby places, with an honest empty menu when evidence is missing.
-5. Add a session that does not reset, then verify it on the published build.
+### 5.2 Unresolved numerical definitions (owner review; not invented)
+
+| ID | Item | Current code value (for reference only) |
+|---|---|---|
+| U-01 | Protein-efficiency normalization curve for the 30 % component | clamp((24 − r)/16): 100 % at ≤ 8, 0 at ≥ 24 |
+| U-02 | Absolute protein normalization for the 25 % component | clamp((p − 5)/55): 0 at 5 g, 100 % at 60 g |
+| U-03 | "Overall nutrition" 20 % definition | 0.5·fiber/8 + 0.3·(vegetables ? 1 : 0.35) + 0.2·(1 − fat/45) |
+| U-04 | "Data completeness" 5 % definition | none (code uses meal completeness) |
+| U-05 | Low-protein lunch/quick penalties or exclusions | × 0.35 / × 0.25 / × 0.45 |
+| U-06 | Missing-data behavior (price, time unknown) | renormalize over known parts |
+| U-07 | Cost efficiency normalization ($/g protein) and convenience normalization (minutes) | clamp((0.70 − $/g)/0.55); clamp((22 − min)/18) |
+| U-08 | Whether designations use point estimates or confidence bounds | bounds with 15 % / 30 % spread |
+| U-09 | Establishment ranking: "quality of top qualifying matches" (how many top matches, which score) | top 3 goal-match average |
+| U-10 | "Number of qualifying matches with diminishing returns" function and qualifying threshold | log2(1 + n)/log2(9), threshold match ≥ 60 |
+| U-11 | Distance, value and convenience normalization; tie-breakers | distance only as tie-breaker |
+| U-12 | Mission definitions (weights and hard filters per mission) | `PRESETS`: gains ≥ 40 g; budget ≤ $10 & ≥ 30 g; quick ≤ 10 min & ≥ 20 g; lean ≤ 550 kcal & ≥ 30 g |
+| U-13 | Whether a labeled **estimated** price may satisfy a strict budget | currently yes |
+| U-14 | Acquisition-time model (travel speed, parking, ordering, prep, wait) | none |
+| U-15 | Nutrition benchmark tolerance (e.g. ± kcal, ± g protein) and the blind method | none |
+| U-16 | Cache TTLs per evidence class and revalidation cadence | 14 d / 2 d / 6 h |
+| U-17 | Chain "10 or more locations in state" data source | static list |
+| U-18 | Minimum aggregation threshold for commercial intelligence (k-anonymity) | none |
+
+## 6. Crosswalk
+
+### 6.1 Legacy v1 rows → v2 IDs (all 72 preserved; none dropped)
+
+| v1 | v1 title | v1 status | v2 ID(s) | v2 status |
+|---|---|---|---|---|
+| P0-01 | Authoritative source identified | In progress | GOV-14, GOV-11 | Full app on GitHub; checkpoints BL |
+| P0-02 | Recover working implementations | In progress | GOV-01, GOV-14 | Recovered on main (audit) |
+| P0-03 | Reconcile checkpoints | In progress | GOV-14 | BL |
+| P0-04 | Preserve TanStack app | Implemented | GOV-01 | — (policy; satisfied) |
+| P0-05 | One owner-controlled repository | In progress | GOV-11, GOV-12 | PT |
+| P0-06 | Register kept across sessions | In progress | GOV-05, GOV-06 | IU |
+| P0-07 | Static demo removed from production recommendations | Not started | ENV-06, INT-12, INT-13 | DF |
+| P0-08 | Rollback and deployment history | In progress | GOV-13 | PT |
+| P0-09 | Separate dev/test/prod data | Not started | ENV-01, ENV-05, SEC-12 | NS |
+| P0-10 | Backups with tested restore | Not started | INF-08 | NS |
+| P1-01 | No refresh/reset of results | Not started | SES-01, SES-04 | NS/PT |
+| P1-02 | Persistent session across lock/app switch | Not started | SES-02, SES-03 | PT/NS |
+| P1-03 | Branded loading animation stays visible | Not started | SES-05, SES-06, PERF-09 | PT/IU |
+| P1-04 | Return to list without losing place | Not started | SES-07 | PT |
+| P1-05 | Guest use without account wall | In progress | UX-06 | IU |
+| P1-06 | Dark and light modes | Not started | UX-07, BRD-06 | IU (corrected) |
+| P1-07 | Mobile layout | In progress | UX-08, BRD-07 | PT |
+| P2-01 | Nationwide GPS, ZIP, town search | Implemented | DISC-01…04 | PT / IU / TS |
+| P2-02 | Six-mile radius labeled straight-line | Implemented | DISC-08 | IU |
+| P2-03 | No hard-coded home area | In progress | DISC-09 | DF |
+| P2-04 | Both lanes refresh on new location | Implemented | DISC-11, CLS-01 | IU |
+| P2-05 | Live discovery, cache-first not cache-only | Implemented | DISC-10 | IU |
+| P2-06 | Real menu items only | In progress | INT-01, INT-08 | DF |
+| P2-07 | No generic cuisine recommendations | In progress | INT-02, INT-20 | PT |
+| P2-08 | Evidence levels and provenance | Implemented | EVD-01…03 | PT/DF/NS (corrected) |
+| P2-09 | One real item starts progressive delivery | Implemented | PERF-02 | IU |
+| P2-10 | National establishment directory | Not started | DIR-01, DIR-02 | NS/PT |
+| P3-01 | Master chain catalog researched once | In progress | CHN-01 | PT |
+| P3-02 | National/regional/state/location hierarchy | Not started | CHN-02 | NS |
+| P3-03 | State preloading 10+ locations | In progress | CHN-05 | PT |
+| P3-04 | No re-research per address | Implemented | CHN-06, FIN-04 | IU |
+| P3-05 | Shared national database | Blocked | INF-01 | BL |
+| P3-06 | Positive cache with freshness | Implemented | RES-07 | IU (non-durable) |
+| P3-07 | Negative cache with retry | In progress | RES-04, RES-I14 | PT |
+| P3-08 | Central catalog refresh | Not started | CHN-07 | NS |
+| P4-01 | Adaptive acquisition levels 0–5 | In progress | RES-02 | PT |
+| P4-02 | Independent engines | Not started | RES-08 | NS |
+| P4-03 | Parallel establishments | In progress | PAR-01 | IU |
+| P4-04 | Parallel methods | Implemented | PAR-02 | IU (test failed in sandbox) |
+| P4-05 | Distributed workers, queues, leases, heartbeats | Not started | PAR-03, PAR-04, INF-03 | NS/PT |
+| P4-06 | Fast lane vs deep lane | Not started | PAR-05 | NS |
+| P4-07 | 15-second customer window | In progress | PERF-01 | NS (not measured) |
+| P4-08 | Cached retrieval < 500 ms | Not started | PERF-04 | NS |
+| P4-09 | Continuous national indexing without owner devices | Not started | RES-01, RES-09 | NS |
+| P4-10 | OCR, PDF, browser rendering | Not started | RES-06 | NS |
+| P4-11 | Instrumentation p50/p95/p99 | Not started | PERF-07, INF-07 | NS |
+| P5-01 | Nutrition only after real item | In progress | INT-09 | IU |
+| P5-02 | Unknown nutrition not zero | In progress | NUT-03 | PT |
+| P5-03 | Protein-to-calorie ratio | Implemented | EFF-01 | IU |
+| P5-04 | Cost per gram of protein | Implemented | NUT-09 | IU |
+| P5-05 | Universal score separate from goals | Implemented | SCR-01, SCR-04, MIS-03 | DF (three impls) / IU |
+| P5-06 | Designations and place ranking | In progress | DES-*, FLT-04 | IU/DF |
+| P5-07 | Goal, budget, time filters | In progress | MIS-01, BT-01, BT-02, FLT-01, FLT-02 | PT |
+| P5-08 | Smart Order | Not started | FEAT-07, SO-01, SO-02 | DF/PT (code exists) |
+| P5-09 | Quick Stop combinations | In progress | FEAT-11, FLT-03 | PT |
+| P5-10 | Family / group mode | Not started | FEAT-10, GRP-* | NS |
+| P5-11 | Phone, directions, ordering links | In progress | UX-09, FEAT-17 | PT |
+| P5-12 | Accurate food images and logos | Not started | IMG-01…06 | NS/PT |
+| P5-13 | Accounts, preferences, favorites | In progress | ACC-01…15, UX-03, FEAT-20 | NS/PT |
+| P5-14 | Corrections and verified photos | Not started | PART-02 | NS |
+| P5-15 | Offline last-known results | Not started (deferred) | FEAT-22 | NS |
+| P6-01 | Athletic professional identity | Not started | BRD-02 | PT |
+| P6-02 | Stronger logo | Not started | BRD-11 | NS |
+| P6-03 | Private admin command center | Not started | ADM-01, ADM-02 | NS |
+| P6-04 | Security, privacy, no secrets in git | In progress | SEC-01…14 | DF/IU |
+| P6-05 | Production independence from Grok | Not started | ENG-08, BRD-09, SEC-13, ACC-15, RES-01 | NS/DF |
+| P6-06 | No purchased menu databases | Implemented | EVD-05, FIN-02 | — (holding) |
+| P6-07 | Paid services require owner approval | Implemented | EVD-06, FIN-01, ENV-08 | — (holding) |
+| P6-08 | Design for 20,000 | Not started | INF-10, TST-06 | NS |
+| P6-09 | Path toward 100,000 | Not started | INF-11 | NS |
+| P6-10 | Route discovery | Not started (deferred) | FEAT-23 | NS |
+| P6-11 | App Store packaging | Not started (deferred) | REL-02, ENV-10 | NS |
+
+v1 "Permanent restrictions" → INT-01, INT-02, INT-03, EVD-05, FIN-01, DISC-09, DISC-10, ENV-06, ENG-08, PERF-08, GOV-03.
+v1 blockers B-1…B-6 → INF-01, INF-05, RES-06, TST-06, REL-02, ENV-06.
+
+### 6.2 Directive sections → v2 IDs
+
+| § | Topic | IDs |
+|---|---|---|
+| 1 | Authority, preservation | GOV-01…04 |
+| 2 | Knowledge system | GOV-05…07 |
+| 3 | Vision | `GSG-PRODUCT-SPECIFICATION.md` §1–2 (non-testable framing); UX-01 |
+| 4 | Hosted beta | ENV-01…10 |
+| 5 | Customer experience | UX-01…09 |
+| 6 | Accounts | ACC-01…15 |
+| 7 | Missions | MIS-01…08 |
+| 8 | My Gains | DASH-01…05 |
+| 9 | Discovery | DISC-01…12 |
+| 10 | Classification | CLS-01…03 |
+| 11 | Menu integrity | INT-01…11 |
+| 12 | Integrity repair | INT-12…26 |
+| 13 | Evidence | EVD-01…06 |
+| 14 | Directory | DIR-01…04 |
+| 15 | Chains | CHN-01…08 |
+| 16 | Research engine | RES-01…10 |
+| 17 | Research improvements | RES-I01…I16 |
+| 18 | Parallel processing | PAR-01…05 |
+| 19 | Performance | PERF-01…09 |
+| 20 | Infrastructure | INF-01…12 |
+| 21 | Nutrition | NUT-01…10 |
+| 22 | Efficiency | EFF-01…03 |
+| 23 | Absolute protein | PRO-01…03 |
+| 24 | GSG score | SCR-01…07 |
+| 25 | Designations | DES-01…14 |
+| 26 | Advanced nutrition | ADV-01…02 |
+| 27 | Filtering and ranking | FLT-01…06 |
+| 28 | Budget and time | BT-01…07 |
+| 29 | Feature expansion | FEAT-01…27 |
+| 30 | Smart Order | SO-01…02 |
+| 31 | Family/group | GRP-01…04 |
+| 32 | Session stability | SES-01…07 |
+| 33 | Brand and design | BRD-01…11 |
+| 34 | Images and logos | IMG-01…06 |
+| 35 | Analytics | ANL-01…04 |
+| 36 | CRM | CRM-01…03 |
+| 37 | Commercial data | CDI-01…03 |
+| 38 | Cross-brand | XB-01…04 |
+| 39 | Command center | ADM-01…02 |
+| 40 | Restaurant partnerships | PART-01…03 |
+| 41 | Monetization | MON-01…02 |
+| 42 | Security | SEC-01…14 |
+| 43 | Financial controls | FIN-01…06 |
+| 44 | Engineering quality | ENG-01…12 |
+| 45 | Testing | TST-01…08 |
+| 46 | Priorities | GOV-15; `GSG-DEVELOPMENT-STATUS.md` |
+| 47 | Execution and continuity | GOV-08…10, GOV-16 |
+| 48 | Immediate assignment | `GSG-DEVELOPMENT-STATUS.md` §2 |
+
+## 7. Original 76-section directive
+
+Not recovered: not in the repository, not in the preserved history. The v1 register states it was derived from that directive, so v1 rows are carried forward as its best available representation. If the original is supplied, it will be added verbatim to `archive/historical/` and reconciled row by row against this register.

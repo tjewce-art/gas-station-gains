@@ -15,3 +15,13 @@ git log refs/archive/pre-recovery-c836035
 ```
 
 This is historical evidence only. Its demo data contains unverified meals and prices and must never be served.
+
+## historical/
+
+Superseded documents, preserved verbatim when they were retired (2026-12-08). Historical record only; they do not govern the project.
+
+| File | Was | Retired by |
+|---|---|---|
+| `AGENTS.grok-app-builder.md` | Root `AGENTS.md`: Grok App Builder sandbox contract | DEC-004; replaced by the GSG `AGENTS.md` |
+| `GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md` | Requirements register v1 (72 rows) | DEC-007; replaced by register v2, crosswalk in its §6.1 |
+| `skills-gsg-food-intelligence-SKILL.md` | `skills/gsg-food-intelligence/SKILL.md` (moved with history) | DEC-004; instructed cuisine-based suggestions (REJ-01, REJ-07) |
