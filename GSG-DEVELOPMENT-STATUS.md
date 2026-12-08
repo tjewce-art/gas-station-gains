@@ -5,7 +5,7 @@
 | Updated | 2026-12-08 |
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Current phase | **Phase 1 (integrity and security) implemented and offline-verified.** Live verification (discovery, research, speed on a phone) pending a network-enabled environment. |
-| Production | Unchanged by engineering (`main` = `536dbfd`). Content and env vars *unverified* (O-DEC-01). Preview builds of `056e912`/`76c1682` do not render; fixed in `988ab21`. |
+| Production | Unchanged by engineering (`main` = `536dbfd`). Content and env vars *unverified* (O-DEC-01). Preview builds of `056e912`/`76c1682` do not render; fixed in `988ab21`. Vercel reports the Previews of `884fdae`, `9f8e04c`, `5b47dda` and `de95271` (first with the `vercel-build` command) as deployed successfully; their pages are unverified from this session (network blocked). |
 
 ## 1. Milestones
 
@@ -21,7 +21,7 @@
 | M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | `884fdae` | Documentation and test-ID alignment |
 | M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | `9f8e04c` | Documentation only; no activation |
 | M9 | 2026-12-08 | Durable limits and budget (WI 1.11 remainder): shared Postgres rate windows, atomic paid-spend reservation, paid calls refused without a durable database; migration 0004; DEC-022 | `5b47dda` | test:gsg 69/69; live Neon run unverified |
-| M10 | 2026-12-08 | Migrations separated from the build (ENG-11, DEC-023) | commit containing this row | Deploy behaviour unchanged |
+| M10 | 2026-12-08 | Migrations separated from the build (ENG-11, DEC-023) | `de95271` | Deploy behaviour unchanged |
 
 ## 2. Phase 1 results (2026-12-08)
 
