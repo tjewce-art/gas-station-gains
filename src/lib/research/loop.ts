@@ -1,5 +1,5 @@
 import type { DiscoveredPlace } from "../discovery.ts";
-import type { Order } from "../order.ts";
+import { isServableEvidence, type Order } from "../order.ts";
 
 export type BusinessIdentity = {
   key: string;
@@ -9,7 +9,7 @@ export type BusinessIdentity = {
   lng: number;
 };
 
-export type MenuCompleteness = "comprehensive" | "substantial" | "limited" | "suggested" | "insufficient";
+export type MenuCompleteness = "comprehensive" | "substantial" | "limited" | "insufficient";
 
 const TIME_LIMIT_MS = 15_000;
 const MEAL_TARGET = 15;
@@ -32,8 +32,8 @@ export function menuQueries(identity: BusinessIdentity, cuisine?: string): strin
 }
 
 export function classifyMenu(itemCount: number, evidence: string): MenuCompleteness {
-  if (itemCount <= 0 || evidence === "INSUFFICIENT" || evidence === "INSUFFICIENT_INFORMATION") return "insufficient";
-  if (evidence === "UNCONFIRMED_USUAL_ORDER") return "suggested";
+  // Only the five Phase 1 evidence classes count; legacy labels and suggestions are insufficient (INT-03).
+  if (itemCount <= 0 || !isServableEvidence(evidence)) return "insufficient";
   if (itemCount >= MEAL_TARGET) return "comprehensive";
   if (itemCount >= 8) return "substantial";
   return "limited";

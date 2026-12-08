@@ -739,3 +739,72 @@ Preserved verbatim. Tracked as register domain **AI** (AI-01…AI-14) and decisi
 > Preserve this as a permanent architectural requirement and verify it through load testing and simulated AI provider outages.
 >
 > AI is an optional engineering advantage, not a commercial dependency.
+
+## OC-2 (2026-12-08). Menu loading speed, proactive research and the five priorities
+
+Received with the owner's "OWNER AUTHORIZATION — PHASE 1" message. Preserved verbatim below. Tracked as PERF-10…PERF-25 in `GSG-REQUIREMENTS-REGISTER.md`; decisions from the same message are DEC-015…DEC-020 in `GSG-DECISION-LOG.md`.
+
+> PERMANENT OWNER REQUIREMENT — MENU LOADING SPEED
+>
+> Menu loading speed is a launch-blocking commercial requirement.
+>
+> GSG customers are frequently working, traveling or operating within short lunch breaks. They will not tolerate lengthy menu loading times.
+>
+> Performance must be considered throughout every development phase, not deferred until the end.
+>
+> Engineering performance targets:
+>
+> - Previously researched menus: p95 under 500 milliseconds.
+> - Switching between cached restaurant menus: under 500 milliseconds.
+> - Applying filters: under 200 milliseconds.
+> - Nearby establishment discovery: target 1–3 seconds.
+> - First newly researched qualifying meal: target 3–5 seconds.
+> - Progressive menu results: target 5–10 seconds.
+> - Maximum initial customer waiting window: 15 seconds.
+> - Session restoration: under 500 milliseconds.
+>
+> If research remains incomplete after 15 seconds, stop blocking the customer and continue research in the background where supported.
+>
+> Never fabricate results to meet a performance target.
+>
+> Proactive research
+>
+> GSG must not wait until a customer opens a restaurant to begin all research.
+>
+> Implement and develop toward:
+>
+> - Automatic menu prefetching when nearby establishments are discovered.
+> - Prioritized background research.
+> - Predictive lunch-hour research.
+> - Continuous nationwide indexing.
+> - Shared persistent menu intelligence.
+> - Centralized chain menus with verified location applicability.
+> - Precomputed nutritional information.
+> - Precomputed GSG scores.
+> - Intelligent cache management.
+> - Durable research queues.
+> - Distributed workers.
+> - Automatic deduplication.
+> - Independent scaling of customer traffic and research workloads.
+>
+> Prefetching must be intelligently prioritized and bounded so it does not overwhelm infrastructure or create unnecessary costs.
+>
+> Research results must benefit every subsequent customer.
+>
+> Long-term cache performance targets
+>
+> - Established national chains: 99% verified applicable menu cache-hit rate.
+> - Frequently searched establishments: 95%.
+> - Searches in mature geographical markets: 90%.
+>
+> These are engineering targets requiring measurement, not claims of existing performance.
+>
+> Commercial priorities
+>
+> The five permanent priorities of GSG are:
+>
+> 1. Accuracy.
+> 2. Speed.
+> 3. Simplicity.
+> 4. Reliability.
+> 5. Scalability.

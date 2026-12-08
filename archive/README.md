@@ -25,3 +25,11 @@ Superseded documents, preserved verbatim when they were retired (2026-12-08). Hi
 | `AGENTS.grok-app-builder.md` | Root `AGENTS.md`: Grok App Builder sandbox contract | DEC-004; replaced by the GSG `AGENTS.md` |
 | `GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md` | Requirements register v1 (72 rows) | DEC-007; replaced by register v2, crosswalk in its §6.1 |
 | `skills-gsg-food-intelligence-SKILL.md` | `skills/gsg-food-intelligence/SKILL.md` (moved with history) | DEC-004; instructed cuisine-based suggestions (REJ-01, REJ-07) |
+
+## Phase 1 additions (2026-12-08)
+
+| Folder | Contents | Rule |
+|---|---|---|
+| `legacy-code/` | Pre-Phase-1 research code (`menu-intel`, `menu-stages`, `source-discovery`) and the removed customer-path Grok research (`grok-menu.ts`) | Read-only reference. Not built, not linted, not imported |
+| `legacy-data/` | Hand-written boards (`stops.ts`, `lunch.ts`) removed from the customer path | Never served (INT-12) |
+| `quarantine/` | `gsg-index.sqlite`, byte-identical (sha256 `67df2ba3…5c62`) | Never opened as a live index; purge only by owner decision (O-DEC-16). Report: `node --experimental-strip-types scripts/revalidate-quarantine.ts` |

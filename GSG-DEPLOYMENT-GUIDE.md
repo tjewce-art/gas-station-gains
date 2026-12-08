@@ -6,7 +6,8 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 - **Host:** Vercel, team `life-mechanics` (from GitHub deployment statuses).
 - **Build output:** Nitro `vercel` preset produces `.vercel/output` with one serverless function `__server.func` plus static assets.
 - **Install:** `vercel.json` sets `npm install --omit=dev --no-audit --no-fund`.
-- **Build:** `npm run build` = `vite build` **then** `npm run db:migrate`. Migrations run against `DATABASE_URL` whenever it is set (ENG-11 defect). Migrating must become a separate, explicit step.
+- **Build:** `npm run build` = `vite build` **then** `npm run db:migrate`. Migrations run against `DATABASE_URL` when it is set (ENG-11 defect). **Since Phase 1 (`76c1682`), Vercel Preview builds skip migrations** unless `GSG_MIGRATE_PREVIEW=1`. Migrating must still become a separate, explicit step for production.
+- **Migration 0003 (Phase 1):** creates `gsg_menu_quarantine`, copies rows with pre-Phase-1 evidence labels into it (copy only; nothing deleted), and adds `gsg_place.place_json` and `resolved_at`. The first pushed draft (`056e912`) also deleted those rows from `gsg_menu`. It could have run only if Preview had `DATABASE_URL` set (*unverified*). If it did and the rows are wanted back, run `scripts/sql/restore-0003-quarantined-menus.sql` (owner-run; tested on the local database).
 - **Auto-deployment:** **every pushed branch triggers a Vercel deployment.** The development branch push `b84ea66` reported "Deployment has completed". Non-production branches deploy as **Preview** under standard Vercel Git settings (*unverified* that production is bound to `main`).
 - **Production content:** *unverified.* The production site was unreachable from the engineering session (network policy).
 - **Database:** `.grok/app-env.json` sets `deploy.database=false`. Without `DATABASE_URL` the app uses **in-memory PGLite** per function instance, which is non-durable.
@@ -15,16 +16,21 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 
 | Variable | Purpose | Paid? | Note |
 |---|---|---|---|
-| `DATABASE_URL` | Postgres (Neon) | Possibly | Also triggers migrations during build |
-| `GOOGLE_PLACES_API_KEY` | Google discovery | **Yes** | Must stay unset without owner approval |
-| `XAI_API_KEY` | Grok source discovery | **Yes** | Must not exist in customer-facing environments (AI-05). Future AI only in isolated workers, with owner approval |
+| `DATABASE_URL` | Postgres (Neon) | Possibly | Also triggers migrations during production builds (not previews since Phase 1) |
+| `GOOGLE_PLACES_API_KEY` | Google discovery | **Yes** | Ignored unless `GSG_PAID_DISCOVERY_APPROVED=1` (DEC-018). Keep unset without owner approval |
+| `GSG_PAID_DISCOVERY_APPROVED` | Owner switch for paid Google discovery | — | Must be exactly `1` to use the key. Default off |
+| `XAI_API_KEY` / `GROK_API_KEY` | Optional AI worker only | **Yes** | No customer code reads it since Phase 1. Must not exist in customer-facing environments (AI-05) |
+| `GSG_AI_RESEARCH_ENABLED`, `GSG_AI_SPEND_APPROVED`, `GSG_AI_DAILY_CALLS`, `GSG_AI_MODEL`, `GSG_AI_CONCURRENCY` | Optional AI worker switches | — | All required to enable it (DEC-018). Default off. Worker-only |
+| `GSG_INLINE_RESEARCH_MS` | How long a menu request waits for shared research | — | Default 9000, maximum 15000 (DEC-017). Keep below the function's maximum duration (Vercel `maxDuration`: *unverified*) |
+| `GSG_METRICS_LOG` | `0` silences `{"gsg_metric":…}` log lines | — | Default on |
+| `GSG_MIGRATE_PREVIEW` | `1` lets a Preview build migrate a dedicated preview database | — | Never set it when Preview shares the production database |
 | `GSG_DAILY_RESEARCH_BUDGET_USD`, `GSG_ESTIMATED_USD_PER_RESEARCH` | Spend guard | — | Non-durable today |
 | `VITE_AUTH_ENABLED` | Template auth flag | — | false |
-| `VITE_GROK_EXTENSIONS` | `0` disables the grok.com script | — | Default injects the script |
+| `VITE_GROK_EXTENSIONS` | Formerly toggled the grok.com script | — | Ignored since Phase 1: the script is never injected (DEC-015) |
 | `GROK_*`, `VITE_PUBLIC_HOSTNAME` | Grok platform plumbing | — | Remove in Phase 2 |
-| `GSG_INDEX_*`, `GSG_WORKER*`, `GSG_BATCH`, `GSG_OFFSET` | Local indexing workers | — | Default path `/workspace/data/...` |
+| `GSG_INDEX_*`, `GSG_WORKER*`, `GSG_BATCH`, `GSG_OFFSET` | Local indexing workers | — | `GSG_INDEX_PATH` and `GSG_INDEX_LAT`/`GSG_INDEX_LNG` are required (no defaults); the quarantined file cannot be opened |
 
-**Owner action:** list which of these are set in Vercel for Production and Preview. In particular, confirm whether `GOOGLE_PLACES_API_KEY` or `XAI_API_KEY` is set (cost exposure) (O-DEC-07).
+**Owner action:** list which of these are set in Vercel for Production and Preview, without revealing values. Step-by-step instructions: `GSG-OWNER-INSTRUCTIONS.md` §2. In particular: is `DATABASE_URL` set for **Preview**, and is it the same database as Production? Is `GOOGLE_PLACES_API_KEY` or `XAI_API_KEY` set? (O-DEC-01)
 
 ## 3. Rules
 - Production changes, `main` merges, domain changes and purchases need explicit owner authorization.

@@ -29,10 +29,11 @@ test("queries include the address and do not repeat", () => {
 });
 
 test("one item is not a complete menu", () => {
-  assert.equal(classifyMenu(1, "VERIFIED_OFFICIAL_MENU"), "limited");
-  assert.equal(classifyMenu(15, "VERIFIED_OFFICIAL_MENU"), "comprehensive");
-  assert.equal(classifyMenu(5, "UNCONFIRMED_USUAL_ORDER"), "suggested");
-  assert.equal(classifyMenu(0, "INSUFFICIENT_INFORMATION"), "insufficient");
+  assert.equal(classifyMenu(1, "OFFICIAL_ESTABLISHMENT"), "limited");
+  assert.equal(classifyMenu(15, "OFFICIAL_ESTABLISHMENT"), "comprehensive");
+  assert.equal(classifyMenu(15, "VERIFIED_OFFICIAL_MENU"), "insufficient", "legacy labels are not evidence");
+  assert.equal(classifyMenu(5, "SUGGESTED_ORDER"), "insufficient");
+  assert.equal(classifyMenu(0, "INSUFFICIENT"), "insufficient");
 });
 
 test("selection keeps variety and stops at 15", () => {

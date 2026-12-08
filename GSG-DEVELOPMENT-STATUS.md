@@ -4,8 +4,8 @@
 |---|---|
 | Updated | 2026-12-08 |
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
-| Current phase | **Phase 0 complete** (documentation; directive §48). **Next: Phase 1, integrity and security.** |
-| Production | Unchanged by engineering. Content and env vars *unverified* (O-DEC-01). |
+| Current phase | **Phase 1 (integrity and security) implemented and offline-verified.** Live verification (discovery, research, speed on a phone) pending a network-enabled environment. |
+| Production | Unchanged by engineering (`main` = `536dbfd`). Content and env vars *unverified* (O-DEC-01). Preview builds of `056e912`/`76c1682` do not render; fixed in `988ab21`. |
 
 ## 1. Milestones
 
@@ -14,25 +14,64 @@
 | M0 | 2026-12-08 | Read-only technical audit | (in `b84ea66`) | `GSG-INITIAL-TECHNICAL-AUDIT.md` |
 | M1 | 2026-12-08 | Preservation: audit, preservation report, history bundle | `b84ea66` | Archive tag blocked (403); bundle on GitHub |
 | M2 | 2026-12-08 | §48 documentation: directive, register v2, crosswalk, specs, standards, test register, Phase 1 plan, beta proposal, owner decisions | `885df95` | Documentation only; no code changes |
-| M3 | 2026-12-08 | Owner clarification OC-1 (AI independence) preserved; register AI-01…14, DEC-014, TST-AI-01…07; Phase 1 WI 1.6 widened | commit containing this row | Documentation only |
+| M3 | 2026-12-08 | Owner clarification OC-1 (AI independence) preserved; register AI-01…14, DEC-014, TST-AI-01…07; Phase 1 WI 1.6 widened | `12b377c` | Documentation only |
+| M4 | 2026-12-08 | Phase 1 code: SSRF-safe fetch, server place registry, rate limits, evidence classes, extraction and identity checks, boards/templates/AI removed from customer path, unknown ≠ 0, shared research with dedup and metrics, bounded prefetch, capped polling | `056e912` | Preview page crashed (found later) |
+| M5 | 2026-12-08 | Quarantine moved and revalidation report; migration 0003 copy-only; preview migration guard; optional AI module; integrity tests | `76c1682` | Preview page crashed (found later) |
+| M6 | 2026-12-08 | Browser crash fixed (Node modules kept out of the client bundle); regression test TST-SEC-08; smoke test at 360/390/430 px | `988ab21` | — |
+| M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | commit containing this row | Documentation and test-ID alignment |
 
-## 2. §48 assignment checklist
+## 2. Phase 1 results (2026-12-08)
 
-| # | Item | Result |
-|---|---|---|
-| 1 | Verify preservation commit and archive | Done. Remote branch at `b84ea66`; bundle sha256 `e3068e91…7d42` matches; `main` at `536dbfd`; no remote tags. |
-| 2 | Incorporate directive | `GSG-MASTER-DIRECTIVE.md` (verbatim) |
-| 3 | Reconcile with 72-row register and 76-section directive | Register v2 §6.1 (all 72 rows mapped). 76-section directive not recovered (register §7). |
-| 4 | Preserve every unsuperseded requirement | All v1 rows, restrictions and blockers mapped; nothing dropped |
-| 5 | Contradictions and unresolved numbers | Register §5: C-01…C-18, U-01…U-18 |
-| 6 | Crosswalk | Register §6.1 (legacy) and §6.2 (directive §1–48) |
-| 7 | Development and test registers | This file; `GSG-TEST-REGISTER.md` |
-| 8 | Phase 1 plan | §3 below |
-| 9 | Hosted beta proposal | `GSG-DEPLOYMENT-GUIDE.md` §4 |
-| 10 | Owner-only decisions | §5 below |
-| 11–12 | Commit and verify remote | See milestone report in the session reply. Results go in the next status update. |
+**Verification run on the final tree:**
+- `npm ci`: PASS.
+- `npx tsc --noEmit`: PASS.
+- `npm run lint`: 0 errors, 6 warnings.
+- `npm run test:gsg`: 62/62 PASS.
+- `npm run test:template`: 59/59 PASS.
+- `npm run test:legacy-platform`: 184/197, the same 13 failures as the audit.
+- `npm run build`: PASS.
+- Playwright smoke test at 360/390/430 px: PASS (details in `GSG-TEST-REGISTER.md` TST-CMD-07).
 
-## 3. Phase 1 plan: integrity and security (detailed)
+| WI | Work item | Result | Evidence |
+|---|---|---|---|
+| 1.0 | `npm run test:gsg` | Done; part of `npm test` | TST-CMD-08 |
+| 1.1 | Boards out of the customer path | Done; `stops.ts`/`lunch.ts` moved to `archive/legacy-data/` | TST-INT-01 |
+| 1.2 | State preload | **Changed approach:** preload writes scoped `SECONDARY_SOURCED` chain listings through shared research instead of nothing (DEC-016, owner may reverse) | TST-INT-02 partial |
+| 1.3 | Five evidence classes | Done (`order.ts`) | TST-INT-03/04 |
+| 1.4 | Extraction validation | Done (`menu-extract.ts`) | TST-INT-05a–c |
+| 1.5 | Identity verification | Done (`verifyIdentity`) | TST-INT-06a–c, TST-INT-17 |
+| 1.6 | No AI in customer requests | Done; optional module isolated, off by default | TST-AI-02 (static), TST-AI-07…09 |
+| 1.7 | Cuisine templates removed | Done; archived | TST-INT-08 |
+| 1.8 | Unknown ≠ 0 | Done in data, scoring, goals, tags and UI | TST-INT-09, smoke |
+| 1.9 | Server-side identity | Done; client sends `{id, lat, lng}` | TST-INT-10 |
+| 1.10 | `safeFetch` | Done; all outbound page fetches use it | TST-SEC-01…04 |
+| 1.11 | Abuse controls | Per-instance rate limits done; paid discovery behind an approval flag. Durable budget **not built** | TST-SEC-05; TST-INT-16 planned |
+| 1.12 | Hard-coded locations | Done; no default state either | TST-INT-12 |
+| 1.13 | Quarantine + revalidation | Done; report: 120 menus, 292/895 items code or chrome, 5 eligible for re-research only | TST-INT-14 |
+| 1.14 | Truthful copy | Done for the known cases | TST-INT-15 partial |
+| 1.15 | Smart Order | Done; item as listed only | TST-U-07 |
+| 1.16 | Price status | Done (verified / listed / unavailable) | TST-INT-11 |
+| 1.17 | grok.com script | Removed (owner decision DEC-015) | TST-SEC-06 |
+| 1.18 | Typecheck | Done | TST-CMD-03 |
+| extra | Performance instrumentation (OC-2) | Server metric log lines + client marks | PERF-07 |
+| extra | Research dedup (OC-2) | Chain key, in-flight dedup, negative cache, prefetch one per chain | FIN-04 |
+
+**Audit findings D1–D10 (owner list):**
+- Fixed and tested offline: D1, D3, D4, D5, D6, D7, D8, D9, D10.
+- D2: fixed by changing approach (DEC-016). Third-party chain listings are still served, labelled "not confirmed for this store".
+
+**Measured speed** (dev build, headless desktop Chromium, not a phone):
+- Opening a saved menu: 23–28 ms.
+- Filter: 10–11 ms.
+- Session restore: 315–321 ms from navigation start.
+
+Server-side and live timings were **not measured**: providers are blocked by the session network.
+
+**Incident:** the first two Phase 1 pushes built successfully on Vercel Preview, but the page failed to render: `node:dns` reached the browser bundle. The smoke test found it. Fixed in `988ab21`; TST-SEC-08 now prevents it. Main and production were not affected.
+
+**Incident (precaution):** draft migration 0003 in `056e912` deleted legacy rows from `gsg_menu` after copying them. If Vercel Preview has `DATABASE_URL` (unverified), that build may have run it. 0003 is now copy-only, previews no longer migrate, and a tested restore script exists (DEC-019, `GSG-OWNER-INSTRUCTIONS.md` §4).
+
+## 3. Phase 1 plan (as approved; results in §2)
 
 **Goal:** no customer can see a meal without evidence, and no visitor can poison shared data or make the server fetch arbitrary destinations.
 
@@ -79,13 +118,29 @@ Commit each work item separately with register and test-register updates.
 **Not in Phase 1:** lockfile/lint/CI cleanup beyond 1.18, accounts, beta infrastructure purchases, feature work.
 
 ## 4. Remaining defects (open)
-See register rows with `DF`: INT-*, SEC-01/02/05/13, ENG-01…05/09/11, FIN-03, DISC-09, SCR-01, NUT-07, FLT-04, SO-02, ACC-02, BRD-09, ENV-06. Details are in `GSG-INITIAL-TECHNICAL-AUDIT.md`.
+
+**Phase 1 leftovers**
+- Durable budgets and cross-instance rate limits (FIN-03, SEC-04).
+- Verified chain applicability (CHN-04, INT-07/13/19).
+- Evidence schema fields in the database (EVD-03).
+- Durable background research (PERF-03).
+- Live AI-outage and load tests (AI-01/02/03).
+- Light-theme check (TST-UX-01).
+- Google Fonts and the remaining Grok platform pieces (SEC-13, ENG-08, BRD-09).
+- Migrations still run during production builds (ENG-11).
+
+**Earlier defects** (details in `GSG-INITIAL-TECHNICAL-AUDIT.md`)
+- Scoring and nutrition: SCR-01, NUT-07, FLT-04.
+- Accounts: ACC-02.
+- Platform: ENG-08.
+- Images: D13 (IMG-02/03).
+- Search: DuckDuckGo HTML scraping remains as the candidate search (O-DEC-06).
 
 ## 5. Owner-only decisions (genuine)
 
 | ID | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| O-DEC-01 | Confirm what production serves, and which env vars are set in Vercel Production/Preview (especially paid keys `GOOGLE_PLACES_API_KEY`, `XAI_API_KEY`) | Phase 1 | Report the list. If paid keys are set, remove them until the durable budget exists (owner action in Vercel). |
+| O-DEC-01 | Confirm what production serves, and which env vars are set in Vercel Production/Preview (especially `DATABASE_URL` on Preview, and paid keys `GOOGLE_PLACES_API_KEY`, `XAI_API_KEY`) | Now | Follow `GSG-OWNER-INSTRUCTIONS.md` §2 and send the names-only list |
 | O-DEC-02 | Push archive tag `archive/pre-recovery-2026-12-08` (commands in `archive/README.md`) and add an `archive/*` tag ruleset | Any time | Do it; takes 2 minutes |
 | O-DEC-03 | Approve the beta arrangement: `beta` branch, app-level tester gate, stable alias or subdomain | Phase 3 | App-level gate + Vercel branch alias (no cost) |
 | O-DEC-04 | Database for beta and production (e.g. Neon via Vercel integration) and plan tier | Phase 3 | Start on the free tier with branches; confirm current pricing |
@@ -93,16 +148,32 @@ See register rows with `DF`: INT-*, SEC-01/02/05/13, ENG-01…05/09/11, FIN-03, 
 | O-DEC-06 | Discovery, geocoding and search providers permitted at commercial scale (replace public Overpass/Nominatim and DuckDuckGo HTML scraping) | Phase 3 | Evaluate costs; self-hosted vs commercial |
 | O-DEC-07 | Vercel plan: Hobby is non-commercial | Before public/commercial launch | Expect Pro; confirm pricing |
 | O-DEC-08 | Scoring and ranking coefficients U-01…U-11, U-13 | Phase 2 | Review the proposed defaults in the scoring spec §3 |
-| O-DEC-09 | Remove the grok.com script in Phase 1 as a security fix (rather than waiting for Phase 2 decoupling) | Phase 1 | Yes |
-| O-DEC-10 | Repository visibility (currently public) and protections | Any time | Private, plus `main` protection and secret scanning |
+| O-DEC-09 | Remove the grok.com script in Phase 1 | — | **Decided (DEC-015); done** |
+| O-DEC-10 | Repository visibility (currently public) and protections | Any time | Private, plus `main` protection and secret scanning. Steps and plan caveat: `GSG-OWNER-INSTRUCTIONS.md` §1 |
 | O-DEC-11 | Product definitions: missions (U-12), extra designations (DES-14), 45-min/"Hours" option (C-13), combos rule (C-10), Glacier Blue double use | Phase 3–4 | See register §5 |
 | O-DEC-12 | Legal reviews: source usage rights (EVD-04), image/logo rights (IMG-06), nutrition claims (DES-12), privacy laws (analytics doc §6) | Before beta with outside testers / before launch | Engage counsel |
 | O-DEC-13 | Apple Developer Program, transactional email provider, auth library | Phase 4 | — |
 | O-DEC-14 | Supply Grok checkpoints and the original 76-section directive if they exist | Any time | — |
 | O-DEC-15 | Optional: Vercel Ignored Build Step for `ccr-*` branches | Any time | Optional |
-| O-DEC-16 | Purging quarantined data | Not before Phase 1 revalidation report | Keep quarantined |
+| O-DEC-16 | Purging quarantined data | Report now exists (`scripts/revalidate-quarantine.ts`) | Keep quarantined; re-research the 5 eligible places through the live pipeline once available |
+| O-DEC-17 | Serve third-party chain listings (labelled "not confirmed for this store") until verified chain applicability exists, or hide them | Before beta | Keep serving with the label (DEC-016); more Quick Stop meals, clearly scoped |
+| O-DEC-18 | A network-enabled environment for live verification (a beta with a database, or a session allowed to reach the providers) | Phase 1 exit / Phase 3 | Needed to measure the OC-2 targets and verify live research |
 
 ## 6. Blockers
 - **Archive tag push:** session token limited to its branch (owner action O-DEC-02).
-- **Live verification:** this session's network policy blocks production and data providers, so nationwide, live-research and performance tests cannot run here. They need the beta environment or a session with network access.
+- **Live verification:** this session's network policy blocks production, the Vercel Preview and the data providers (Overpass and Nominatim refused by the proxy, HTTP 403). Nationwide, live-research and speed tests cannot run here (O-DEC-18).
+- **Preview database question:** whether Preview has `DATABASE_URL` is unknown (O-DEC-01).
 - **Real-device session testing (SES-03):** needs the owner's phone or the beta.
+
+## 7. Next assignment (proposed)
+
+Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items that need no purchase):
+1. Owner: send the names-only Vercel variable list (O-DEC-01). Engineering then confirms that Preview is isolated from production.
+2. Live verification on the Preview or beta:
+   - discovery and research at 3–5 real locations;
+   - server metric p50/p95 for cached and uncached menus;
+   - TST-AI-01 outage run;
+   - phone check of session restore and filters.
+3. Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04), which removes the last paid-risk gap.
+4. Separate migrations from the build (ENG-11).
+5. Evidence fields in the database (EVD-03), then CHN-04 (verified chain applicability).

@@ -24,6 +24,36 @@ Injected:   grok.com/grok-app-builder/extensions.js on every HTML page (grok-pwa
 - **Unverified embedded data in the client bundle.** `src/data/stops.ts`, `chains.ts` and `lunch.ts` contain hand-written boards (D1).
 - **Untrusted client input reaches the shared cache and outbound fetches** (D10, S2).
 
+## 1a. Architecture after Phase 1 (development branch, 2026-12-08; not deployed to production)
+
+```
+Browser (src/routes/index.tsx)
+   │  sends only {id, lat, lng} for a menu; bounded prefetch (≤ 24 places, 4 at a time, one per chain);
+   │  polling ≤ 4 places per 4 s, stops after 2 min; detail screen stops blocking at 15 s
+   ▼
+Vercel function
+   ├─ guard(action) ─▶ rate-limit.ts (token bucket per client, per instance) ─▶ 429
+   ├─ findNearby ─▶ discovery.ts (Overpass/Nominatim; Google only with GSG_PAID_DISCOVERY_APPROVED=1)
+   │                 └─ place-registry.rememberPlaces (memory LRU + gsg_place.place_json)
+   ├─ preloadStateMenus ─▶ state-preload ─▶ food-store.kickResearch(chain:<slug>)   [scoped listings, DEC-016]
+   └─ loadPlaceMenu ─▶ place-registry.resolvePlace (memory → DB → rediscover; coords within 0.02°)
+                        └─ food-store.kickResearch(key = chain:<slug> | server place id)
+                             ├─ readMenu (servable evidence only) → cached answer   [metric menu_cached_ms]
+                             ├─ negative cache (6 h)                                  
+                             └─ shared in-flight job, awaited ≤ GSG_INLINE_RESEARCH_MS (9 s, max 15 s)
+                                  └─ menu-intel.researchPlace (15 s cap, no AI)
+                                       ├─ chainMenu (healthyfastfood listing → SECONDARY_SOURCED + scope)
+                                       └─ menu-stages.researchStaged: website branch ∥ search branch
+                                            safe-fetch (DNS-pinned, ≤ 3 redirects, 1.5 MB, 8 s, type allowlist)
+                                            → verifyIdentity → extractDishes → evidenceFor → finish() gate
+Optional, isolated, off by default: src/workers/optional-ai (candidate URLs only; never imported by the app)
+Quarantined, never opened live: archive/quarantine/gsg-index.sqlite; DB table gsg_menu_quarantine (copy)
+Removed from served HTML: grok.com extensions script
+Metrics: JSON log lines {"gsg_metric":…} (perf.ts) and window.__gsgPerf in the browser
+```
+
+**Still true after Phase 1:** production has no durable shared database unless `DATABASE_URL` is set (unverified); background research beyond the inline budget is not durable (PERF-03); rate limits and budgets are per instance (SEC-04, FIN-03).
+
 ## 2. Target architecture (directive §14–§20)
 
 ```
@@ -49,6 +79,22 @@ Observability: metrics, logs, traces per environment
 - **Publish gate.** A menu item becomes servable only after evidence validation (INT-22).
 - **Fast vs deep.** Fast-lane jobs are bounded by the 15 s customer budget; deep jobs run unattended (PAR-05).
 - **No platform coupling.** No Grok, Claude or agent-platform runtime dependencies (ENG-08).
+
+## 2b. Speed architecture (permanent; OC-2, register PERF-10…25)
+
+Priorities in order: Accuracy, Speed, Simplicity, Reliability, Scalability (DEC-020).
+
+| Layer | Target | Mechanism now | Mechanism planned |
+|---|---|---|---|
+| Saved menu / switch | p95 < 500 ms | Client memory cache + session; server `readMenu` from shared table | Edge/HTTP caching of read-only menu responses once measured |
+| Filters | < 200 ms | On-device filtering and sorting | — |
+| Session restore | < 500 ms | localStorage session (sourced meals only) | — |
+| Discovery | 1–3 s | One provider call; server registry | Canonical directory (DIR-*) |
+| First new meal | 3–5 s | Website and search branches in parallel; partial writes | Durable fast-lane workers (PAR-05) |
+| Progressive | 5–10 s | Polling reads partial rows | Push/stream updates |
+| Max wait | 15 s | Client stops blocking at 15 s; server inline budget ≤ 15 s | Durable background continuation (PERF-03) |
+| Proactive | — | Bounded prefetch on discovery; state chain preload | Prioritized queue, lunch-hour prediction, nationwide indexer (PERF-19/20) |
+| Cache hit | 99/95/90 % | Shared rows, chain key, TTL by evidence class, negative cache | Segment metrics and reporting (PERF-24) |
 
 ## 2a. AI independence and independent scaling (permanent; OC-1, register AI-01…14)
 

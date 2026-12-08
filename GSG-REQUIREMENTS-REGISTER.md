@@ -3,9 +3,9 @@
 | Field | Value |
 |---|---|
 | Status | **The single authoritative requirements register.** No other register may be created. |
-| Version | 2.0, 2026-12-08 (replaces the 72-row v1; v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
-| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below) and its owner clarifications (OC-1: AI independence); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
-| Status basis | Implementation status reflects the **verified audit at `536dbfd`**, not earlier claims. Where v1 said "Implemented" but the audit found a defect, status here is `DF`. |
+| Version | 2.1, 2026-12-08: Phase 1 statuses and OC-2 speed rows (PERF-10…25). 2.0 replaced the 72-row v1 (v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
+| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below) and its owner clarifications (OC-1: AI independence; OC-2: menu loading speed); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
+| Status basis | Implementation status reflects the **verified audit at `536dbfd`**, updated with Phase 1 evidence (commits named per row), not earlier claims. Where v1 said "Implemented" but the audit found a defect, status here is `DF`. |
 | Maintenance | Update in the same commit as the code or decision that changes a row. Record the evidence (commit, test ID or report). Owner decisions go to `GSG-DECISION-LOG.md` and are referenced here. |
 
 ## 1. Keys
@@ -68,7 +68,7 @@
 | ENV-03 | Beta has restricted tester access | A | NS | 3 | ENV-01 | Unauthenticated visitor cannot use beta | — | — | — |
 | ENV-04 | Beta shows build version and deployed commit | A | NS | 3 | — | Visible version string matches deployed commit | — | — | — |
 | ENV-05 | Separate configuration and customer data per environment | A | NS | 3 | INF-01 | Different database and secrets per environment, verified | — | — | P0-09 |
-| ENV-06 | Beta/production must not be a static demo, sandbox preview or simulation | A | DF | 1 | INT-12, INT-13 | No embedded boards served; no demo data reachable | `src/data/*`, `index.tsx` | Audit D1, D2; historical static demo deployed (`76ef85f`) | P0-07 |
+| ENV-06 | Beta/production must not be a static demo, sandbox preview or simulation | A | PT | 1 | INT-12, INT-13 | No embedded boards served; no demo data reachable | `src/data/*`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): embedded boards no longer reachable (TST-INT-16) | P0-07 |
 | ENV-07 | Investigate existing Vercel infrastructure for a safe, affordable staging arrangement | A | IU | 0 | — | Proposal delivered with costs and options | `GSG-DEPLOYMENT-GUIDE.md` §4 | This commit (proposal) | — |
 | ENV-08 | No purchases or production configuration changes without owner approval | A | — | all | — | Every such change has a decision-log entry | — | — | P6-07 |
 | ENV-09 | Production: stable approved releases, commercial-grade security, independent infrastructure | A | NS | 6 | SEC-*, INF-* | Release checklist passed and owner approved | — | — | — |
@@ -143,7 +143,7 @@
 | DISC-06 | Location autocomplete where supported | A | NS | 3 | DISC-12 | Suggestions appear for partial input | — | — | — |
 | DISC-07 | Manual location override | A | IU | 3 | — | Override replaces GPS until cleared | `index.tsx` (town search) | Code review | — |
 | DISC-08 | Default six-mile straight-line radius, labeled as straight-line | A | IU | 3 | — | All results ≤ 6.0 mi haversine; label shown | `discovery.ts` (`RADIUS_METERS=9656`) | Code; worker scout uses 8 km (conflict C-09) | P2-02 |
-| DISC-09 | Never silently substitute Long Island, Babylon, Manorville or any default location | A | DF | 1 | — | No hard-coded coordinates or town strings in runtime paths; test scans source | `index-store.ts:166`, `gsg-index.ts:15-16`, `index.tsx:413,1105` | Audit D12 | P2-03 |
+| DISC-09 | Never silently substitute Long Island, Babylon, Manorville or any default location | A | TS | 1 | — | No hard-coded coordinates or town strings in runtime paths; test scans source | `index-store.ts`, `gsg-index.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): fallback removed, worker needs explicit coordinates, no default state; TST-INT-14 PASS | P2-03 |
 | DISC-10 | Live geographic discovery mandatory; cached menus and preloaded chains supplement, never replace | A | IU | 3 | — | Discovery always queries live provider (cache ≤ 30 min allowed per policy) | `discovery.ts` (`discover`) | Code; honest failure verified | P2-05 |
 | DISC-11 | Both lanes refresh on a new location | A | IU | 3 | — | New search replaces both lanes | `index.tsx` (`runSearch`) | Code | P2-04 |
 | DISC-12 | Discovery and geocoding use providers whose terms permit commercial scale | O | NS | 3 | FIN-01 | Provider decision logged; terms reviewed | `discovery.ts` | Audit S6 (public Overpass/Nominatim) | — |
@@ -160,43 +160,43 @@
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| INT-01 | No fabricated meals (permanent) | A | DF | 1 | INT-12…24 | Invariant test suite TST-INT-* passes in CI | `index.tsx`, `state-preload.ts`, `menu-intel.ts` | Audit D1, D2, D5, D6 | P2-06, restriction |
-| INT-02 | No generic cuisine fallback meals | A | PT | 1 | INT-20 | No cuisine template reachable from any served path | `menu-intel.ts:144-492`, `lunch.ts` | Audit D8 (latent) | P2-07 |
-| INT-03 | No unconfirmed usual orders | A | PT | 1 | — | `UNCONFIRMED_USUAL_ORDER` never served | `menu-intel.ts` (`finish`), `index.tsx` (`sourceOrders`) | Filtered; but untagged boards bypass (D1) | restriction |
-| INT-04 | No invented prices represented as exact | A | PT | 1 | BT-06 | Every price has status `verified` (with source) / `estimated` (labeled) / none | `stops.ts`, `lunch.ts`, `menu-stages.ts` | Audit D11 | — |
-| INT-05 | No programming code classified as food | A | DF | 1 | INT-17 | Extraction rejects all 22 contaminated pages (fixtures) | `menu-stages.ts:66` | Audit D5 (≈250 items) | — |
-| INT-06 | No unrelated restaurant's menu attached to another establishment | A | DF | 1 | INT-18 | Identity check rejects the D6 cases (fixtures) | `source-discovery.ts:12` | Audit D6 | — |
-| INT-07 | No unsupported chain-wide menu assumptions | A | DF | 1 | CHN-04 | Chain menu served only with verified applicability | `chains.ts` (`CHAIN_NOTE`), `state-preload.ts` | Audit D1, D2 | — |
-| INT-08 | Every customer-visible meal has evidence of existence and applicability to the selected establishment | A | DF | 1 | EVD-03 | Served item without evidence record fails tests | all research paths | Audit D1–D7 | P2-06 |
-| INT-09 | Nutrition estimated only after the meal is established | A | IU | 1 | INT-08 | Estimator only called on evidenced items | `menu-intel.ts` (`finish`), `nutrition.ts` | Order correct; inputs unreliable (audit §8) | P5-01 |
-| INT-10 | Separate research-pending state; never shown as confirmed qualifying recommendation | A | PT | 3 | — | Pending places visually distinct and excluded from qualifying ranking | `index.tsx` (`working`, `qualifyPlace`) | Partial | — |
+| INT-01 | No fabricated meals (permanent) | A | PT | 1 | INT-12…24 | Invariant test suite TST-INT-* passes in CI | `index.tsx`, `state-preload.ts`, `menu-intel.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): boards, templates and AI removed from customer path; TST-INT-01…16 PASS offline. Live research unverified (network). | P2-06, restriction |
+| INT-02 | No generic cuisine fallback meals | A | TS | 1 | INT-20 | No cuisine template reachable from any served path | `archive/legacy-code/menu-intel.pre-phase1.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): `USUAL` templates removed; final gate TST-INT-11 PASS | P2-07 |
+| INT-03 | No unconfirmed usual orders | A | TS | 1 | — | `UNCONFIRMED_USUAL_ORDER` never served | `menu-intel.ts` (`finish`), `index.tsx` (`sourceOrders`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): legacy label not servable; TST-INT-11, TST-INT-16 PASS | restriction |
+| INT-04 | No invented prices represented as exact | A | TS | 1 | BT-06 | Every price has status `verified` (with source) / `estimated` (labeled) / none | `menu-extract.ts`, `menu-stages.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): `priceStatus` verified/listed/unavailable; UI "listed price"; TST-INT-04 PASS | — |
+| INT-05 | No programming code classified as food | A | TS | 1 | INT-17 | Extraction rejects all 22 contaminated pages (fixtures) | `menu-extract.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): 209 quarantined code strings rejected, 20 real dishes kept; TST-INT-01…03 PASS | — |
+| INT-06 | No unrelated restaurant's menu attached to another establishment | A | TS | 1 | INT-18 | Identity check rejects the D6 cases (fixtures) | `source-discovery.ts` (`verifyIdentity`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-05…07 PASS (offline fixtures) | — |
+| INT-07 | No unsupported chain-wide menu assumptions | A | PT | 1 | CHN-04 | Chain menu served only with verified applicability | `menu-intel.ts` (`chainOrders`), `chains.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): chain listings served only as SECONDARY_SOURCED with scope note "Not confirmed for this store" (DEC-016); verified applicability needs CHN-04 | — |
+| INT-08 | Every customer-visible meal has evidence of existence and applicability to the selected establishment | A | PT | 1 | EVD-03 | Served item without evidence record fails tests | all research paths | Phase 1 (`056e912`, `76c1682`, `988ab21`): every served item carries an evidence class and source URL (TST-INT-11); chain applicability per INT-07 | P2-06 |
+| INT-09 | Nutrition estimated only after the meal is established | A | IU | 1 | INT-08 | Estimator only called on evidenced items | `menu-intel.ts` (`finish`), `nutrition.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): estimate runs only after the evidence gate | P5-01 |
+| INT-10 | Separate research-pending state; never shown as confirmed qualifying recommendation | A | IU | 3 | — | Pending places visually distinct and excluded from qualifying ranking | `index.tsx` (`working`, `qualifyPlace`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): pending shown as "Searching", time-bounded; unsourced meals never count as matches (profile test) | — |
 | INT-11 | No padding; target 5–10 qualifying meals, up to 15 when justified; one real meal beats ten invented | A | PT | 3 | — | Never more than 15 shown; no filler items | `menu-intel.ts` (slice 15/40), `research/loop.ts` | Caps exist; extractor allows 40 | — |
-| INT-12 | Remove customer access to unverified embedded chain boards | A | DF | 1 | — | `chainOrdersFor` path removed or gated on verified evidence; test | `index.tsx:19-21,420,463` | Audit D1 | — |
-| INT-13 | Fix server-side state preloading bypass | A | DF | 1 | — | Preload caches only verified chain menus; test | `state-preload.ts:62-66`, `food-store.ts:177` | Audit D2 | — |
-| INT-14 | Quarantine contaminated SQLite data; preserve original for forensics | A | NS | 1 | — | Original file byte-identical in archive; quarantined store not servable | `data/gsg-index.sqlite`, `index-store.ts` | Audit D5; preserved unchanged | — |
-| INT-15 | Revalidate legitimate records before any reuse | A | NS | 1 | INT-17, INT-18 | Each reused record passes current validators; report produced | — | — | — |
-| INT-16 | Correct third-party evidence labels | A | DF | 1 | EVD-01 | healthyfastfood.org and similar are never "official" | `menu-intel.ts:495-562` | Audit D3 | — |
-| INT-17 | Reject CSS, JavaScript and unrelated page fragments | A | DF | 1 | — | Negative fixture corpus passes | `menu-stages.ts` | Audit D4, D5 | — |
-| INT-18 | Verify establishment identity of every source | A | DF | 1 | DIR-04 | Identity verification rule per EVD class enforced | `source-discovery.ts`, `menu-stages.ts` (`chooseBest`) | Audit D4, D6 | — |
-| INT-19 | Verify chain applicability | A | NS | 1 | CHN-04 | Chain menu has scope (national/regional/state/location) | — | — | — |
-| INT-20 | Eliminate unsupported cuisine-suggestion paths and instructions | A | PT | 1 | — | No code or guidance generates cuisine-based meals | `menu-intel.ts` `USUAL`; skill file | Skill retired this commit; code pending | P2-07 |
-| INT-21 | Client-supplied identifiers cannot poison shared data | A | DF | 1 | SEC-01 | Server resolves place from provider ID; test with forged ID | `nearby.ts:50-54`, `food-store.ts` | Audit D10 | — |
-| INT-22 | Evidence validation before publication | A | NS | 1 | EVD-03 | Publish step rejects unvalidated items | — | — | — |
-| INT-23 | Regression test for every discovered failure (D1–D13) | A | NS | 1 | ENG-05 | One test ID per finding in the test register | `GSG-TEST-REGISTER.md` | Planned | — |
-| INT-24 | Enforce integrity at ingestion, storage, retrieval and presentation (not UI hiding) | A | NS | 1 | — | Tests at each layer | — | — | — |
-| INT-25 | Model-asserted (LLM) evidence labels are never accepted as evidence (see AI-10) | A | DF | 1 | — | LLM output accepted only as candidate URLs that pass INT-18 | `grok-menu.ts` | Audit D7 | — |
-| INT-26 | Customer copy must be true | A | DF | 1 | INT-12 | "Nothing is filled in" etc. true or removed | `index.tsx:884`, `chains.ts` | Audit §8 | — |
+| INT-12 | Remove customer access to unverified embedded chain boards | A | TS | 1 | — | `chainOrdersFor` path removed or gated on verified evidence; test | `archive/legacy-data/`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): boards archived; TST-INT-16 PASS | — |
+| INT-13 | Fix server-side state preloading bypass | A | PT | 1 | — | Preload caches only verified chain menus; test | `state-preload.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): preload goes through shared research and writes only scoped SECONDARY_SOURCED chain listings (DEC-016); verified applicability pending CHN-04 | — |
+| INT-14 | Quarantine contaminated SQLite data; preserve original for forensics | A | TS | 1 | — | Original file byte-identical in archive; quarantined store not servable | `archive/quarantine/gsg-index.sqlite`, `index-store.ts`, `migrations/0003_phase1_quarantine.sql` | Phase 1 (`056e912`, `76c1682`, `988ab21`): moved byte-identical (sha256 67df2ba3…5c62), live opening refused; TST-INT-15 PASS. DB rows copied to `gsg_menu_quarantine` (copy-only) | — |
+| INT-15 | Revalidate legitimate records before any reuse | A | PT | 1 | INT-17, INT-18 | Each reused record passes current validators; report produced | `scripts/revalidate-quarantine.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): read-only report: 120 menus, 292 of 895 items code/chrome, 5 menus eligible for re-research only; nothing reused | — |
+| INT-16 | Correct third-party evidence labels | A | TS | 1 | EVD-01 | healthyfastfood.org and similar are never "official" | `menu-intel.ts` (`chainOrders`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-09 PASS | — |
+| INT-17 | Reject CSS, JavaScript and unrelated page fragments | A | TS | 1 | — | Negative fixture corpus passes | `menu-extract.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-01, TST-INT-03 PASS | — |
+| INT-18 | Verify establishment identity of every source | A | TS | 1 | DIR-04 | Identity verification rule per EVD class enforced | `source-discovery.ts`, `menu-stages.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-05…08 PASS (offline) | — |
+| INT-19 | Verify chain applicability | A | PT | 1 | CHN-04 | Chain menu has scope (national/regional/state/location) | `chains.ts` (`CHAIN_SCOPE_NOTE`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): national scope note only | — |
+| INT-20 | Eliminate unsupported cuisine-suggestion paths and instructions | A | IU | 1 | — | No code or guidance generates cuisine-based meals | `archive/legacy-code/` | Phase 1 (`056e912`, `76c1682`, `988ab21`): cuisine-suggestion code removed from the runtime and archived | P2-07 |
+| INT-21 | Client-supplied identifiers cannot poison shared data | A | TS | 1 | SEC-01 | Server resolves place from provider ID; test with forged ID | `nearby.ts`, `place-registry.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): client sends {id, lat, lng} only; TST-INT-12, TST-INT-16 PASS | — |
+| INT-22 | Evidence validation before publication | A | TS | 1 | EVD-03 | Publish step rejects unvalidated items | `menu-intel.ts` (`finish`), `food-store.ts` (`writeMenu`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-11 PASS | — |
+| INT-23 | Regression test for every discovered failure (D1–D13) | A | PT | 1 | ENG-05 | One test ID per finding in the test register | `src/lib/integrity/` | Phase 1 (`056e912`, `76c1682`, `988ab21`): tests for D1–D7, D9–D11; others pending (test register) | — |
+| INT-24 | Enforce integrity at ingestion, storage, retrieval and presentation (not UI hiding) | A | PT | 1 | — | Tests at each layer | — | Phase 1 (`056e912`, `76c1682`, `988ab21`): ingestion (extract/identity), storage (`writeMenu`), retrieval (`readMenu`), presentation (`sourceOrders`) all gate on evidence | — |
+| INT-25 | Model-asserted (LLM) evidence labels are never accepted as evidence (see AI-10) | A | TS | 1 | — | LLM output accepted only as candidate URLs that pass INT-18 | `src/workers/optional-ai/` | Phase 1 (`056e912`, `76c1682`, `988ab21`): AI only proposes candidate URLs in an isolated worker module; TST-AI-02, TST-AI-03 PASS | — |
+| INT-26 | Customer copy must be true | A | IU | 1 | INT-12 | "Nothing is filled in" etc. true or removed | `index.tsx`, `copy.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): "Nothing is filled in" and sample-board copy removed; waiting copy time-bounded | — |
 
 ### EVD — Evidence hierarchy (§13)
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| EVD-01 | Five semantic classes: verified official establishment menu; verified applicable official chain menu; sourced secondary menu; other independently supported evidence; insufficient evidence. Reconciled to identifiers. | A | PT | 1 | — | Mapping table implemented (`GSG-DATA-INTEGRITY-STANDARD.md` §3) | `menu-intel.ts` (`MenuEvidence`) | Existing union lacks a chain-specific class | P2-08 |
-| EVD-02 | "Official" = published by the establishment, its authorized chain, or a verified authorized source; a third-party listing is never official | A | DF | 1 | — | Classification tests | `menu-intel.ts`, `menu-stages.ts` | Audit D3, D4 | P2-08 |
-| EVD-03 | Record per evidence item: source URL, source identity, establishment identity, scope, retrieval time, evidence type, verification status, excerpt/reference where legal, expiry/revalidation | A | NS | 1 | INF-01 (durable) | Schema contains all fields; tests | `migrations/` | Current rows store URL only | P2-08 |
+| EVD-01 | Five semantic classes: verified official establishment menu; verified applicable official chain menu; sourced secondary menu; other independently supported evidence; insufficient evidence. Reconciled to identifiers. | A | TS | 1 | — | Mapping table implemented (`GSG-DATA-INTEGRITY-STANDARD.md` §3) | `order.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): five classes implemented; TST-INT-08/09 PASS | P2-08 |
+| EVD-02 | "Official" = published by the establishment, its authorized chain, or a verified authorized source; a third-party listing is never official | A | TS | 1 | — | Classification tests | `menu-stages.ts` (`evidenceFor`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-08/09 PASS | P2-08 |
+| EVD-03 | Record per evidence item: source URL, source identity, establishment identity, scope, retrieval time, evidence type, verification status, excerpt/reference where legal, expiry/revalidation | A | PT | 1 | INF-01 (durable) | Schema contains all fields; tests | `order.ts` (`sourceUrl`, `identity`, `scope`, `retrievedAt`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): carried per item; schema fields pending | P2-08 |
 | EVD-04 | Review source usage rights | O | NS | 1 | — | Rights review per source logged | — | Audit S6 | — |
 | EVD-05 | Do not purchase menu databases | A | — | all | — | None purchased | `research/providers.ts` | — | P6-06 |
-| EVD-06 | Do not activate unapproved paid data services | A | — | all | — | Paid keys absent unless decision-logged | `discovery.ts:272`, `grok-menu.ts` | Production env unknown (audit §12) | P6-07 |
+| EVD-06 | Do not activate unapproved paid data services | A | IU | all | — | Paid keys absent unless decision-logged | `discovery.ts`, `src/workers/optional-ai/` | Phase 1 (`056e912`, `76c1682`, `988ab21`): Google discovery needs `GSG_PAID_DISCOVERY_APPROVED=1`; AI needs spend approval + budget. Production env unverified (O-DEC-01) | P6-07 |
 
 ### DIR — National establishment directory (§14)
 
@@ -218,7 +218,7 @@
 | CHN-05 | State preloading identifies chains with ≥ 10 locations in the state, from verified information, non-blocking | A | PT | 5 | CHN-01 | Count source documented; preload never blocks search | `state-chains.ts` (static list), `state-preload.ts` | List unverified | P3-03 |
 | CHN-06 | Research each chain menu once; reuse across customers and locations | A | IU | 5 | CHN-01 | Second address triggers no new research | `food-store.ts` (`brand:` key) | Code | P3-04 |
 | CHN-07 | Central catalog refresh, not per customer | A | NS | 5 | PAR-03 | Scheduled refresh job | — | — | P3-08 |
-| CHN-08 | Never assume every product is available at every location | A | DF | 1 | CHN-04 | Location exceptions honored | `chains.ts` (`CHAIN_NOTE`) | Audit D1 | — |
+| CHN-08 | Never assume every product is available at every location | A | PT | 1 | CHN-04 | Location exceptions honored | `chains.ts`, `menu-intel.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): every chain item labelled "Not confirmed for this store" | — |
 
 ### RES — Autonomous research engine (§16, §17)
 
@@ -265,15 +265,36 @@
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| PERF-01 | Useful initial result within 15 s end-to-end (not just a function timeout) | A | NS | 6 | PERF-07 | Measured p95 ≤ 15 s on beta across TST-NAT sample | `menu-intel.ts` (15 s race) | Not measured | P4-07 |
-| PERF-02 | Progressive results | A | IU | 3 | — | First evidenced meal shown before research completes | `menu-intel.ts` (`publish`), polling | Not measured | P2-09 |
+| PERF-01 | Useful initial result within 15 s end-to-end (not just a function timeout) | A | PT | 6 | PERF-07 | Measured p95 ≤ 15 s on beta across TST-NAT sample | `menu-intel.ts`, `food-store.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): 15 s server cap, 15 s client blocking limit; not measured live | P4-07 |
+| PERF-02 | Progressive results | A | IU | 3 | — | First evidenced meal shown before research completes | `food-store.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): partial results written and polled | P2-09 |
 | PERF-03 | Deeper research continues via durable background infrastructure | A | NS | 5 | PAR-03 | Job survives request end/cold start | `food-store.ts` (in-request promise) | Audit §4 | — |
-| PERF-04 | Cached results p95 < 500 ms | A | NS | 6 | INF-01 | Measured | — | — | P4-08 |
-| PERF-05 | Filter response < 200 ms | A | NS | 3 | — | Measured on mid-range phone | — | — | — |
-| PERF-06 | Session restoration < 500 ms | A | NS | 3 | SES-02 | Measured | — | — | — |
-| PERF-07 | Measure actual performance (p50/p95/p99, hits, failures) | A | NS | 3 | INF-07 | Dashboard/report | `research-trace.ts` | Trace helpers only | P4-11 |
+| PERF-04 | Cached results p95 < 500 ms | A | IU | 6 | INF-01 | Measured | `food-store.ts`, `perf.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): client open of a saved menu 23–28 ms (dev build, headless desktop); server p95 not measured | P4-08 |
+| PERF-05 | Filter response < 200 ms | A | IU | 3 | — | Measured on mid-range phone | `index.tsx` (`filter_ms`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): 10–11 ms (dev build, headless desktop); phone not measured | — |
+| PERF-06 | Session restoration < 500 ms | A | IU | 3 | SES-02 | Measured | `index.tsx` (`session_restore_ms`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): 315–321 ms from navigation start (dev build, headless desktop); phone not measured | — |
+| PERF-07 | Measure actual performance (p50/p95/p99, hits, failures) | A | PT | 3 | INF-07 | Dashboard/report | `perf.ts`, `index.tsx` (`window.__gsgPerf`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): server JSON metric lines with p50/p95/p99 snapshot; client marks | P4-11 |
 | PERF-08 | No unverified performance claims | A | — | all | — | Claims cite measurement | — | — | restriction |
-| PERF-09 | Customers never wait indefinitely | A | PT | 3 | — | Every pending state has a time bound and outcome | `index.tsx` (4 s polling, no cap) | Polling has no cap | P1-03 |
+| PERF-09 | Customers never wait indefinitely | A | IU | 3 | — | Every pending state has a time bound and outcome | `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): 15 s blocking limit then background message; polling stops after 2 min | P1-03 |
+
+**Owner clarification OC-2 (permanent, launch-blocking): menu loading speed.** Targets below are owner-approved. Cache-hit percentages are targets that require measurement, not claims. Speed never justifies fabrication (INT-01).
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| PERF-10 | Previously researched menus open with p95 < 500 ms | A | IU | 1 | INF-01 | Server `menu_cached_ms` p95 < 500 ms on beta; client `menu_switch_cached_ms` p95 < 500 ms on the owner's phone | `food-store.ts` (`kickResearch`), `index.tsx` | Client 23–28 ms (dev, headless desktop). Server not measured | OC-2 |
+| PERF-11 | Switching between cached menus < 500 ms | A | IU | 1 | — | Client mark `menu_switch_cached_ms` < 500 ms on phone | `index.tsx` (`menuCache`) | 23–28 ms (dev, headless desktop) | OC-2 |
+| PERF-12 | Filters respond < 200 ms (same target as PERF-05) | A | IU | 1 | — | Client mark `filter_ms` < 200 ms on phone | `index.tsx` | 10–11 ms (dev, headless desktop) | OC-2 |
+| PERF-13 | Nearby discovery in 1–3 s | A | NS | 3 | DISC-* | `discovery_ms` p95 ≤ 3 s on beta | `nearby.ts`, `index.tsx` | Instrumented; not measured (providers blocked in session network) | OC-2 |
+| PERF-14 | First new qualifying meal in 3–5 s | A | NS | 3 | RES-02 | `research_first_item_ms` p50 ≤ 5 s on beta sample | `food-store.ts` (`researchOnce`) | Instrumented; not measured | OC-2 |
+| PERF-15 | Progressive results within 5–10 s | A | PT | 3 | PERF-02 | Partial results visible ≤ 10 s | `food-store.ts`, `index.tsx` (polling) | Partials written and polled; not measured | OC-2 |
+| PERF-16 | Maximum initial wait 15 s; then stop blocking and continue research in the background | A | PT | 1 | PERF-03 | No screen blocks > 15 s; research continues and results appear later | `index.tsx` (`MAX_BLOCKING_MS`), `food-store.ts` (inline budget ≤ 15 s) | Client limit implemented; background continuation on serverless limited to the inline budget until durable workers exist (PERF-03) | OC-2 |
+| PERF-17 | Session restore < 500 ms (same target as PERF-06) | A | IU | 1 | SES-02 | `session_restore_ms` < 500 ms on phone | `index.tsx` | 315–321 ms from navigation start (dev, headless desktop) | OC-2 |
+| PERF-18 | Prefetch menus on discovery, prioritized and bounded | A | IU | 1 | — | Lane first, then distance; ≤ 24 places, 4 concurrent, one request per chain | `index.tsx` (`PREFETCH_*`) | Implemented Phase 1 | OC-2 |
+| PERF-19 | Prioritized background research; predictive lunch-hour research | A | NS | 5 | PAR-03 | Queue priority and time-of-day prefetch measured | — | — | OC-2 |
+| PERF-20 | Continuous nationwide indexing; shared persistent menu intelligence across customers | A | NS | 5 | RES-09, INF-01 | Index grows unattended; every customer reads the same store | `food-store.ts` (shared rows) | Shared per database; no unattended indexer yet | OC-2 |
+| PERF-21 | Centralized chain menus with verified applicability; research once per chain | A | PT | 1 | CHN-04 | One research key per chain (`chain:<slug>`); applicability verified | `food-store.ts` (`researchKey`), `state-preload.ts` | Key shared; applicability pending (DEC-016) | OC-2 |
+| PERF-22 | Precomputed nutrition and GSG scores stored with menus | A | PT | 4 | — | Scores computed at write time, not per request | `menu-intel.ts` (`finish`) | Nutrition and tags computed at research time; scores computed on device | OC-2 |
+| PERF-23 | Intelligent cache management, durable queues, distributed workers, deduplication, independent scaling | A | PT | 5 | INF-*, PAR-* | Durable queue with dedup; workers scale separately from web | `food-store.ts` (dedup, negative cache, TTL by class) | In-instance dedup + DB lease; no durable queue | OC-2 |
+| PERF-24 | Cache-hit targets: national chains 99 %, frequent establishments 95 %, mature markets 90 % | A | NS | 6 | PERF-07 | Hit rates measured from `menu_cached_ms`/`menu_uncached_ms` counts per segment | `perf.ts` | Counters exist; segments and reporting pending | OC-2 |
+| PERF-25 | Five permanent priorities, in order: Accuracy, Speed, Simplicity, Reliability, Scalability | A | — | all | — | Decisions cite the order; accuracy is never traded for speed | — | Owner clarification OC-2 | OC-2 |
 
 ### INF — Shared infrastructure (§20)
 
@@ -297,8 +318,8 @@
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
 | NUT-01 | Per meal: protein, calories, carbs, fat, fiber, sugar (if available), sodium (if available), efficiency, price (if available), cost per gram protein, acquisition time | A | PT | 3 | — | All fields shown or explicitly unknown | `nutrition.ts`, `index.tsx` | Sugar/sodium computed in estimator, not shown | — |
-| NUT-02 | Distinguish published, calculated, estimated, unknown | A | PT | 1 | — | Status per value; UI labels | `stops.ts` (`nutritionStatus`, `nutritionLabel`) | Board items lack status (D9) | — |
-| NUT-03 | Unknown is not zero | A | PT | 1 | — | No zero stored for unknown; tests | `menu-intel.ts:511`, `menu-stages.ts` (`toOrders`) | Audit D3, D9 | P5-02 |
+| NUT-02 | Distinguish published, calculated, estimated, unknown | A | PT | 1 | — | Status per value; UI labels | `order.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): published/estimated/unavailable shown; missing values marked | — |
+| NUT-03 | Unknown is not zero | A | TS | 1 | — | No zero stored for unknown; tests | `order.ts` (`plateTotals`), `rank.ts`, `goals.ts`, `tags.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): unknown shown as "—", excluded from scores/goals/tags; TST-INT-10 PASS | P5-02 |
 | NUT-04 | Ingredient-based estimation using credible reference data | A | IU | 3 | NUT-07 | Every reference value cites source | `nutrition.ts` (`FOODS`, FDC IDs for some) | Some sources generic | — |
 | NUT-05 | Account for portions, cooked vs raw, oils, sauces, dressings, bread, sides, preparation | A | PT | 3 | — | Benchmarks NUT-08 within tolerance | `nutrition.ts` (`plate`) | Heuristic; errors (D9) | — |
 | NUT-06 | Confidence ranges where appropriate | A | PT | 3 | — | Low/high shown for estimates | `nutrition.ts` (template ranges) | Templates only | — |
@@ -420,7 +441,7 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
 | SO-01 | Smart Order shows before/after nutrition, price difference where supported, efficiency and score change, and an order instruction | A | PT | 7 | SO-02 | UI shows all elements | `profile.ts` (`smartAsk`) | Partial | P5-08 |
-| SO-02 | Only modifications supported by actual menu items and establishment capabilities; never invent | A | DF | 1 | INT-08 | Modification must reference an evidenced menu item/add-on | `profile.ts` (`smartAsk` +26 g "if they have it") | Audit §6 | — |
+| SO-02 | Only modifications supported by actual menu items and establishment capabilities; never invent | A | TS | 1 | INT-08 | Modification must reference an evidenced menu item/add-on | `profile.ts` (`smartAsk`) | Phase 1 (`056e912`, `76c1682`, `988ab21`): item as listed only; profile test PASS | — |
 | GRP-01 | Different preferences, budgets and needs per group member | A | NS | 7 | — | Per-member criteria | — | — | P5-10 |
 | GRP-02 | Find establishments with a suitable individual meal for each participant | A | NS | 7 | FLT-02 | Test | — | — | P5-10 |
 | GRP-03 | Members need no account | A | NS | 7 | — | Guest members | — | — | — |
@@ -450,7 +471,7 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 | BRD-06 | Light and dark themes (= UX-07) | A | IU | 3 | — | — | — | — | P1-06 |
 | BRD-07 | Test widths ~360, 390, 430 px (= UX-08) | A | PT | 3 | — | — | — | — | P1-07 |
 | BRD-08 | Avoid generic template branding | A | PT | 7 | — | Review | — | — | — |
-| BRD-09 | Remove Grok branding and unnecessary external scripts | A | DF | 2 | ENG-08 | No grok.com requests; external requests justified | `scripts/grok-pwa-*`, `server/middleware/grok-pwa.ts` | Audit S5 | P6-05 |
+| BRD-09 | Remove Grok branding and unnecessary external scripts | A | PT | 2 | ENG-08 | No grok.com requests; external requests justified | `scripts/grok-pwa-shared.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): extensions script never injected (TST-SEC-06); other Grok platform pieces remain (ENG-08) | P6-05 |
 | BRD-10 | Final visual approval by owner | A | NS | 7 | — | Logged approval | — | — | — |
 | BRD-11 | Stronger logo | A | NS | 7 | — | Owner approval | `public/logo.jpg`, `mark.svg` | — | P6-02 |
 | IMG-01 | Authorized actual food imagery where available | A | NS | 7 | IMG-06 | Source and rights per image | — | — | P5-12 |
@@ -499,16 +520,16 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| AI-01 | Core customer functionality (discovery, search, menus, nutrition, scoring, filtering, ranking, session, accounts) works with every AI service unavailable | A | PT | 1 | — | TST-AI-01: full search flow passes with all AI endpoints failing/blackholed | `menu-intel.ts`, `nearby.ts` | Works without `XAI_API_KEY` (audit) but AI still sits inside the request path when the key is set | P6-05 |
-| AI-02 | No customer request (search, place open, filter) triggers an AI call, synchronously or as a per-request side job | A | DF | 1 | — | TST-AI-02: instrumented AI client records 0 calls across the customer test suite and load test | `menu-intel.ts:756-765` (`researchWithGrok` inside `loadPlaceMenu`), `menu-stages.ts:223-234` (Grok URL search in staged pass) | Code review 2026-12-08 | — |
-| AI-03 | AI outages, latency, rate limits or quota exhaustion cannot degrade customer latency or availability | A | DF | 1 | AI-02 | TST-AI-03: injected AI latency 30 s / 429 / 5xx leaves customer p95 unchanged (within noise) | same as AI-02 | Currently a configured key adds up to the remaining 15 s budget to a customer request | — |
+| AI-01 | Core customer functionality (discovery, search, menus, nutrition, scoring, filtering, ranking, session, accounts) works with every AI service unavailable | A | IU | 1 | — | TST-AI-01: full search flow passes with all AI endpoints failing/blackholed | `menu-intel.ts`, `nearby.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): no AI code in the customer path; live outage test pending | P6-05 |
+| AI-02 | No customer request (search, place open, filter) triggers an AI call, synchronously or as a per-request side job | A | PT | 1 | — | TST-AI-02: instrumented AI client records 0 calls across the customer test suite and load test | `menu-intel.ts`, `menu-stages.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-AI-02 static scan PASS; load-test check pending | — |
+| AI-03 | AI outages, latency, rate limits or quota exhaustion cannot degrade customer latency or availability | A | IU | 1 | AI-02 | TST-AI-03: injected AI latency 30 s / 429 / 5xx leaves customer p95 unchanged (within noise) | same as AI-02 | Phase 1 (`056e912`, `76c1682`, `988ab21`): no AI in the request path, so AI latency cannot reach customers; injected-latency test pending | — |
 | AI-04 | Research results (including any AI-assisted ones) are stored once in shared storage and served to all customers; never re-derived per customer | A | PT | 4 | INF-01 | Second customer for the same establishment causes 0 research/AI work (TST-CHN-01, TST-AI-04) | `food-store.ts` | Shared only per instance today (in-memory PGLite) | P3-04 |
 | AI-05 | Optional AI workloads run only in isolated background workers (separate deployable, separate queue, separate credentials), never in customer-facing functions | A | NS | 5 | PAR-03, INF-05 | Customer-facing deployment has no AI credentials or AI client code path (bundle/source scan) | — | — | — |
 | AI-06 | AI jobs have a durable budget (daily and monthly cap), queue, concurrency limit, per-provider rate limit, circuit breaker, timeout and a defined fallback (deterministic path or "insufficient evidence") | A | NS | 5 | AI-05, FIN-03 | Each control has a test; budget exhaustion stops AI jobs without affecting customers | — | Non-durable spend counter only | — |
 | AI-07 | AI expenditure is decoupled from customer traffic: AI jobs are scheduled by research need (uncovered establishments, refresh), deduplicated per establishment, and capped. 10× traffic must not produce 10× AI spend | A | NS | 5 | AI-04, AI-06 | TST-AI-05: load test at increasing traffic shows AI call count bounded by research backlog and cap, not by request count | — | — | — |
 | AI-08 | Any paid AI service requires explicit owner approval (decision-log entry with budget) | A | — | all | — | No paid AI key in any environment without DEC entry | — | Production keys unverified (O-DEC-01) | P6-07 |
 | AI-09 | AI is used only where it shows a measurable advantage over deterministic methods (accuracy, coverage or cost), measured on a labeled benchmark before adoption | A | NS | 5 | — | Benchmark report comparing AI vs deterministic per task | — | — | — |
-| AI-10 | AI output is a candidate, never evidence by itself: extracted items and URLs pass the same identity and extraction validation as any source; model-asserted labels are never stored as evidence | A | DF | 1 | INT-18 | (= INT-25) | `grok-menu.ts` | Audit D7 | — |
+| AI-10 | AI output is a candidate, never evidence by itself: extracted items and URLs pass the same identity and extraction validation as any source; model-asserted labels are never stored as evidence | A | TS | 1 | INT-18 | (= INT-25) | `src/workers/optional-ai/ai-candidate-urls.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): candidate URLs only, screened; TST-AI-03 PASS | — |
 | AI-11 | Provider-agnostic interface: AI tasks sit behind an internal interface so providers can be swapped or removed without changing customer code | A | NS | 5 | AI-05 | Removing the provider config disables only optional jobs | — | Provider hard-coded (`grok-4.7`, `api.x.ai`) | — |
 | AI-12 | Customer traffic tier and research tier scale independently (separate scaling, queues and failure domains) | A | NS | 5 | PAR-05, INF-04 | Research tier stopped entirely → customer tier serves cached/shared data normally (TST-AI-06) | — | — | — |
 | AI-13 | Verify through load testing and simulated AI provider outages before beta exit and before each production release | A | NS | 3–6 | TST-06 | TST-AI-01…06 recorded PASS in test register | `GSG-TEST-REGISTER.md` | — | — |
@@ -518,11 +539,11 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| SEC-01 | Server-side establishment identity validation | A | DF | 1 | DIR-04 | Forged-ID test rejected | `nearby.ts` | Audit S4/D10 | P6-04 |
-| SEC-02 | SSRF protection: private-address blocking, redirect validation, DNS/destination validation | A | DF | 1 | — | Test matrix (private IPs, redirects to private, DNS rebinding) | `menu-intel.ts:601-615`, `menu-stages.ts` (`safeHttpUrl`) | Audit S2 | P6-04 |
-| SEC-03 | Outbound request limits, response size limits, timeouts | A | PT | 1 | — | Caps per request/job | `menu-intel.ts` (1 MB slice after download, timeouts) | Body read before slicing | — |
-| SEC-04 | Rate limiting and abuse prevention | A | NS | 1 | — | Per-IP and per-visitor limits tested | — | Audit S3 | — |
-| SEC-05 | Cache-poisoning protection | A | DF | 1 | SEC-01 | Test | `food-store.ts` | Audit D10 | — |
+| SEC-01 | Server-side establishment identity validation | A | TS | 1 | DIR-04 | Forged-ID test rejected | `nearby.ts`, `place-registry.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-INT-12 PASS | P6-04 |
+| SEC-02 | SSRF protection: private-address blocking, redirect validation, DNS/destination validation | A | TS | 1 | — | Test matrix (private IPs, redirects to private, DNS rebinding) | `safe-fetch.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): TST-SEC-01…04 PASS (11 tests) | P6-04 |
+| SEC-03 | Outbound request limits, response size limits, timeouts | A | TS | 1 | — | Caps per request/job | `safe-fetch.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): 1.5 MB streamed cap, 8 s timeout, 3 redirects, type allowlist; TST-SEC-02…04 PASS | — |
+| SEC-04 | Rate limiting and abuse prevention | A | PT | 1 | — | Per-IP and per-visitor limits tested | `rate-limit.ts`, `request-guard.server.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): per-instance token buckets (TST-SEC-05 PASS); durable limits pending | — |
+| SEC-05 | Cache-poisoning protection | A | TS | 1 | SEC-01 | Test | `food-store.ts` (`researchKey`), `place-registry.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): cache key from server identity; TST-INT-12 PASS | — |
 | SEC-06 | Secure authentication | A | NS | 4 | ACC-15 | Security review | — | — | — |
 | SEC-07 | Authorization | A | NS | 4 | — | Role tests | — | — | — |
 | SEC-08 | Secret management; no secrets in git | A | IU | all | — | Secret scan in CI | — | Full-history scan clean (audit S7) | P6-04 |
@@ -530,7 +551,7 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 | SEC-10 | Audit logging | A | NS | 4 | — | Security-relevant events logged | — | — | — |
 | SEC-11 | Privacy controls, data retention and deletion | A | NS | 4 | — | Policy implemented | — | — | — |
 | SEC-12 | Environment isolation | A | NS | 3 | ENV-05 | Separate secrets/data per environment | — | — | P0-09 |
-| SEC-13 | Remove unnecessary third-party scripts | A | DF | 2 | — | Only justified external requests | `grok-pwa-shared.mjs:203`, Google Fonts | Audit S5 | — |
+| SEC-13 | Remove unnecessary third-party scripts | A | PT | 2 | — | Only justified external requests | `scripts/grok-pwa-shared.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): Grok extensions script removed (TST-SEC-06); Google Fonts remain | — |
 | SEC-14 | Review public-repository implications; recommend private-repo protections | A | IU | 0 | GOV-12 | Recommendation delivered | `GSG-SECURITY-STANDARD.md` §5 | This commit | — |
 
 ### FIN — Financial controls (§43)
@@ -540,7 +561,7 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 | FIN-01 | No paid service without explicit owner approval | A | — | all | — | Decision log entry per paid service | — | — | P6-07 |
 | FIN-02 | No purchased menu databases (= EVD-05) | A | — | all | — | — | — | — | P6-06 |
 | FIN-03 | Research budgets durable across instances | A | DF | 1 | INF-01 | Budget enforced across cold starts (test) | `food-store.ts:10-14` | In-memory on serverless (S3) | — |
-| FIN-04 | Prevent repeated work and duplicate spending | A | PT | 1 | PAR-04 | Single-flight across instances | `food-store.ts` | Per-instance + DB lease | P3-04 |
+| FIN-04 | Prevent repeated work and duplicate spending | A | PT | 1 | PAR-04 | Single-flight across instances | `food-store.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): per-chain shared key, in-flight dedup, negative cache; cross-instance single-flight via DB lease only | P3-04 |
 | FIN-05 | Cost reports: estimated, measured, monthly, scaling, free alternatives, risks | A | PT | 0 | — | Report per proposal | `GSG-DEPLOYMENT-GUIDE.md` §4 | Initial (estimates marked unverified) | — |
 | FIN-06 | Prior estimates are not proof of actual cost | A | — | all | — | — | — | — | — |
 
@@ -548,18 +569,18 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| ENG-01 | Fix lockfile drift; reproducible install (`npm ci`) | A | DF | 2 | — | `npm ci` passes in CI | `package-lock.json` | Audit §10 #1 | — |
-| ENG-02 | Typecheck passes | A | DF | 2 | — | `npm run typecheck` exit 0 | `discovery.ts:62` | Audit §10 #4 | — |
-| ENG-03 | Lint passes | A | DF | 2 | — | `npm run lint` exit 0 | various | 7 errors (audit §10 #5) | — |
-| ENG-04 | Failing domain tests fixed | A | DF | 2 | — | copy, research-trace, research/loop pass | `src/lib/*.test.ts` | Audit §11 | — |
-| ENG-05 | Primary test command includes all GSG tests | A | DF | 2 | — | `npm test` runs all GSG tests | `package.json` | GSG tests absent | — |
-| ENG-06 | Remove dead code | A | NS | 2 | INT-* | Lint clean of unused | `index.tsx`, `menu-intel.ts`, `rank.ts` | Audit §3 | — |
+| ENG-01 | Fix lockfile drift; reproducible install (`npm ci`) | A | TS | 2 | — | `npm ci` passes in CI | `package-lock.json` | Phase 1 (`056e912`, `76c1682`, `988ab21`): lockfile regenerated; `npm ci` passes | — |
+| ENG-02 | Typecheck passes | A | TS | 2 | — | `npm run typecheck` exit 0 | `discovery.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): `npx tsc --noEmit` exit 0 | — |
+| ENG-03 | Lint passes | A | TS | 2 | — | `npm run lint` exit 0 | various | Phase 1 (`056e912`, `76c1682`, `988ab21`): `npm run lint` 0 errors, 6 warnings (hook deps); `archive/` ignored | — |
+| ENG-04 | Failing domain tests fixed | A | TS | 2 | — | copy, research-trace, research/loop pass | `src/lib/*.test.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): copy, research-trace, research/loop, instant-fuel updated to the corrected behaviour and PASS | — |
+| ENG-05 | Primary test command includes all GSG tests | A | TS | 2 | — | `npm test` runs all GSG tests | `package.json` | Phase 1 (`056e912`, `76c1682`, `988ab21`): `npm test` = `test:gsg` (62) + `test:template` (59) | — |
+| ENG-06 | Remove dead code | A | PT | 2 | INT-* | Lint clean of unused | `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): board components, tiers and sample-board code removed | — |
 | ENG-07 | Resolve conflicting algorithms (scoring, nutrition tables, discovery, chain matching, source search, stores) | A | NS | 2 | SCR-05, NUT-07 | One implementation each | various | Audit §9 | — |
 | ENG-08 | Remove Grok-specific infrastructure | A | NS | 2 | — | No `.grok`, grok-pwa, `/__grok`, Grok auth broker, `startup.sh` dependency | see §5.2 of preservation report | — | P6-05 |
-| ENG-09 | Remove hard-coded environment paths | A | DF | 2 | — | No `/workspace` or `/tmp` assumptions in runtime | `index-store.ts:7`, `menu-intel.ts:543` | Audit | — |
+| ENG-09 | Remove hard-coded environment paths | A | PT | 2 | — | No `/workspace` or `/tmp` assumptions in runtime | `index-store.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): index path must be explicit; `/tmp/gsg-chains` removed | — |
 | ENG-10 | Continuous integration | A (owner enables Actions) | NS | 2 | ENG-01 | CI runs install, typecheck, lint, tests, build on each push | — | — | — |
-| ENG-11 | Separate database migrations from build | A | DF | 2 | — | `npm run build` never touches a database | `package.json` (`build` runs `db:migrate`) | Audit §4 | — |
-| ENG-12 | Build verification never modifies external databases | A | PT | 2 | ENG-11 | Same | `scripts/migrate.mjs` | Skips without `DATABASE_URL` | — |
+| ENG-11 | Separate database migrations from build | A | PT | 2 | — | `npm run build` never touches a database | `package.json`, `scripts/migrate.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): preview builds skip migrations; production build still migrates | — |
+| ENG-12 | Build verification never modifies external databases | A | PT | 2 | ENG-11 | Same | `scripts/migrate.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): preview guard (`VERCEL_ENV=preview`); see DEC-019 | — |
 
 ### TST — Testing and verification (§45)
 
@@ -585,7 +606,7 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 | Deferred | ≈ 10 |
 | Owner decision | ≈ 8 |
 
-Implementation status among buildable rows (policies excluded): `TS` 1 (DISC-04). `DF` (defective) items concentrate in INT, SEC, ENG and FIN; these are the Phase 1–2 scope. No row is `BV` or `OV`.
+Implementation status among buildable rows (policies excluded), after Phase 1: `TS` rows now include most of INT, SEC-01/02/03/05, EVD-01/02, NUT-03, SO-02, DISC-09, ENG-01…05 (tested offline with automated evidence; see each row). Live behaviour (discovery, research, speed on a phone) is not yet verified. No row is `BV` or `OV`. Before Phase 1: `TS` 1 (DISC-04).
 
 ## 4. Rejected approaches (preserved for history)
 

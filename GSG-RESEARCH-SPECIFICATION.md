@@ -1,6 +1,6 @@
 # GSG Research Specification
 
-Source: directive §13–§18; register RES, PAR, EVD, CHN. Current code references are at `536dbfd`.
+Source: directive §13–§18, owner clarifications OC-1 and OC-2; register RES, PAR, EVD, CHN, PERF. Code references were taken at `536dbfd`; §2a records the state after Phase 1.
 
 ## 1. Goal
 Establish real menu items for an establishment with recorded evidence, fast enough for a useful result within 15 s. Deep research continues durably. **Accuracy over volume (RES-10).**
@@ -26,6 +26,22 @@ Skip stages that don't apply and log the reason (RES-03).
 
 **LLM rule:** a language model may only propose candidate URLs or candidate extracted items. Each candidate must pass the identity verification (§4) and extraction validation (§5) like any other source. Model text is never stored as evidence.
 
+## 2a. Research pipeline after Phase 1 (development branch, 2026-12-08)
+
+| Stage | Implementation now | Status |
+|---|---|---|
+| 0 | `food-store.kickResearch`: shared row per `chain:<slug>` or server place id; TTL 14 d official, 7 d secondary, 3 d independent; 6 h negative cache; in-flight dedup; DB lease 60 s | Implemented; durable only with `DATABASE_URL` |
+| 1 | Official website from the **server's** discovery record → `safeFetch` → linked menu/order/PDF pages (own ordering systems linked from the official site count as official) | Implemented (offline-tested) |
+| 2 | Search results (`discoverMenuUrls`) are **candidates only**: accepted when the page names the business and shows its phone, street or town (`name-and-locality` → `INDEPENDENT_EVIDENCE`); marketplaces → `SECONDARY_SOURCED`; denied aggregators rejected | Implemented (offline-tested) |
+| 3 | Chain listing (healthyfastfood.org) → `SECONDARY_SOURCED`, identity `chain-listing`, scope note "Not confirmed for this store" (DEC-016). Protein and calories must be published; other gaps unknown | Implemented; verified chain applicability (CHN-04) not built |
+| 4 | `pdfToText` regex only | Not built |
+| 5 | None durable; inline budget ≤ 15 s (DEC-017) | Not built (PERF-03) |
+| (AI) | `src/workers/optional-ai/ai-candidate-urls.ts`: candidate URLs only, off by default, budgeted, never in a customer request | Implemented, not wired to a worker |
+
+Stages 1 and 2 run **in parallel** (website branch ∥ search branch); the best page is chosen by evidence class. The whole run is capped at 15 s. Extraction (`menu-extract.ts`): JSON-LD `MenuItem` prices and elements with their own price are `verified`; prices from running text are `listed`; a menu context needs ≥ 3 prices; code, page chrome and section headings are rejected. Every item passes `finish()`: servable evidence class **and** a source URL, then nutrition estimate, then tags.
+
+**Speed obligations (OC-2):** research must start before a customer opens a place (bounded prefetch on discovery, state chain preload), results are shared by every later customer, and research for one chain runs once. First new meal target 3–5 s; progressive 5–10 s; stop blocking at 15 s. Never fabricate to meet a target. Planned: prioritized durable queue, predictive lunch-hour research, unattended nationwide indexing, precomputed scores, cache-hit measurement per segment (PERF-19…24).
+
 ## 3. Evidence classes (EVD-01) and identifier mapping
 
 | Directive class | Target identifier | Current identifier | Change |
@@ -36,7 +52,7 @@ Skip stages that don't apply and log the reason (RES-03).
 | Other independently supported evidence | `INDEPENDENT_EVIDENCE` | `EVIDENCE_SUPPORTED` | Requires ≥ 1 recorded source that names the establishment and the item |
 | Insufficient evidence | `INSUFFICIENT` | `INSUFFICIENT_INFORMATION`, `UNCONFIRMED_USUAL_ORDER` | Never served as a meal |
 
-Identifiers are renamed in Phase 1 with a compatibility mapping for stored rows. Required evidence fields are in `GSG-DATA-INTEGRITY-STANDARD.md` §4.
+Identifiers were renamed in Phase 1 (`src/lib/order.ts`). Stored rows with old labels are not served; they are copied to `gsg_menu_quarantine` (migration 0003, copy-only) for revalidation. Required evidence fields are in `GSG-DATA-INTEGRITY-STANDARD.md` §4.
 
 ## 4. Identity verification (INT-18, DIR-04)
 A source is attached to an establishment only if at least one holds:

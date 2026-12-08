@@ -43,7 +43,7 @@ Each menu item references ≥ 1 evidence record. Each nutrition and price value 
 - Client-supplied URLs or identifiers written into shared data.
 
 ## 6. Contaminated data handling (INT-14, INT-15)
-1. **Preserve.** `data/gsg-index.sqlite` stays byte-for-byte in git history; its sha256 is recorded in the Phase 1 report.
+1. **Preserve.** The research index stays byte-for-byte: moved in Phase 1 to `archive/quarantine/gsg-index.sqlite`, sha256 `67df2ba397ba5afdb58f301ae7d3e026e72b3f1d9f575a7beaffbbba50955c62` (checked by TST-INT-14). Database rows with pre-Phase-1 labels are copied to `gsg_menu_quarantine` (migration 0003, copy-only).
 2. **Quarantine.** Runtime code must not read it. All rows become `quarantined` with a reason code (`code_fragment`, `identity_mismatch`, `mislabeled_official`, `zero_coerced`, `unverified_board`).
 3. **Revalidate.** A row may leave quarantine only by passing the current validators and identity checks. Results are reported as counts by reason.
 4. **Purge** only by owner decision (not authorized).

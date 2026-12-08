@@ -12,65 +12,71 @@ The permanent register of tests and their **actual** results. Never record a pas
 
 Environment: Node v22, Linux cloud session. Network policy blocked the production site and the data providers.
 
-| ID | Command | 2026-12-08 audit (`536dbfd`) | 2026-12-08 docs milestone (working tree before commit) |
+| ID | Command | 2026-12-08 audit (`536dbfd`) | 2026-12-08 Phase 1 (after `988ab21`, with the docs commit) |
 |---|---|---|---|
-| TST-CMD-01 | `npm ci` | FAIL (lockfile drift: ajv, json-schema-traverse) | NOT RUN (no dependency change) |
-| TST-CMD-02 | `npm run build` (no `DATABASE_URL`) | PASS | NOT RUN (documentation-only change) |
-| TST-CMD-03 | `tsc --noEmit` | FAIL, 1 error `discovery.ts:62` TS2352 | FAIL, same single error |
-| TST-CMD-04 | `eslint .` | FAIL, 7 errors / 16 warnings | NOT RUN (no code change) |
-| TST-CMD-05 | `node --test 'scripts/**/*.test.mjs'` | 197: 184 pass / 13 fail | 197: 184 pass / 13 fail, **same IDs** (27, 28, 29, 89, 101, 105, 106, 107, 109, 110, 115, 134, 196) |
-| TST-CMD-06 | Template TS tests (second half of `npm test`) | 59/59 PASS (run separately) | 59/59 PASS |
-| TST-CMD-07 | Browser smoke 390×844 (dev) | Renders; honest map-failure message; one console error (Google Fonts blocked) | NOT RUN |
+| TST-CMD-01 | `npm ci` | FAIL (lockfile drift: ajv, json-schema-traverse) | PASS (lockfile regenerated) |
+| TST-CMD-02 | `npm run build` (no `DATABASE_URL`) | PASS | PASS |
+| TST-CMD-03 | `tsc --noEmit` | FAIL, 1 error `discovery.ts:62` TS2352 | PASS (0 errors) |
+| TST-CMD-04 | `eslint .` | FAIL, 7 errors / 16 warnings | PASS: 0 errors, 6 warnings (React hook dependency hints in `index.tsx`); `archive/` excluded |
+| TST-CMD-05 | `npm run test:legacy-platform` (`node --test 'scripts/**/*.test.mjs'`) | 197: 184 pass / 13 fail | 197: 184 pass / 13 fail, **same IDs** as the audit (27, 28, 29, 89, 101, 105, 106, 107, 109, 110, 115, 134, 196). Grok-script tests updated to the new rule and pass |
+| TST-CMD-06 | `npm run test:template` | 59/59 PASS (run separately) | 59/59 PASS |
+| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS |
+| TST-CMD-07 | Browser smoke, dev server, Playwright headless Chromium at 360, 390, 430 px | Renders; honest map-failure message; one console error (Google Fonts blocked) | PASS at all three widths: no console errors, no horizontal overflow, no grok.com script, state defaults to "Choose a state (optional)", restored session shows only sourced meals (legacy board meal hidden), evidence label, "listed price", "—" for unknown carbs/fat, no invented add-on. Live town search: "The town search did not answer." (providers blocked by the session network). An earlier run on `76c1682` found the page crashing (node:dns in the client bundle); fixed in `988ab21` |
 
 **Note on #27/#28:** these template tests read `AGENTS.md` for Grok skill text. They failed before the change and still fail after `AGENTS.md` was replaced. They test retired Grok scaffolding and are removed together with it in Phase 2 (ENG-08). Their failure is not a GSG defect.
 
-## 2. GSG domain unit tests (not in `npm test`: ENG-05)
+## 2. GSG domain unit tests (now in `npm test` via `test:gsg`)
 
-| ID | File | Audit | Docs milestone |
+| ID | File | Audit | Phase 1 |
 |---|---|---|---|
-| TST-U-01 | `src/lib/classify.test.ts` | 3/3 PASS | 3/3 PASS |
-| TST-U-02 | `src/lib/copy.test.ts` | 1/2 FAIL ("Availability may vary." expected) | 1/2 FAIL |
-| TST-U-03 | `src/lib/geo-zip.test.ts` | 1/1 PASS | 1/1 PASS |
-| TST-U-04 | `src/lib/goals.test.ts` | 1/1 PASS | 1/1 PASS |
-| TST-U-05 | `src/lib/instant-fuel.test.ts` | 1/1 PASS | 1/1 PASS |
-| TST-U-06 | `src/lib/meals.test.ts` | 2/2 PASS | 2/2 PASS |
-| TST-U-07 | `src/lib/profile.test.ts` | 3/3 PASS | 3/3 PASS |
-| TST-U-08 | `src/lib/rank.test.ts` | 3/3 PASS | 3/3 PASS |
-| TST-U-09 | `src/lib/research-trace.test.ts` | 0/1 FAIL | 0/1 FAIL |
-| TST-U-10 | `src/lib/research/loop.test.ts` | 5/6 FAIL ("time limit is a hard stop") | 5/6 FAIL |
+| TST-U-01 | `src/lib/classify.test.ts` | 3/3 PASS | PASS |
+| TST-U-02 | `src/lib/copy.test.ts` | 1/2 FAIL ("Availability may vary." expected) | 2/2 PASS (expectation corrected: suggested orders are no longer shown, INT-03) |
+| TST-U-03 | `src/lib/geo-zip.test.ts` | 1/1 PASS | PASS |
+| TST-U-04 | `src/lib/goals.test.ts` | 1/1 PASS | PASS |
+| TST-U-05 | `src/lib/instant-fuel.test.ts` | 1/1 PASS | 1/1 PASS (evidence name updated to `INSUFFICIENT`) |
+| TST-U-06 | `src/lib/meals.test.ts` | 2/2 PASS | PASS |
+| TST-U-07 | `src/lib/profile.test.ts` | 3/3 PASS | 3/3 PASS (smart-order test replaced: no invented add-ons, SO-02; unsourced meals never match) |
+| TST-U-08 | `src/lib/rank.test.ts` | 3/3 PASS | PASS |
+| TST-U-09 | `src/lib/research-trace.test.ts` | 0/1 FAIL | 1/1 PASS (compares website vs search start, the intended property) |
+| TST-U-11 | `src/lib/integrity/safe-fetch.test.ts` (new) | — | 11/11 PASS |
+| TST-U-12 | `src/lib/integrity/integrity.test.ts` (new) | — | 20/20 PASS |
+| TST-U-13 | `src/workers/optional-ai.test.ts` (new) | — | 4/4 PASS |
+| TST-U-10 | `src/lib/research/loop.test.ts` | 5/6 FAIL ("time limit is a hard stop") | 6/6 PASS (15 s limit per OC-2; legacy labels classify as insufficient) |
 
 ## 3. Integrity regression tests (Phase 1; one per audit finding: INT-23)
 
 | ID | Finding | Test | Req | Status |
 |---|---|---|---|---|
-| TST-INT-01 | D1 embedded boards reach customers | No served place response contains items lacking an evidence record; `chainOrdersFor` unreachable | INT-12 | PLANNED |
-| TST-INT-02 | D2 state preload caches unverified chain menus | Preload writes only verified, scoped chain menus | INT-13 | PLANNED |
-| TST-INT-03 | D3 third-party labeled official | healthyfastfood → `SECONDARY_SOURCED` | INT-16 | PLANNED |
-| TST-INT-04 | D4 any scraped page labeled official | Non-establishment domain never `OFFICIAL_*` | EVD-02 | PLANNED |
-| TST-INT-05 | D5 code/CSS extracted as food | Fixture corpus of the 22 contaminated pages yields 0 items | INT-05/17 | PLANNED |
-| TST-INT-06 | D6 unrelated restaurant's menu | Identity check rejects audit cases | INT-06/18 | PLANNED |
-| TST-INT-07 | D7 LLM evidence labels trusted | LLM output becomes candidates only | INT-25 | PLANNED |
-| TST-INT-08 | D8 cuisine templates | No code path returns `USUAL` items | INT-02/20 | PLANNED |
-| TST-INT-09 | D9 unknown → 0 | Missing macro stays null with status `unknown` | NUT-03 | PLANNED |
-| TST-INT-10 | D10 client identity/website trusted | Forged website/name ignored; cache key server-derived | INT-21/SEC-01 | PLANNED |
-| TST-INT-11 | D11 invented prices | Every price has status; board prices removed | INT-04 | PLANNED |
-| TST-INT-12 | D12 hard-coded locations | Source scan finds no default coordinates/towns in runtime code | DISC-09 | PLANNED |
+| TST-INT-01 | D1 embedded boards reach customers | No served place response contains items lacking an evidence record; `chainOrdersFor` unreachable | INT-12 | PASS 2026-12-08 (`integrity.test.ts`: screen has no board imports or sample board; client sends only id/lat/lng) |
+| TST-INT-02 | D2 state preload caches unverified chain menus | Preload writes only verified, scoped chain menus | INT-13 | PARTIAL: preload uses shared research and writes only scoped SECONDARY_SOURCED listings (DEC-016); verified-applicability test needs CHN-04 |
+| TST-INT-03 | D3 third-party labeled official | healthyfastfood → `SECONDARY_SOURCED` | INT-16 | PASS 2026-12-08 (chain listing → SECONDARY_SOURCED, `chain-listing`, scope note) |
+| TST-INT-04 | D4 any scraped page labeled official | Non-establishment domain never `OFFICIAL_*` | EVD-02 | PASS 2026-12-08 (`evidenceFor` table) |
+| TST-INT-05 | D5 code/CSS extracted as food | Fixture corpus of the 22 contaminated pages yields 0 items | INT-05/17 | PASS 2026-12-08 (05a: 209 code/chrome strings from the quarantined file rejected; 05b: 20 real dishes kept; 05c: scripts/styles/nav/footer not extracted) |
+| TST-INT-06 | D6 unrelated restaurant's menu | Identity check rejects audit cases | INT-06/18 | PASS 2026-12-08 (06a: menuweb, unilocal, roostcafe denied; 06b: name-only page rejected; 06c: official domain and name+locality accepted) |
+| TST-INT-07 | D7 LLM evidence labels trusted | LLM output becomes candidates only | INT-25 | PASS 2026-12-08 (`optional-ai.test.ts`: AI output screened into candidate URLs only) |
+| TST-INT-08 | D8 cuisine templates | No code path returns `USUAL` items | INT-02/20 | PASS 2026-12-08 (final gate drops legacy/unsourced items; runtime scan finds no `USUAL`, board or legacy-label path) |
+| TST-INT-09 | D9 unknown → 0 | Missing macro stays null with status `unknown` | NUT-03 | PASS 2026-12-08 (unknown carbs/fat/fiber stay unknown; goal score null; quality not boosted). UI "—" confirmed in TST-CMD-07 |
+| TST-INT-10 | D10 client identity/website trusted | Forged website/name ignored; cache key server-derived | INT-21/SEC-01 | PASS 2026-12-08 (server registry resolves website; far coordinates, bad and unknown ids refused) |
+| TST-INT-11 | D11 invented prices | Every price has status; board prices removed | INT-04 | PASS 2026-12-08 (price status verified/listed/unavailable) |
+| TST-INT-12 | D12 hard-coded locations | Source scan finds no default coordinates/towns in runtime code | DISC-09 | PASS 2026-12-08 (source scan of `src/lib`, `src/routes`, `src/workers`) |
 | TST-INT-13 | D13 representative photos without provenance | Every representative image is visibly labeled; every image has a recorded source | IMG-02/03 | PLANNED |
-| TST-INT-16 | S3 non-durable budget | Budget persists across simulated instances | FIN-03 | PLANNED |
-| TST-INT-14 | Quarantine | Runtime cannot read quarantined rows; original sqlite sha256 unchanged | INT-14 | PLANNED |
-| TST-INT-15 | Truthful copy | Copy strings match behavior | INT-26 | PLANNED |
+| TST-INT-16 | S3 non-durable budget | Budget persists across simulated instances | FIN-03 | PLANNED (durable budget store not built) |
+| TST-INT-14 | Quarantine | Runtime cannot read quarantined rows; original sqlite sha256 unchanged | INT-14 | PASS 2026-12-08 (sha256 67df2ba3…5c62 at `archive/quarantine/`; live open refused) |
+| TST-INT-17 | D6 variant: chain name match too loose | "Wendy's Diner" is not Wendy's; exact name or brand tag only | INT-06, CHN-08 | PASS 2026-12-08 |
+| TST-INT-15 | Truthful copy | Copy strings match behavior | INT-26 | PARTIAL: `copy.test.ts` PASS; sample-board and "Nothing is filled in" copy gone (TST-INT-01); full copy audit pending |
 
 ## 4. Security tests (Phase 1)
 
 | ID | Test | Req | Status |
 |---|---|---|---|
-| TST-SEC-01 | SSRF: private/loopback/link-local/metadata IPs, IPv6 forms, decimal/octal IP encodings rejected | SEC-02 | PLANNED |
-| TST-SEC-02 | Redirect to private address rejected; > 3 redirects rejected | SEC-02 | PLANNED |
-| TST-SEC-03 | DNS rebinding: connect to validated IP only | SEC-02 | PLANNED |
-| TST-SEC-04 | Response size cap and timeout enforced while streaming | SEC-03 | PLANNED |
-| TST-SEC-05 | Rate limit returns 429 after threshold | SEC-04 | PLANNED |
-| TST-SEC-06 | No grok.com or other unjustified external origin in served HTML | SEC-13 | PLANNED |
+| TST-SEC-01 | SSRF: private/loopback/link-local/metadata IPs, IPv6 forms, decimal/octal IP encodings rejected | SEC-02 | PASS 2026-12-08 (blocked ranges incl. IPv6/mapped/encoded forms; loopback server never contacted) |
+| TST-SEC-02 | Redirect to private address rejected; > 3 redirects rejected | SEC-02 | PASS 2026-12-08 |
+| TST-SEC-03 | DNS rebinding: connect to validated IP only | SEC-02 | PASS 2026-12-08 (guarded lookup; transport receives the checked address) |
+| TST-SEC-04 | Response size cap and timeout enforced while streaming | SEC-03 | PASS 2026-12-08 (streamed cap incl. compression bombs; timeout; type allowlist; 04b pure isIP parity with node:net) |
+| TST-SEC-05 | Rate limit returns 429 after threshold | SEC-04 | PASS 2026-12-08 (token bucket per client; `RateLimitError` status 429). Per instance only |
+| TST-SEC-06 | No grok.com or other unjustified external origin in served HTML | SEC-13 | PASS 2026-12-08 (`readGrokExtensionsEnabled()` false even with the old flag; baked-in script stripped). Built HTML not yet checked on a deployment |
 | TST-SEC-07 | Secret scan of history in CI | SEC-08 | PLANNED |
+| TST-SEC-08 | The screen's static import graph contains no `node:` built-in or `.server` module (prevents the browser crash found on `76c1682`) | ENG-02, SEC-08 | PASS 2026-12-08 (fails on the pre-fix code, verified) |
 
 ## 5. Functional, scoring and nutrition tests
 
@@ -93,9 +99,12 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-SES-01 | Session restore items | SES-02 | 3 | PLANNED |
 | TST-SES-02 | Lock/unlock, app switch, background, refresh, flaky network on iOS and Android | SES-03 | 3 | PLANNED (real devices) |
 | TST-SES-03 | Results do not reorder or reset on research completion | SES-04 | 3 | PLANNED |
-| TST-UX-01 | 360/390/430 px, no overflow, both themes | UX-08 | 3 | PLANNED |
+| TST-UX-01 | 360/390/430 px, no overflow, both themes | UX-08 | 3 | PARTIAL: dark theme at 360/390/430, no overflow (TST-CMD-07); light theme not checked |
 | TST-PERF-01 | Initial useful result p95 ≤ 15 s | PERF-01 | 6 | PLANNED |
-| TST-PERF-02 | Cached p95 < 500 ms; filter < 200 ms; restore < 500 ms | PERF-04/05/06 | 3–6 | PLANNED |
+| TST-PERF-02 | Cached p95 < 500 ms; filter < 200 ms; restore < 500 ms | PERF-04/05/06, PERF-10/11/12/17 | 3–6 | PARTIAL (dev build, headless desktop Chromium, not a phone): open saved menu 23–28 ms; filter 10–11 ms; session restore 315–321 ms from navigation start. Server cache p95 NOT RUN (needs deployment with network) |
+| TST-PERF-03 | Discovery 1–3 s; first new meal 3–5 s; progressive 5–10 s; no blocking wait > 15 s | PERF-13…16 | 3 | NOT RUN (providers blocked in this session; metrics `discovery_ms`, `research_first_item_ms`, `research_total_ms`, `menu_uncached_ms` are logged) |
+| TST-PERF-04 | Prefetch bounded: ≤ 24 places, 4 concurrent, one per chain; polling ≤ 4 per 4 s, stops after 2 min | PERF-18, PERF-09 | 1 | NOT RUN (code review only) |
+| TST-PERF-05 | Cache-hit rates per segment (chains 99 %, frequent 95 %, mature markets 90 %) | PERF-24 | 6 | PLANNED |
 | TST-ACC-01 | Auth flows, sync, deletion, export | ACC-* | 4 | PLANNED |
 | TST-INF-01 | Backup restore drill | INF-08 | 4 | PLANNED |
 
@@ -103,13 +112,15 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 
 | ID | Test | Req | Status |
 |---|---|---|---|
-| TST-AI-01 | Simulated total AI outage (all AI hosts blackholed, keys invalid): every customer flow passes | AI-01 | PLANNED |
-| TST-AI-02 | Instrumented AI client: 0 calls during the customer test suite and load tests, even with a key configured | AI-02 | PLANNED |
-| TST-AI-03 | Fault injection on AI provider (30 s latency, 429, 5xx, quota exhausted): customer p95/p99 and error rate unchanged within noise | AI-03 | PLANNED |
+| TST-AI-01 | Simulated total AI outage (all AI hosts blackholed, keys invalid): every customer flow passes | AI-01 | NOT RUN live. Structural: no AI code in the customer path (TST-AI-02) |
+| TST-AI-02 | Instrumented AI client: 0 calls during the customer test suite and load tests, even with a key configured | AI-02 | PARTIAL PASS 2026-12-08: static scan of `src/lib`, `src/routes`, `src/components`, `server/` finds no AI provider or optional-AI import. Instrumented load-test count not run |
+| TST-AI-03 | Fault injection on AI provider (30 s latency, 429, 5xx, quota exhausted): customer p95/p99 and error rate unchanged within noise | AI-03 | NOT RUN (no AI in the request path; module-level outage covered by TST-AI-09) |
 | TST-AI-04 | Shared results: N customers for one establishment → ≤ 1 research job, 0 repeat AI jobs | AI-04 | PLANNED |
 | TST-AI-05 | Traffic-vs-spend: load at 1×, 10×, 100× traffic over a fixed establishment set; AI calls bounded by backlog and budget cap, not traffic | AI-07 | PLANNED |
 | TST-AI-06 | Research tier fully stopped: customer tier serves shared data, reports "researching", no errors | AI-12 | PLANNED |
-| TST-AI-07 | AI budget exhaustion and circuit breaker open: AI jobs stop, fall back, customers unaffected | AI-06 | PLANNED |
+| TST-AI-07 | AI budget exhaustion and circuit breaker open: AI jobs stop, fall back, customers unaffected | AI-06 | PASS 2026-12-08 at module level: daily budget stops calls (5 requests, budget 2 → 2 calls) |
+| TST-AI-08 | Optional AI module is off unless enabled, spend-approved, budgeted and keyed | AI-05, DEC-018 | PASS 2026-12-08 |
+| TST-AI-09 | Optional AI module returns nothing and never throws when the provider fails | AI-03 | PASS 2026-12-08 |
 
 ## 6. Scale and field tests
 

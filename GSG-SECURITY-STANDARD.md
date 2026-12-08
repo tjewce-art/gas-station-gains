@@ -2,6 +2,16 @@
 
 Source: directive §42–§43; audit S1–S9; register SEC, FIN.
 
+## 0. Status after Phase 1 (2026-12-08, development branch)
+
+| Area | State | Evidence |
+|---|---|---|
+| §1 Outbound requests | Implemented in `src/lib/safe-fetch.ts`: 8 s timeout, 1.5 MB streamed cap after decompression, ≤ 3 manually checked redirects, content-type allowlist, DNS-pinned connections. Node modules load lazily so the browser bundle never contains them | TST-SEC-01…04, TST-SEC-08 |
+| §2 Identity | Client sends `{id, lat, lng}` only; server resolves from its own registry; cache key from server identity | TST-INT-10 |
+| §3 Abuse | Per-client token buckets per instance (search 20/min, town 20/min, menu 120/min, preload 6/min). Durable limits and budgets not built | TST-SEC-05 |
+| §6 Scripts | grok.com extensions script never injected. Google Fonts remain | TST-SEC-06 |
+| §5 Repository | Owner steps in `GSG-OWNER-INSTRUCTIONS.md` §1 | — |
+
 ## 1. Outbound requests (SEC-02, SEC-03)
 All server-side fetches of non-allowlisted hosts go through one `safeFetch`:
 - **Scheme:** `http`/`https` only; ports 80/443 only.

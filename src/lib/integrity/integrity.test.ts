@@ -1,5 +1,5 @@
 /**
- * Phase 1 integrity tests (test register TST-INT-01..16, TST-AI-02, TST-SEC-05..06).
+ * Phase 1 integrity tests. IDs follow GSG-TEST-REGISTER.md (TST-INT-*, TST-SEC-05/06/08, TST-AI-02).
  * Offline: no network, no database required.
  */
 import assert from "node:assert/strict";
@@ -36,17 +36,17 @@ function files(dir: string, out: string[] = []) {
 
 const PLACE = { name: "Harbor Grill", detail: "12 Main Street, Port Jefferson, NY", phone: "(631) 555-0142", website: "https://harborgrill.example", town: "Port Jefferson" };
 
-test("TST-INT-01 code and page chrome from the quarantined index are never dishes", () => {
+test("TST-INT-05a code and page chrome from the quarantined index are never dishes", () => {
   const leaks = fixture.code.filter((text) => !rejected(text));
   assert.deepEqual(leaks, []);
 });
 
-test("TST-INT-02 real dish names from the same file still pass", () => {
+test("TST-INT-05b real dish names from the same file still pass", () => {
   const lost = fixture.legit.filter((text) => rejected(text));
   assert.deepEqual(lost, []);
 });
 
-test("TST-INT-03 scripts, styles and JSON blobs on a page do not become menu items", () => {
+test("TST-INT-05c scripts, styles and JSON blobs on a page do not become menu items", () => {
   const html = `<html><head><style>.menu-item{color:red}</style><script>var nfFormSubmitResponse = {a:1};</script></head>
     <body><nav>Home Menu Contact Order Online</nav><h2>Lunch</h2>
     <ul><li>Grilled Chicken Platter $14.95</li><li>Turkey Club Sandwich $11.50</li><li>Greek Salad with Salmon $16.00</li></ul>
@@ -56,7 +56,7 @@ test("TST-INT-03 scripts, styles and JSON blobs on a page do not become menu ite
   assert.ok(!names.some((name) => /nfform|color|rights reserved|order online/.test(name)), names.join(" | "));
 });
 
-test("TST-INT-04 a priced element is verified; running text is only listed", () => {
+test("TST-INT-11 a priced element is verified; running text is only listed", () => {
   const html = `<h2>Menu</h2><div class="item"><span>Chicken Souvlaki Plate</span><span>$15.00</span></div>
     <div class="item"><span>Lamb Gyro Platter</span><span>$16.00</span></div><div class="item"><span>Steak Kabob Plate</span><span>$19.00</span></div>`;
   const dishes = extractDishes(html);
@@ -64,31 +64,31 @@ test("TST-INT-04 a priced element is verified; running text is only listed", () 
   for (const dish of dishes) assert.ok(["verified", "listed", "unavailable"].includes(dish.priceStatus));
 });
 
-test("TST-INT-05 denied aggregator hosts are rejected even when the page names the restaurant", () => {
+test("TST-INT-06a denied aggregator hosts are rejected even when the page names the restaurant", () => {
   const page = `<h1>Harbor Grill</h1><p>12 Main Street, Port Jefferson. (631) 555-0142</p>`;
   for (const url of ["https://www.menuweb.menu/harbor-grill", "https://unilocal.net/harbor-grill", "https://roostcafeandbistro.com/menu"]) {
     assert.equal(verifyIdentity(url, page, PLACE), null, url);
   }
 });
 
-test("TST-INT-06 a page that only names the restaurant, without phone, street or town, is rejected", () => {
+test("TST-INT-06b a page that only names the restaurant, without phone, street or town, is rejected", () => {
   const page = `<h1>Harbor Grill</h1><p>Great food and friendly staff.</p>`;
   assert.equal(verifyIdentity("https://some-blog.example/harbor-grill-review", page, PLACE), null);
 });
 
-test("TST-INT-07 identity methods: official domain, and name plus locality", () => {
+test("TST-INT-06c identity methods: official domain, and name plus locality", () => {
   assert.equal(verifyIdentity("https://harborgrill.example/menu", "<p>menu</p>", PLACE), "official-domain");
   const page = `<h1>Harbor Grill</h1><p>Call (631) 555-0142</p>`;
   assert.equal(verifyIdentity("https://local-guide.example/harbor-grill", page, PLACE), "name-and-locality");
 });
 
-test("TST-INT-08 evidence classes follow how the source was tied to the place", () => {
+test("TST-INT-04 evidence classes follow how the source was tied to the place", () => {
   assert.equal(evidenceFor("https://harborgrill.example/menu", "official-domain"), "OFFICIAL_ESTABLISHMENT");
   assert.equal(evidenceFor("https://local-guide.example/harbor-grill", "name-and-locality"), "INDEPENDENT_EVIDENCE");
   assert.equal(evidenceFor("https://www.doordash.com/store/harbor-grill-123", "name-and-locality"), "SECONDARY_SOURCED");
 });
 
-test("TST-INT-09 chain listings are secondary, scoped, and never official", () => {
+test("TST-INT-03 chain listings are secondary, scoped, and never official", () => {
   const orders = chainOrders([{ name: "Grilled Chicken Sandwich", category: "Sandwiches", calories: 390, protein: 34 }], "wendys");
   assert.equal(orders.length, 1);
   assert.equal(orders[0].evidence, "SECONDARY_SOURCED");
@@ -97,7 +97,7 @@ test("TST-INT-09 chain listings are secondary, scoped, and never official", () =
   assert.ok(orders[0].sourceUrl);
 });
 
-test("TST-INT-10 unknown nutrients stay unknown and are never scored as zero", () => {
+test("TST-INT-09 unknown nutrients stay unknown and are never scored as zero", () => {
   const [order] = chainOrders([{ name: "Grilled Chicken Sandwich", category: "Sandwiches", calories: 390, protein: 34 }], "wendys");
   const plate = plateTotals(order.lines);
   assert.equal(plate.known.c, false);
@@ -110,16 +110,19 @@ test("TST-INT-10 unknown nutrients stay unknown and are never scored as zero", (
   assert.ok(unknownFat <= knownHighFat + 0.01, `unknown fat ${unknownFat} must not beat known 40g fat ${knownHighFat}`);
 });
 
-test("TST-INT-11 the final gate drops anything without servable evidence or a source", () => {
+test("TST-INT-08 the final gate drops anything without servable evidence or a source", () => {
   const sourced = toOrders([{ name: "Chicken Platter", price: 14, priceStatus: "verified", via: "element" }], "OFFICIAL_ESTABLISHMENT", "official-domain", "https://harborgrill.example/menu");
   const unsourced = { ...sourced[0], id: "x", sourceUrl: undefined };
   const legacy = { ...sourced[0], id: "y", evidence: "UNCONFIRMED_USUAL_ORDER" as unknown as Order["evidence"] };
   const out = finish({ evidence: "OFFICIAL_ESTABLISHMENT", orders: [...sourced, unsourced, legacy], note: "" });
   assert.equal(out.orders.length, 1);
   assert.equal(finish({ evidence: "OFFICIAL_ESTABLISHMENT", orders: [unsourced], note: "" }).evidence, "INSUFFICIENT");
+  const runtime = [...files(join(ROOT, "src/lib")), ...files(join(ROOT, "src/routes"))];
+  const templates = runtime.filter((path) => /\bconst USUAL\b|localChainOrders|UNCONFIRMED_USUAL_ORDER/.test(readFileSync(path, "utf8")));
+  assert.deepEqual(templates.map((path) => path.replace(ROOT, "")), [], "no cuisine templates or board paths in the runtime");
 });
 
-test("TST-INT-12 the server resolves a place itself; forged ids and far coordinates are refused", async () => {
+test("TST-INT-10 the server resolves a place itself; forged ids and far coordinates are refused", async () => {
   forgetPlaces();
   const server = { id: "osm-node-77", name: "Harbor Grill", lat: 40.95, lng: -73.07, website: "https://harborgrill.example" };
   const rediscover = async () => ({ places: [server as never] });
@@ -130,14 +133,14 @@ test("TST-INT-12 the server resolves a place itself; forged ids and far coordina
   assert.equal(await resolvePlace({ id: "osm-node-404", lat: 40.95, lng: -73.07 }, rediscover), null, "unknown id");
 });
 
-test("TST-INT-13 chain matching needs an exact name or brand tag (no 'Wendy's Diner')", () => {
+test("TST-INT-17 chain matching needs an exact name or brand tag (no 'Wendy's Diner')", () => {
   const index = [{ slug: "wendys", key: "wendys" }];
   assert.equal(matchChain("Wendy's Diner", "", index), undefined);
   assert.equal(matchChain("Wendy's", "", index), "wendys");
   assert.equal(matchChain("Wendy's #4411", "Wendy's", index), "wendys");
 });
 
-test("TST-INT-14 no hard-coded town, state or coordinates in the customer path or workers", () => {
+test("TST-INT-12 no hard-coded town, state or coordinates in the customer path or workers", () => {
   const scan = [...files(join(ROOT, "src/lib")), ...files(join(ROOT, "src/routes")), ...files(join(ROOT, "src/workers"))];
   const hits = scan.filter((path) => /Manorville|Long Island|Riverhead/i.test(readFileSync(path, "utf8")));
   assert.deepEqual(hits.map((path) => path.replace(ROOT, "")), []);
@@ -181,7 +184,7 @@ test("TST-SEC-06 the external Grok extensions script is never injected", async (
   }
 });
 
-test("TST-INT-15 the quarantined index is preserved byte for byte and never opened as live", () => {
+test("TST-INT-14 the quarantined index is preserved byte for byte and never opened as live", () => {
   const sha = createHash("sha256").update(readFileSync(join(ROOT, "archive/quarantine/gsg-index.sqlite"))).digest("hex");
   assert.equal(sha, "67df2ba397ba5afdb58f301ae7d3e026e72b3f1d9f575a7beaffbbba50955c62");
   const store = readFileSync(join(ROOT, "src/lib/index-store.ts"), "utf8");
@@ -189,14 +192,14 @@ test("TST-INT-15 the quarantined index is preserved byte for byte and never open
   assert.doesNotMatch(store, /data\/gsg-index\.sqlite"/);
 });
 
-test("TST-INT-16 the screen sends only {id, lat, lng} for a menu and has no boards", () => {
+test("TST-INT-01 the screen sends only {id, lat, lng} for a menu and has no boards", () => {
   const screen = readFileSync(join(ROOT, "src/routes/index.tsx"), "utf8");
   const placeData = screen.match(/function placeData\([^)]*\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
   assert.match(placeData, /return \{ id: place\.id, lat: place\.lat, lng: place\.lng \};/);
   assert.doesNotMatch(screen, /@\/data\/(stops|lunch)|localChainOrders|CHAIN_NOTE|sample board|UNCONFIRMED_USUAL_ORDER/);
 });
 
-test("TST-SEC-07 nothing the screen imports statically pulls a Node built-in into the browser", () => {
+test("TST-SEC-08 nothing the screen imports statically pulls a Node built-in into the browser", () => {
   const seen = new Set<string>();
   const bad: string[] = [];
   const resolve = (from: string, spec: string) => {

@@ -38,7 +38,14 @@
 - Do not set paid-provider keys (e.g. Google Places, xAI) without a decision-log entry.
 
 **Security**
-- Never commit secrets. Never trust client-supplied URLs or establishment identifiers. Every outbound fetch goes through the SSRF-safe fetcher.
+- Never commit secrets. Never trust client-supplied URLs or establishment identifiers: the client sends only `{id, lat, lng}` and the server resolves the place (`place-registry.ts`).
+- Every outbound fetch of a URL that is not a fixed, known API endpoint goes through `safeFetch`/`safeFetchJson` (`src/lib/safe-fetch.ts`).
+- Server-only code (Node built-ins, `.server.ts` files) must never be imported at the top level of a module the browser bundle reaches. Load it lazily inside the server function.
+
+**Speed** (owner clarification OC-2, PERF-10…25)
+- Priorities, in order: Accuracy, Speed, Simplicity, Reliability, Scalability. Never fabricate to meet a speed target.
+- Saved menus and switching < 500 ms, filters < 200 ms, session restore < 500 ms, discovery 1–3 s, first new meal 3–5 s, progressive 5–10 s, never block a customer more than 15 s.
+- Prefetch and background research must be prioritized and bounded. Research results are shared by every later customer.
 
 **Honesty**
 - Never claim a test passed unless it ran and passed. Never claim performance without measurement.
@@ -61,29 +68,36 @@
 - **Regressions:** every discovered defect gets a regression test with an ID in the test register.
 - **Verification commands** (record real output, never assumed):
   ```
-  npm ci            # currently fails: lockfile drift (ENG-01)
+  npm ci
   npm run typecheck
-  npm run lint
-  npm test          # template tests only today; GSG domain tests run separately (ENG-05)
-  node --experimental-strip-types --test src/lib/*.test.ts src/lib/research/*.test.ts
-  npm run build     # NOTE: also runs db:migrate if DATABASE_URL is set (ENG-11)
+  npm run lint                    # 0 errors expected; archive/ is ignored
+  npm test                        # = npm run test:gsg (GSG domain + integrity) && npm run test:template
+  npm run test:legacy-platform    # Grok-era platform tests; 13 known failures (test register TST-CMD-05)
+  npm run build                   # also runs db:migrate when DATABASE_URL is set, except on Vercel previews (ENG-11)
   ```
+- **Browser check:** start `npm run dev` and load the page at 360, 390 and 430 px. A clean build does not prove the page renders: a Node import reaching the client bundle crashed the page once (TST-SEC-08 now guards this).
 - **Deployment awareness:** pushing any branch triggers a Vercel deployment (Preview for non-production branches). See `GSG-DEPLOYMENT-GUIDE.md`.
 - **Milestone report fields:** files changed, commit, branch, tests executed and results, measured performance, deployment status, remaining defects, blockers, owner decisions, next assignment.
 - **Escalate** only genuine blockers, irreversible decisions, paid services, legal questions and production changes. Ordinary approved engineering decisions do not need permission.
 
-## 4. Codebase map (current, at `536dbfd`)
+## 4. Codebase map (after Phase 1)
 
 | Area | Files |
 |---|---|
 | UI (single route) | `src/routes/index.tsx` |
-| Server functions | `src/lib/nearby.ts` |
+| Server functions | `src/lib/nearby.ts` (+ `request-guard.server.ts`, `rate-limit.ts`, `place-registry.ts`) |
+| Shared types and evidence classes | `src/lib/order.ts` |
+| Safe outbound fetching | `src/lib/safe-fetch.ts` |
+| Metrics | `src/lib/perf.ts` (server), `window.__gsgPerf` (client marks in `index.tsx`) |
 | Discovery | `src/lib/discovery.ts`, `src/data/us-zips.json` |
-| Research pipeline | `src/lib/menu-intel.ts`, `menu-stages.ts`, `source-discovery.ts`, `grok-menu.ts`, `src/lib/research/*` |
+| Research pipeline | `src/lib/menu-intel.ts`, `menu-stages.ts`, `menu-extract.ts`, `source-discovery.ts`, `src/lib/research/*` |
+| Optional AI (off by default, background only) | `src/workers/optional-ai/` |
+| Integrity and security tests | `src/lib/integrity/` |
+| Archived (not built, read-only) | `archive/legacy-code/` (pre-Phase-1 research code, `grok-menu.ts`), `archive/legacy-data/` (boards), `archive/quarantine/` (contaminated index) |
 | Cache/store | `src/lib/food-store.ts`, `src/lib/db.ts`, `migrations/` |
 | Scoring | `src/lib/rank.ts`, `goals.ts`, `tags.ts`, `profile.ts` |
 | Nutrition | `src/lib/nutrition.ts` (canonical candidate) |
-| Workers (local only) | `src/workers/*`, `src/lib/index-store.ts`, `gsg-index.ts` |
+| Workers (local only) | `src/workers/*`, `src/lib/index-store.ts` (needs `GSG_INDEX_PATH`), `gsg-index.ts` (needs `GSG_INDEX_LAT`/`GSG_INDEX_LNG`) |
 | Legacy platform scaffolding (to remove, ENG-08) | `.grok/`, `scripts/grok-pwa-*`, `server/middleware/grok-pwa.ts`, `public/__grok/`, `startup.sh`, `scripts/with-app-env.mjs`, `src/lib/auth/*` (Grok broker) |
 
 Known defects are listed in `GSG-INITIAL-TECHNICAL-AUDIT.md` (D1–D13, S1–S9) and tracked as `DF` rows in the register.
