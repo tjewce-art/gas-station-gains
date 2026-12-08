@@ -96,6 +96,25 @@ Priorities in order: Accuracy, Speed, Simplicity, Reliability, Scalability (DEC-
 | Proactive | — | Bounded prefetch on discovery; state chain preload | Prioritized queue, lunch-hour prediction, nationwide indexer (PERF-19/20) |
 | Cache hit | 99/95/90 % | Shared rows, chain key, TTL by evidence class, negative cache | Segment metrics and reporting (PERF-24) |
 
+## 2c. Operational resilience and asset separation (OC-3; register OPS-01…09, FIN-07/08, BIZ-06)
+
+Design now, activate with owner approval. No row here purchases infrastructure.
+
+| Concern | ID | Design | Builds on |
+|---|---|---|---|
+| Worker failure recovery | OPS-01 | Job leases with expiry in Postgres (`SKIP LOCKED`); expired leases are re-claimed; idempotency keys prevent duplicate spend | PAR-04, FIN-04 |
+| Redundancy | OPS-02 | Stateless app servers on more than one instance; workers on more than one host; managed Postgres with replica (when approved) | INF-04, PAR-03 |
+| Database DR | OPS-03 | Point-in-time recovery plus periodic logical dumps to separate storage; restore drill against RPO/RTO (U-19/U-20) | INF-08 |
+| Automated rollback | OPS-04 | Post-deploy health check; failure promotes the previous deployment | GOV-13, OPS-06 |
+| Peak capacity | OPS-05 | Lunch-peak load profile; precomputed menus and scores keep peak reads cheap | PERF-22, TST-06 |
+| Health monitoring | OPS-06 | `/api/health` checks (database, discovery provider, queue depth, spend); external probe alerts the owner | INF-07 |
+| Emergency controls | OPS-07 | Owner-only runtime flags in Postgres: pause research, paid providers, AI, deployments; read on each request with a short cache | SEC-09, SEC-10 |
+| Kill switches | OPS-08 | Same flag table, per feature; disabled features render nothing (no broken UI) | — |
+| Spend caps | FIN-07 | Durable spend ledger per provider; 50/80/100 % alerts; at 100 % the paid path stops and free paths continue | FIN-03 |
+| Portability | OPS-09 | Standard Postgres SQL and migrations; provider adapters for discovery, search and AI; full export/import tested | INF-01, AI-11 |
+
+**Asset separation (BIZ-06).** Food Intelligence tables (establishments, menus, evidence, nutrition) hold no personal data. Customer Network tables (accounts, preferences, favorites, recorded meals) are keyed by account and never joined into exports. Market Intelligence receives only aggregates that pass the CDI-02 threshold, produced by a dedicated export job.
+
 ## 2a. AI independence and independent scaling (permanent; OC-1, register AI-01…14)
 
 ```

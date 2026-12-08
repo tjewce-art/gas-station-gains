@@ -1,6 +1,6 @@
 # GSG Product Specification
 
-Status: living document. Requirement IDs refer to `GSG-REQUIREMENTS-REGISTER.md`. Source: directive §3–§10, §21–§34.
+Status: living document. Requirement IDs refer to `GSG-REQUIREMENTS-REGISTER.md`. Source: directive §3–§10, §21–§34; OC-3 §3. Vision (OC-3): GSG is intended to become a substantial nationwide commercial software business, not merely a restaurant recommendation application; the customer app stays exceptionally simple.
 
 ## 1. Product
 **Gas Station Gains**, "GAINS ON THE MOVE". A mobile-first web app that finds the best **real**, evidence-backed high-protein meals near the customer, anywhere in the United States, within their budget and available time.
@@ -56,12 +56,30 @@ Guests remain fully supported (UX-06). Accounts (Phase 4) add sync, favorites an
 ## 8a. AI independence (permanent, OC-1)
 Every customer feature works without any AI service. AI may improve background research coverage, but customers never wait on it, and its cost never scales with customer traffic.
 
+## 8b. Roadmap customer features (OC-3, approved for the roadmap; DEC-021)
+The primary interface (§3) does not change. Each feature sits behind progressive disclosure or one tap, reuses canonical food intelligence (FEAT-27) and passes the feature evaluation standard (GOV-17). Phases: `GSG-DEVELOPMENT-STATUS.md` §8.
+
+| Feature | ID | Rule |
+|---|---|---|
+| GSG Quick Pick | FEAT-01 | One tap: the single best meal for the active mission, budget and time; shows its evidence label |
+| Get My Usual | FEAT-28 | The customer's own saved meals that still have current evidence. Expired evidence shows "unavailable"; nothing is re-created. Never a cuisine-template "usual order" (REJ-01) |
+| Lunch Break Mode | FEAT-29 | Only meals whose total acquisition time fits the remaining break; unknown time never fits |
+| Build My Meal | FEAT-11 | Combines actual, evidenced convenience-store products at that store; shown as a labeled combination, not one menu item (C-22) |
+| My Gains | DASH-01…06 | Optional summaries, favorites, achievements and **explicitly recorded** spending. Never inferred; never mandatory logging (DASH-03, DASH-05) |
+| GSG Anywhere | FEAT-30 | Change location (GPS, town, ZIP, another state) while keeping permanent preferences and mission (UX-04) |
+| Offers and notifications | FEAT-31 | Opt-in only, off by default, labeled; activation needs an owner decision |
+| Smart Order | FEAT-07, SO-* | Only evidenced modifications |
+| Family and group mode | FEAT-10, GRP-* | Guest members; no allergen-free claims without evidence |
+| Meal comparison, interactive optimization | FEAT-08, FEAT-09 | Unknown values shown as "—"; only evidenced items |
+| Modes: Emergency Fuel, Maximum Gains, Budget Gains, Clean Fuel, Bulking Mode | FEAT-02…06 | Definitions logged before build (U-12, O-DEC-20) |
+| Offline | FEAT-22 | Last-known results labeled with retrieval time |
+| Route-based recommendations | FEAT-23 | Subject to infrastructure approval |
+
 ## 9. Out of scope until approved
-- My Gains dashboard (DASH, proposed)
-- Feature-expansion items marked P/D (FEAT)
-- Monetization, partnerships, commercial data, cross-brand (MON, PART, CDI, XB; deferred)
+- Activation of commercial items: memberships, offers, partnerships, APIs, commercial data, cross-brand (COM, PART, CDI, XB, MON; roadmap approved by OC-3, activation needs an owner decision)
+- Feature-expansion items still marked P (FEAT-13…19, 21, 24, 26)
 - Native apps (REL-02)
-- Route discovery (FEAT-23)
+- Route discovery infrastructure (FEAT-23)
 
 See `GSG-FUTURE-IDEAS.md`.
 

@@ -86,3 +86,22 @@ The fast lane serves customer-triggered research within the 15 s budget. The dee
 
 ## 9. Costs (FIN-*)
 Every paid call (xAI, Google Places) is charged against a **durable** per-day budget, with single-flight per establishment across instances. Paid providers stay off until owner-approved.
+
+## 10. Advanced food intelligence roadmap (OC-3 §2; DEC-021)
+Existing requirements are reused where equivalent; four new rows (RES-11…14). Deterministic first; AI only where AI-09 shows a measured advantage.
+
+| Capability | ID | Design note | Measure |
+|---|---|---|---|
+| Website platform fingerprinting | RES-I06 | Detect common menu/ordering platforms from markup and scripts; route to platform-specific extractors | Extraction success vs generic, fixed sample |
+| Shared ingredient intelligence | RES-I09 | One canonical ingredient library (with NUT-07) referenced by all estimates | Duplicate ingredient definitions = 0 |
+| Incremental change detection | RES-I08, CHN-03 | Store content hash, ETag and Last-Modified per source; skip unchanged sources; record diffs | Re-research cost before/after |
+| Predictive geographical research | RES-I01 | Research areas adjacent to demand and along common corridors before first request | Share of first opens already cached |
+| Regional demand forecasting | RES-11 | Forecast per region and hour from aggregated demand (RES-I03, CDI-02) | MAPE vs actual |
+| Historical source performance | RES-I07, RES-I15 | Durable per-source success, latency, cost and accuracy | Used by strategy selection |
+| Menu version history | RES-12 | Each accepted change is a version with evidence and retrieval time; nothing deleted | Prior versions retrievable |
+| Intelligent prioritization | PERF-19 | Priority from aggregated demand, staleness, coverage gap and cost | Pre-researched share of opens |
+| Expiration and revalidation | RES-13 | TTL per evidence class (U-16); expired records shown with date, not as current, and queued | Test: no expired record labeled current |
+| Customer corrections and photos; restaurant menus | PART-01/02, RES-14 | Enter as candidates only; verified through §4/§5 validators and, for photos, OCR (RES-06); ownership verification for restaurants; rate limits and moderation | Unverified submissions served = 0 |
+| Self-optimizing strategies | RES-I05 | Choose stage order per site from measured source history; log the reason | Cost per verified menu vs fixed order |
+| Precomputed nutrition and recommendations | PERF-22, RES-I10 | Compute nutrition, scores and ranked candidates at write time | Request-time scoring work avoided |
+

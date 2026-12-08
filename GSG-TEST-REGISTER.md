@@ -131,3 +131,22 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-CHN-01 | Chain reuse: second location triggers no research | TST-05 | PLANNED |
 | TST-LOAD-01 | Warm/cold load at 100, 1k, 5k, 10k, 20k | TST-06 | PLANNED |
 | TST-FIELD-01 | Owner phone field test on beta | TST-08 | PLANNED |
+
+## 7. OC-3 roadmap tests (planned; DEC-021)
+
+Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None has run.
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-OPS-01 | Kill a worker mid-job: lease expires, another worker completes it, no duplicate spend | OPS-01, FIN-04 | PLANNED |
+| TST-OPS-02 | Restore drill: measured data loss ≤ RPO, recovery time ≤ RTO | OPS-03, INF-08 | PLANNED (needs U-19, U-20) |
+| TST-OPS-03 | Emergency control and kill switch take effect within 60 s without a deploy; flag store unreadable → paid and AI off, core search on | OPS-07, OPS-08 | PLANNED |
+| TST-OPS-04 | Failing health check triggers an owner alert within 5 min; failing deployment rolls back automatically | OPS-04, OPS-06 | PLANNED |
+| TST-FIN-07 | Simulated spend cap: alerts at 50/80/100 %; paid path stops at 100 % while free paths continue | FIN-07 | PLANNED |
+| TST-RES-11 | Platform fingerprinting and incremental change detection: unchanged source skipped; extraction success vs generic on a fixed sample | RES-I06, RES-I08 | PLANNED |
+| TST-RES-13 | Expired record shows its retrieval date, is queued for revalidation, never labeled current | RES-13 | PLANNED |
+| TST-RES-14 | Unverified customer or restaurant submission never appears as a menu item | RES-14 | PLANNED |
+| TST-FEAT-28 | Get My Usual: saved meal with expired evidence shows "unavailable" and is not re-created | FEAT-28, C-20 | PLANNED |
+| TST-FEAT-30 | GSG Anywhere: switch location twice; permanent preferences and mission unchanged | FEAT-30, UX-04 | PLANNED |
+| TST-BIZ-06 | Schema check: no personal fields in food-intelligence tables; export below aggregation threshold refused | BIZ-06, CDI-02 | PLANNED |
+| TST-BI-02 | Every dashboard and report figure carries measured / estimated / projected and a date | BI-02 | PLANNED |

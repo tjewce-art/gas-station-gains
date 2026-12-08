@@ -10,7 +10,7 @@
 2. `GSG-REQUIREMENTS-REGISTER.md`: the **only** requirements register.
 3. `GSG-DEVELOPMENT-STATUS.md`: current phase, last milestone, next assignment.
 4. `GSG-DECISION-LOG.md`: decisions already made; do not re-litigate them.
-5. The specification for the area you touch (`GSG-*-SPECIFICATION.md`, `GSG-*-STANDARD.md`).
+5. The specification for the area you touch (`GSG-*-SPECIFICATION.md`, `GSG-*-STANDARD.md`; legal matters: `GSG-LEGAL-COMPLIANCE.md`).
 
 **Precedence:** later owner decisions (decision log) > master directive > legacy requirements > other documents > code comments.
 
@@ -50,6 +50,13 @@
 **Honesty**
 - Never claim a test passed unless it ran and passed. Never claim performance without measurement.
 - Never claim work continues after a session ends.
+
+**Roadmap and features** (owner directive OC-3, DEC-021, GOV-17, GOV-18)
+- OC-3 roadmap items never delay integrity, security, menu performance or the hosted beta (Phases 1–3).
+- Before adding or building a feature, complete the feature evaluation (`GSG-FUTURE-IDEAS.md` §5): a measurable improvement, no duplication of an existing requirement, no needless complexity on the primary screen.
+- Meal recording stays optional; never infer consumption. "Get My Usual" means the customer's own saved, still-evidenced meals, never template orders.
+- Pricing, paid infrastructure, data sharing and commercial activation each need a separate owner decision.
+- Keep personal data out of food-intelligence tables (BIZ-06).
 
 **Platform and AI independence** (owner clarification OC-1, AI-01…14)
 - No runtime dependency on Grok, Claude or any agent platform.

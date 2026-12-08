@@ -18,7 +18,8 @@
 | M4 | 2026-12-08 | Phase 1 code: SSRF-safe fetch, server place registry, rate limits, evidence classes, extraction and identity checks, boards/templates/AI removed from customer path, unknown ≠ 0, shared research with dedup and metrics, bounded prefetch, capped polling | `056e912` | Preview page crashed (found later) |
 | M5 | 2026-12-08 | Quarantine moved and revalidation report; migration 0003 copy-only; preview migration guard; optional AI module; integrity tests | `76c1682` | Preview page crashed (found later) |
 | M6 | 2026-12-08 | Browser crash fixed (Node modules kept out of the client bundle); regression test TST-SEC-08; smoke test at 360/390/430 px | `988ab21` | — |
-| M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | commit containing this row | Documentation and test-ID alignment |
+| M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | `884fdae` | Documentation and test-ID alignment |
+| M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | commit containing this row | Documentation only; no activation |
 
 ## 2. Phase 1 results (2026-12-08)
 
@@ -151,13 +152,15 @@ Commit each work item separately with register and test-register updates.
 | O-DEC-09 | Remove the grok.com script in Phase 1 | — | **Decided (DEC-015); done** |
 | O-DEC-10 | Repository visibility (currently public) and protections | Any time | Private, plus `main` protection and secret scanning. Steps and plan caveat: `GSG-OWNER-INSTRUCTIONS.md` §1 |
 | O-DEC-11 | Product definitions: missions (U-12), extra designations (DES-14), 45-min/"Hours" option (C-13), combos rule (C-10), Glacier Blue double use | Phase 3–4 | See register §5 |
-| O-DEC-12 | Legal reviews: source usage rights (EVD-04), image/logo rights (IMG-06), nutrition claims (DES-12), privacy laws (analytics doc §6) | Before beta with outside testers / before launch | Engage counsel |
+| O-DEC-12 | Legal reviews: source usage rights (EVD-04), image/logo rights (IMG-06), nutrition claims (DES-12), privacy laws (analytics doc §6); OC-3 legal matters marked counsel in `GSG-LEGAL-COMPLIANCE.md` (trademark, IP ownership, privacy policy, terms, allergy disclosures, children's privacy, data governance) | Before beta with outside testers / before launch | Engage counsel |
 | O-DEC-13 | Apple Developer Program, transactional email provider, auth library | Phase 4 | — |
 | O-DEC-14 | Supply Grok checkpoints and the original 76-section directive if they exist | Any time | — |
 | O-DEC-15 | Optional: Vercel Ignored Build Step for `ccr-*` branches | Any time | Optional |
 | O-DEC-16 | Purging quarantined data | Report now exists (`scripts/revalidate-quarantine.ts`) | Keep quarantined; re-research the 5 eligible places through the live pipeline once available |
 | O-DEC-17 | Serve third-party chain listings (labelled "not confirmed for this store") until verified chain applicability exists, or hide them | Before beta | Keep serving with the label (DEC-016); more Quick Stop meals, clearly scoped |
 | O-DEC-18 | A network-enabled environment for live verification (a beta with a database, or a session allowed to reach the providers) | Phase 1 exit / Phase 3 | Needed to measure the OC-2 targets and verify live research |
+| O-DEC-19 | OC-3 numbers: RPO/RTO (U-19, U-20), menu-accuracy audit method (U-21), spend caps per paid service (U-22), alert thresholds and channel (U-23) | Before OPS-03, FIN-07, OPS-06 (Phase 3–4) | Proposals will be drafted with the beta database decision (O-DEC-04) |
+| O-DEC-20 | Mode definitions for Quick Pick, Emergency Fuel, Clean Fuel, Bulking Mode, Lunch Break Mode (with U-12) | Phase 7 | Engineering drafts definitions from existing presets for review |
 
 ## 6. Blockers
 - **Archive tag push:** session token limited to its branch (owner action O-DEC-02).
@@ -177,3 +180,19 @@ Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items 
 3. Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04), which removes the last paid-risk gap.
 4. Separate migrations from the build (ENG-11).
 5. Evidence fields in the database (EVD-03), then CHN-04 (verified chain applicability).
+
+## 8. Roadmap by phase, including OC-3 (DEC-021)
+
+OC-3 items never delay Phases 1–3 (GOV-18). Every item passes the feature evaluation standard (GOV-17) before build. Nothing here authorizes pricing, purchases, data sharing, commercial activation, merging to main or production changes.
+
+| Phase | Critical path (unchanged) | OC-3 additions scheduled here |
+|---|---|---|
+| 1 Integrity and security | Exit criteria in §2; FIN-03, SEC-04 durable limits | — |
+| 2 Builds, tests, decoupling | ENG-07, ENG-10, ENG-11 | — |
+| 3 Live beta, mobile, discovery, session | ENV-*, SES-*, DISC-*, INF-07 | OPS-06 health monitoring, OPS-07 emergency controls, OPS-08 kill switches, FIN-07 spend caps; LEG-01, LEG-04…08 (privacy policy, terms, disclosures before outside testers) |
+| 4 Persistent intelligence, accounts | INF-01, INF-08, ACC-*, EVD-03 | OPS-03 DR, OPS-09 portability, RES-12 menu version history, FEAT-28 Get My Usual, FEAT-30 GSG Anywhere, BIZ-02/03 asset boundaries, BIZ-06 data separation |
+| 5 Autonomous research, workers, chains | RES-*, PAR-*, CHN-* | OPS-01 worker recovery; RES-I01, I05…I09 (prediction, self-optimizing strategies, fingerprinting, source history, incremental change detection, shared ingredients); RES-13 expiration and revalidation; PERF-19 prioritization; BIZ-05 feedback loop |
+| 6 Performance, national verification, scale | PERF-*, TST-03, TST-06, INF-10/11 | OPS-02 redundancy, OPS-04 automated rollback, OPS-05 peak capacity, RES-11 demand forecasting, RES-I10 precomputed recommendations, FIN-08 cost per customer |
+| 7 Features, analytics, command center, branding | FEAT-*, ANL-*, ADM-01, BRD-* | FEAT-01 Quick Pick, FEAT-02…06 modes, FEAT-08 comparison, FEAT-09 optimization, FEAT-11 Build My Meal, FEAT-22 offline, FEAT-23 route (gate), FEAT-29 Lunch Break; DASH-01…06 My Gains; PART-02 and RES-14 submissions; BI-01…04 metrics; LEG-02, LEG-09, LEG-12 |
+| 8 Mobile release, monetization, commercial | REL-*, MON-* | COM-01…11, FEAT-31 offers and notifications, CDI-01/BIZ-04 market intelligence, XB-01, LEG-10/11 store compliance: **each activation needs an owner decision** |
+

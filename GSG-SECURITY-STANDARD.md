@@ -63,3 +63,12 @@ Data minimization, retention limits, deletion and export. See `GSG-ANALYTICS-AND
 
 ## 9. Environment isolation (SEC-12)
 Separate databases, secrets and OAuth clients for development, beta and production. Preview deployments never use production data.
+
+## 10. Emergency controls and kill switches (OC-3; OPS-07, OPS-08, FIN-07)
+- **Owner-only.** Changing a control requires owner administrative access with MFA (SEC-09). Every change is audit-logged with who, what and when (SEC-10).
+- **No deploy needed.** Controls are runtime flags in Postgres, read with a short cache; a change takes effect within 60 s.
+- **Controls:** pause all research; pause paid providers; pause optional AI; freeze deployments; disable any non-core customer feature.
+- **Fail safe.** If the flag store cannot be read, paid providers and AI stay off; core search on shared data stays on.
+- **Spend caps (FIN-07).** At 100 % of an owner-set cap the paid path stops automatically and the owner is alerted. Caps are set by the owner (U-22).
+- **Submissions (RES-14).** Customer and restaurant submissions are untrusted input: rate-limited, size-limited, scanned, never fetched from client-provided URLs (SEC-02), and never served until verified.
+

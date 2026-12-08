@@ -1,6 +1,6 @@
 # GSG Analytics and Privacy
 
-Source: directive §8, §35–§38; register ANL, CRM, CDI, XB, DASH-03. **Analytics are not implemented. Phase 7 (plan now).**
+Source: directive §8, §35–§38 and OC-3 §7; register ANL, CRM, CDI, XB, DASH-03, BI. **Analytics are not implemented. Phase 7 (plan now).**
 
 ## 1. Principles
 - **First-party.** No third-party ad trackers.
@@ -43,3 +43,33 @@ These need counsel before launch:
 - State privacy laws (e.g. CCPA/CPRA and other state consumer privacy acts).
 - Health-adjacent data treatment, e.g. the Washington My Health My Data Act, which can cover dietary information.
 - CAN-SPAM / TCPA for marketing.
+- OC-3 legal matters (privacy policy, terms, children's privacy, data governance): `GSG-LEGAL-COMPLIANCE.md`.
+
+## 7. Measured, estimated, projected (BI-02)
+Every number in a report, dashboard or proposal carries one label and a date:
+- **Measured**: observed from production, beta or a recorded test run.
+- **Estimated**: computed from partial measurements or published prices.
+- **Projected**: a forecast or target. Never presented as achieved.
+
+## 8. Command center metric catalog (OC-3 §7; BI-01, BI-03, BI-04)
+Initial list. Formulas are completed in Phase 7. Metrics derived from customer data use aggregates only (BIZ-06).
+
+| Metric | Group | Initial definition | Source | Status |
+|---|---|---|---|---|
+| Time to first recommendation | Operational | Find My Fuel tap → first qualifying meal rendered, p50/p95 | Client timing marks (`window.__gsgPerf`) | Marks exist (dev only) |
+| Menu loading latency | Operational | Establishment open → menu rendered, saved vs new, p50/p95 (PERF-07) | Client marks, server timing | Marks exist (dev only) |
+| Verified cache-hit rate | Operational | Opens served from servable saved menus ÷ opens, per segment (PERF-24) | Server metrics | Planned |
+| Geographic coverage | Operational | Share of establishments within searched areas with a servable menu | Database | Planned |
+| Menu accuracy | Operational | Audited sample agreement with establishment evidence (method U-21) | Audit | Planned |
+| Search success / abandonment | Product | Searches with ≥ 1 qualifying meal; searches left without opening a result | Events | Planned |
+| Research efficiency | Operational | Verified menus per research job and per dollar | Worker metrics | Planned |
+| Infrastructure utilization | Operational | CPU, memory, queue depth, database connections versus limits | Hosting metrics | Planned |
+| Directions and ordering engagement | Product | `click_directions`, `click_order` per result view | Events | Planned |
+| Retention | Product | Cohort return rate at 7/30/90 days | Events | Planned |
+| Cost per verified menu | Financial | Research spend ÷ newly verified menus | Spend ledger | Planned |
+| Cost per active customer | Financial | Monthly infrastructure + research cost ÷ MAU (FIN-08) | Bills, analytics | Planned |
+| CAC | Financial | Acquisition spend ÷ new customers | Marketing records | Planned |
+| LTV | Financial | Average revenue per customer × expected lifetime (projected until measured) | Revenue | Planned |
+| Free-to-paid conversion | Financial | Paid conversions ÷ active free customers (needs COM-01) | Billing | Planned |
+| Revenue, operating expenses | Financial | Monthly, from records | Accounting | Planned |
+

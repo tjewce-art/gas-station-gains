@@ -808,3 +808,182 @@ Received with the owner's "OWNER AUTHORIZATION — PHASE 1" message. Preserved v
 > 3. Simplicity.
 > 4. Reliability.
 > 5. Scalability.
+
+## OC-3 (2026-12-08). Expanded development roadmap
+
+Received after Phase 1. Preserved verbatim below. Reconciled into `GSG-REQUIREMENTS-REGISTER.md` §2b (new domains OPS, COM, BIZ, LEG, BI, and rows added to RES, FIN, FEAT, DASH, GOV), with the item-by-item mapping in register §6.3. Decision DEC-021. Phase placement: `GSG-DEVELOPMENT-STATUS.md` §8. These additions do not delay integrity, security, menu performance or hosted-beta work (GOV-18).
+
+> OWNER DIRECTIVE — EXPANDED GSG DEVELOPMENT ROADMAP
+>
+> The owner approves the following additional capabilities for inclusion in the official GSG development roadmap.
+>
+> These are intended future implementation workstreams, not merely brainstorming ideas.
+>
+> Do not interrupt or expand the immediate Phase 1 assignment unnecessarily. Incorporate these requirements into the permanent specifications, requirements register and phased implementation roadmap.
+>
+> 1. Operational resilience
+>
+> - Automatic worker failure recovery.
+> - Infrastructure redundancy.
+> - Database disaster recovery.
+> - Automated deployment rollback.
+> - Infrastructure spending limits.
+> - Cost-per-customer monitoring.
+> - Peak-hour capacity management.
+> - Automated system health monitoring.
+> - Emergency administrative controls.
+> - Feature-level kill switches.
+> - Infrastructure and data portability.
+>
+> 2. Advanced food intelligence
+>
+> - Website platform fingerprinting.
+> - Shared ingredient intelligence.
+> - Incremental menu change detection.
+> - Predictive geographical research.
+> - Regional demand forecasting.
+> - Historical source performance intelligence.
+> - Menu version history.
+> - Intelligent research prioritization.
+> - Automatic data expiration and revalidation.
+> - Customer-submitted menu corrections.
+> - Customer-submitted menu photographs.
+> - Verified restaurant-submitted menus.
+> - Self-optimizing research strategies.
+> - Precomputed nutritional information and recommendations.
+>
+> 3. Advanced customer experience
+>
+> - GSG Quick Pick: one-button personalized recommendations.
+> - Get My Usual: quickly retrieve verified favorite meals.
+> - Lunch Break Mode: recommendations based on remaining break time.
+> - Build My Meal: combine actual convenience-store products into qualifying meals.
+> - My Gains: optional nutritional summaries, favorites, achievements and explicitly recorded meal spending.
+> - GSG Anywhere: seamless geographical changes while retaining personal preferences.
+> - Personalized restaurant offers and optional notifications.
+> - Smart Order.
+> - Family and group mode.
+> - Meal comparison.
+> - Interactive meal optimization.
+> - Emergency Fuel.
+> - Maximum Gains.
+> - Budget Gains.
+> - Clean Fuel.
+> - Bulking Mode.
+> - Offline functionality.
+> - Route-based recommendations, subject to infrastructure approval.
+>
+> Maintain a simple primary interface. Advanced functionality must not create unnecessary complexity.
+>
+> Optional meal recording must not become mandatory food logging.
+>
+> 4. Commercial development
+>
+> Preserve and develop the foundations for:
+>
+> - Premium memberships.
+> - Restaurant memberships.
+> - Exclusive GSG meals.
+> - Disclosed sponsored offers.
+> - Aggregated commercial market intelligence.
+> - Authorized food intelligence APIs.
+> - Corporate wellness programs.
+> - Fleet memberships.
+> - Gym partnerships.
+> - Authorized ordering referrals.
+> - White-label applications.
+> - Branded merchandise.
+> - Consent-based Telos Forge and Iron Compass opportunities.
+>
+> Actual pricing, paid infrastructure, data-sharing arrangements and commercial activation require separate owner approval.
+>
+> 5. Four interconnected business assets
+>
+> Architect GSG to develop four valuable assets:
+>
+> - GSG Application.
+> - GSG Food Intelligence.
+> - GSG Customer Network.
+> - GSG Market Intelligence.
+>
+> These systems should complement one another.
+>
+> Customer demand should improve research prioritization. Improved research should strengthen recommendations. Better recommendations should improve customer retention and commercial value.
+>
+> Maintain appropriate privacy, consent, security and data separation.
+>
+> 6. Legal and intellectual property
+>
+> Establish a permanent legal and commercial compliance workstream covering:
+>
+> - Trademark investigation.
+> - Intellectual property ownership.
+> - Source-code ownership.
+> - Menu data collection and commercial usage rights.
+> - Image and logo rights.
+> - Privacy policy.
+> - Terms of service.
+> - Nutritional estimation disclosures.
+> - Allergy disclosures.
+> - Commercial data governance.
+> - Apple App Store compliance.
+> - Google Play Store compliance.
+> - Children's privacy and family functionality.
+>
+> Identify matters requiring professional legal review.
+>
+> 7. Business intelligence and performance metrics
+>
+> The owner command center must eventually measure:
+>
+> - Time to first recommendation.
+> - Menu loading latency.
+> - Verified menu cache-hit rates.
+> - Geographical menu coverage.
+> - Menu accuracy.
+> - Search success rates.
+> - Search abandonment.
+> - Cost per verified menu.
+> - Cost per active customer.
+> - Customer acquisition cost.
+> - Customer retention.
+> - Customer lifetime value.
+> - Directions and ordering engagement.
+> - Free-to-paid conversion.
+> - Revenue.
+> - Operating expenses.
+> - Research efficiency.
+> - Infrastructure utilization.
+>
+> Distinguish measured results from projections.
+>
+> 8. Permanent feature evaluation standard
+>
+> Every proposed feature must demonstrate meaningful improvement in one or more of the following:
+>
+> - Accuracy.
+> - Speed.
+> - Simplicity.
+> - Reliability.
+> - Scalability.
+> - Customer value.
+> - Commercial value.
+> - Operating efficiency.
+>
+> Avoid unnecessary complexity and duplication.
+>
+> 9. Execution requirements
+>
+> Reconcile these additions against existing specifications.
+>
+> Do not create duplicate requirements where an equivalent requirement already exists.
+>
+> Assign unique requirement IDs, dependencies, implementation phases and measurable acceptance criteria.
+>
+> Preserve all previously approved requirements.
+>
+> These additions must not delay critical integrity, security, menu performance or hosted beta work.
+>
+> Continue the current authorized implementation assignment.
+>
+> The owner intends to build GSG into a substantial nationwide commercial software business, not merely a restaurant recommendation application.

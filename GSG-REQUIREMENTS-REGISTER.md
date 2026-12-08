@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Status | **The single authoritative requirements register.** No other register may be created. |
-| Version | 2.1, 2026-12-08: Phase 1 statuses and OC-2 speed rows (PERF-10…25). 2.0 replaced the 72-row v1 (v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
-| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below) and its owner clarifications (OC-1: AI independence; OC-2: menu loading speed); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
+| Version | 2.2, 2026-12-08: OC-3 expanded roadmap reconciled (new domains OPS, COM, BIZ, LEG, BI; §6.3). 2.1: Phase 1 statuses and OC-2 speed rows (PERF-10…25). 2.0 replaced the 72-row v1 (v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
+| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below) and its owner clarifications (OC-1: AI independence; OC-2: menu loading speed; OC-3: expanded development roadmap); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
 | Status basis | Implementation status reflects the **verified audit at `536dbfd`**, updated with Phase 1 evidence (commits named per row), not earlier claims. Where v1 said "Implemented" but the audit found a defect, status here is `DF`. |
 | Maintenance | Update in the same commit as the code or decision that changes a row. Record the evidence (commit, test ID or report). Owner decisions go to `GSG-DECISION-LOG.md` and are referenced here. |
 
@@ -54,10 +54,12 @@
 | GOV-10 | Update permanent documentation in the same development cycle | A | — | all | — | Code-changing commits include register/status/test updates | — | — | — |
 | GOV-11 | One owner-controlled repository | A | PT | 0 | GOV-12 | Repository and Vercel team confirmed under owner control; visibility decided | — | Audit §1, §12 (repo public; Vercel team `life-mechanics`) | P0-05 |
 | GOV-12 | Owner decides repository visibility and protections | O | NS | 0 | — | Decision logged; protections applied by owner | — | Audit S1 | — |
-| GOV-13 | Rollback and deployment history for the functional app | A | PT | 3 | ENV-01 | Documented, tested rollback on beta | `GSG-DEPLOYMENT-GUIDE.md` | Git history exists; no tested rollback | P0-08 |
+| GOV-13 | Rollback and deployment history for the functional app (automation OPS-04) | A | PT | 3 | ENV-01 | Documented, tested rollback on beta | `GSG-DEPLOYMENT-GUIDE.md` | Git history exists; no tested rollback | P0-08 |
 | GOV-14 | Reconcile Grok checkpoints without losing newer work | A | BL | 0 | Checkpoints supplied | Checkpoints diffed and anything valuable recovered | — | Checkpoints not in repository | P0-03 |
 | GOV-15 | Development follows directive §46 phase order; foundational security and privacy apply throughout | A | — | all | — | Work items tagged by phase | `GSG-DEVELOPMENT-STATUS.md` | — | supersedes README order (DEC-005) |
 | GOV-16 | Report honestly when execution stops; preserve resumable work in GitHub | A | — | all | — | No claims of continuing work after session ends; every session ends pushed | — | — | — |
+| GOV-17 | Feature evaluation standard (OC-3 §8): every proposed feature states the measurable improvement it brings in at least one of accuracy, speed, simplicity, reliability, scalability, customer value, commercial value or operating efficiency, and passes a complexity and duplication check | A | — | all | — | Each new feature row or spec section carries a completed evaluation (template in `GSG-FUTURE-IDEAS.md` §5); a feature that duplicates an existing requirement is merged, not added | `GSG-FUTURE-IDEAS.md`, this file | DEC-021 | — |
+| GOV-18 | Roadmap additions (OC-3) never delay the critical path: integrity, security, menu performance and the hosted beta (Phases 1–3) | A | — | all | — | Phase 1–3 work items are scheduled ahead of OC-3 items in `GSG-DEVELOPMENT-STATUS.md`; no OC-3 item starts while a Phase 1–3 item it does not depend on is blocked only by capacity | `GSG-DEVELOPMENT-STATUS.md` §7–§8 | DEC-021 | — |
 
 ### ENV — Environments and hosted beta (§4)
 
@@ -78,7 +80,7 @@
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| UX-01 | Exceptionally simple main interface prioritizing: current location, Quick Stops/Lunch, active mission, today's budget, available time, Find My Fuel, optional advanced preferences | A | PT | 3 | MIS-01 | First screen shows exactly these primary controls; usability check at 360/390/430 px | `src/routes/index.tsx` | Current UI has goal/budget/time/hours selects plus advanced section | — |
+| UX-01 | Exceptionally simple main interface prioritizing: current location, Quick Stops/Lunch, active mission, today's budget, available time, Find My Fuel, optional advanced preferences (OC-3: advanced functionality must not add complexity to this screen; GOV-17) | A | PT | 3 | MIS-01 | First screen shows exactly these primary controls; usability check at 360/390/430 px | `src/routes/index.tsx` | Current UI has goal/budget/time/hours selects plus advanced section | — |
 | UX-02 | Customer does not repeatedly configure numerous filters | A | PT | 4 | ACC-07 | Preferences persist; repeat search needs ≤ 1 tap | `index.tsx` (localStorage) | Local persistence exists | — |
 | UX-03 | Permanent preferences live in the account | A | NS | 4 | ACC-* | Signed-in preferences sync across devices | — | — | P5-13 |
 | UX-04 | Temporary search overrides never overwrite permanent preferences | A | NS | 4 | UX-03 | Test: override, reload, permanent value unchanged | — | Current code writes filters straight to persistent storage | — |
@@ -125,11 +127,12 @@
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| DASH-01 | My Gains dashboard: weekly protein/calorie summaries, recorded meal count, average efficiency, average price, favorites, achievements, weekly summaries, recommendation history | P | NS | 7 | ACC-*, DASH-02 | Owner approval, then spec | — | — | — |
-| DASH-02 | Optional one-tap "I ate this" | P | NS | 7 | ACC-* | Opt-in; single tap; undo | — | — | — |
+| DASH-01 | My Gains dashboard: weekly protein/calorie summaries, recorded meal count, average efficiency, average price, favorites, achievements, weekly summaries, recommendation history — named "My Gains" (OC-3); recorded spending DASH-06 | A (roadmap, OC-3) | NS | 7 | ACC-*, DASH-02 | Owner approval, then spec | — | — | — |
+| DASH-02 | Optional one-tap "I ate this" | A (roadmap, OC-3) | NS | 7 | ACC-* | Opt-in; single tap; undo | — | — | — |
 | DASH-03 | Never infer consumption from views, saves or directions | A | — | all | — | Analytics and dashboard count only explicit records | — | — | — |
 | DASH-04 | Totals represent explicitly recorded meals only; never claimed as complete daily intake | A | — | 7 | DASH-01 | Copy states "recorded meals" | — | — | — |
-| DASH-05 | Optional and never a burdensome diary | A | — | 7 | — | No mandatory logging anywhere | — | — | — |
+| DASH-05 | Optional and never a burdensome diary (OC-3: optional meal recording must never become mandatory food logging) | A | — | 7 | — | No mandatory logging anywhere | — | — | — |
+| DASH-06 | My Gains spending: totals of explicitly recorded meal spending only | A (roadmap, OC-3) | NS | 7 | DASH-02, DASH-04 | Only meals the customer recorded count; listed or estimated prices labeled as such; never inferred from views, directions or ordering clicks | — | — | — |
 
 ### DISC — Nationwide discovery (§9)
 
@@ -234,22 +237,26 @@
 | RES-08 | Independent engines (scout, spider, vision, nutrition, etc.) | A | NS | 5 | PAR-03 | Separately deployable services | — | — | P4-02 |
 | RES-09 | Continuous national indexing without the owner's devices | A | NS | 5 | RES-01 | Index grows unattended; metrics | — | — | P4-09 |
 | RES-10 | Accuracy over volume | A | — | all | — | Validation gates never relaxed for throughput | — | — | — |
-| RES-I01 | Predictive geographical indexing | A | NS | 5 | RES-09 | Spec + measured hit rate | — | — | — |
+| RES-I01 | Predictive geographical indexing (OC-3: predictive geographical research) | A | NS | 5 | RES-09 | Predicted areas researched before first customer request; hit rate = share of first opens already cached, reported per region | — | — | — |
 | RES-I02 | Predictive lunch-hour research | A | NS | 5 | RES-09 | Pre-lunch jobs scheduled by demand | — | — | — |
 | RES-I03 | Aggregated demand heat mapping | A | NS | 5 | ANL-01 | Aggregated, privacy-safe | — | — | — |
 | RES-I04 | Intelligent worker allocation | A | NS | 5 | PAR-03 | Allocation policy measurable | — | — | — |
-| RES-I05 | Adaptive acquisition strategies | A | PT | 5 | RES-02 | Strategy chosen from source history | — | — | — |
-| RES-I06 | Website platform fingerprinting | A | NS | 5 | — | Platform-specific extractors | — | — | — |
-| RES-I07 | Historical source intelligence | A | NS | 5 | INF-01 | Source history stored | — | — | — |
-| RES-I08 | Menu change detection | A | NS | 5 | CHN-03 | Diffs recorded | — | — | — |
-| RES-I09 | Shared ingredient intelligence | A | NS | 5 | NUT-07 | Ingredient library reused | — | — | — |
-| RES-I10 | Precomputed recommendations | A | NS | 6 | — | Cache of ranked meals per area | — | — | — |
+| RES-I05 | Adaptive acquisition strategies — self-optimizing research strategies (OC-3): deterministic selection from measured source history; AI only per AI-09 | A | PT | 5 | RES-02 | Strategy choice logged with reason; measured cost per verified menu and success rate improve versus fixed order on a replayed sample | — | — | — |
+| RES-I06 | Website platform fingerprinting (OC-3) | A | NS | 5 | — | Platform detected and logged per site; platform-specific extractors measured against generic extraction on a fixed sample | — | — | — |
+| RES-I07 | Historical source intelligence — historical source performance (OC-3) | A | NS | 5 | INF-01 | Per-source success, latency, cost and accuracy stored durably and used by RES-I05/RES-I15 | — | — | — |
+| RES-I08 | Menu change detection — incremental (OC-3): re-research fetches and compares only changed sources | A | NS | 5 | CHN-03 | Unchanged sources detected (hash/ETag/Last-Modified) and skipped; diffs recorded; re-research cost measured before/after | — | — | — |
+| RES-I09 | Shared ingredient intelligence (OC-3) | A | NS | 5 | NUT-07 | One canonical ingredient library referenced by all nutrition estimates; duplicate ingredient definitions = 0 | — | — | — |
+| RES-I10 | Precomputed recommendations (OC-3; with PERF-22) | A | NS | 6 | — | Cache of ranked meals per area | — | — | — |
 | RES-I11 | Circuit breakers | A | NS | 5 | — | Per-provider breaker with metrics | — | — | — |
 | RES-I12 | Geographical cache reuse | A | PT | 4 | — | Area-keyed reuse | `discovery.ts` (0.01° key) | Per-instance | — |
 | RES-I13 | Menu completeness scoring | A | PT | 5 | — | Completeness stored per menu | `research/loop.ts` (`classifyMenu`) | Computed, unused | — |
 | RES-I14 | Automatic retry scheduling | A | NS | 5 | RES-04 | Scheduler in place | — | — | P3-07 |
 | RES-I15 | Source reliability scoring | A | NS | 5 | RES-I07 | Score per source | — | — | — |
 | RES-I16 | Research cost monitoring | A | PT | 4 | FIN-03 | Durable cost ledger with alerts | `food-store.ts` (`gsg_spend_day`) | Non-durable on serverless | — |
+| RES-11 | Regional demand forecasting from aggregated, deidentified demand | A (roadmap, OC-3) | NS | 6 | RES-I03, ANL-01, CDI-02 | Forecast per region and hour; forecast error (MAPE) reported against actual aggregated searches; inputs meet CDI-02 thresholds | — | — | — |
+| RES-12 | Menu version history: every accepted menu change kept as a version with evidence and retrieval time | A (roadmap, OC-3) | NS | 4 | EVD-03, INF-01 | Prior versions retrievable per establishment; current version identified; no version deleted (restore possible) | — | — | — |
+| RES-13 | Automatic expiration and revalidation: records past their evidence-class freshness limit are not presented as current and are queued for revalidation | A (roadmap, OC-3) | NS | 5 | RES-07, INT-15, U-16 | Test: expired record shows retrieval date and is queued; revalidation job outcome recorded; no expired record labeled current | — | — | — |
+| RES-14 | Submission intake: customer corrections, customer menu photographs and restaurant-submitted menus enter as candidates only, never served until verified | A (roadmap, OC-3) | NS | 7 | PART-01, PART-02, RES-06, SEC-04 | Unverified submissions never appear as menu items; verification outcome and evidence class recorded; abuse controls (rate limits, duplicate detection, moderation queue) tested | — | — | — |
 
 ### PAR — Parallel processing (§18)
 
@@ -288,10 +295,10 @@
 | PERF-16 | Maximum initial wait 15 s; then stop blocking and continue research in the background | A | PT | 1 | PERF-03 | No screen blocks > 15 s; research continues and results appear later | `index.tsx` (`MAX_BLOCKING_MS`), `food-store.ts` (inline budget ≤ 15 s) | Client limit implemented; background continuation on serverless limited to the inline budget until durable workers exist (PERF-03) | OC-2 |
 | PERF-17 | Session restore < 500 ms (same target as PERF-06) | A | IU | 1 | SES-02 | `session_restore_ms` < 500 ms on phone | `index.tsx` | 315–321 ms from navigation start (dev, headless desktop) | OC-2 |
 | PERF-18 | Prefetch menus on discovery, prioritized and bounded | A | IU | 1 | — | Lane first, then distance; ≤ 24 places, 4 concurrent, one request per chain | `index.tsx` (`PREFETCH_*`) | Implemented Phase 1 | OC-2 |
-| PERF-19 | Prioritized background research; predictive lunch-hour research | A | NS | 5 | PAR-03 | Queue priority and time-of-day prefetch measured | — | — | OC-2 |
+| PERF-19 | Prioritized background research; predictive lunch-hour research; intelligent research prioritization from aggregated demand, staleness, coverage gaps and cost (OC-3) | A | NS | 5 | PAR-03 | Queue priority and time-of-day prefetch measured; priority formula documented; share of customer opens served from pre-researched menus reported weekly (BI-03) | — | — | OC-2 |
 | PERF-20 | Continuous nationwide indexing; shared persistent menu intelligence across customers | A | NS | 5 | RES-09, INF-01 | Index grows unattended; every customer reads the same store | `food-store.ts` (shared rows) | Shared per database; no unattended indexer yet | OC-2 |
 | PERF-21 | Centralized chain menus with verified applicability; research once per chain | A | PT | 1 | CHN-04 | One research key per chain (`chain:<slug>`); applicability verified | `food-store.ts` (`researchKey`), `state-preload.ts` | Key shared; applicability pending (DEC-016) | OC-2 |
-| PERF-22 | Precomputed nutrition and GSG scores stored with menus | A | PT | 4 | — | Scores computed at write time, not per request | `menu-intel.ts` (`finish`) | Nutrition and tags computed at research time; scores computed on device | OC-2 |
+| PERF-22 | Precomputed nutrition, GSG scores and recommendation candidates stored with menus (OC-2, OC-3) | A | PT | 4 | — | Scores computed at write time, not per request | `menu-intel.ts` (`finish`) | Nutrition and tags computed at research time; scores computed on device | OC-2 |
 | PERF-23 | Intelligent cache management, durable queues, distributed workers, deduplication, independent scaling | A | PT | 5 | INF-*, PAR-* | Durable queue with dedup; workers scale separately from web | `food-store.ts` (dedup, negative cache, TTL by class) | In-instance dedup + DB lease; no durable queue | OC-2 |
 | PERF-24 | Cache-hit targets: national chains 99 %, frequent establishments 95 %, mature markets 90 % | A | NS | 6 | PERF-07 | Hit rates measured from `menu_cached_ms`/`menu_uncached_ms` counts per segment | `perf.ts` | Counters exist; segments and reporting pending | OC-2 |
 | PERF-25 | Five permanent priorities, in order: Accuracy, Speed, Simplicity, Reliability, Scalability | A | — | all | — | Decisions cite the order; accuracy is never traded for speed | — | Owner clarification OC-2 | OC-2 |
@@ -307,7 +314,7 @@
 | INF-05 | Independent research workers | A (design) / O (hosting) | NS | 5 | O-DEC-05 | Workers on owner-approved host | — | — | B-2 |
 | INF-06 | Automated scaling and CDN delivery | A | PT | 6 | — | Load-tested | Vercel | Vercel CDN exists | — |
 | INF-07 | Observability (metrics, logs, traces, errors) | A | NS | 3 | — | Dashboards per environment | — | — | P4-11 |
-| INF-08 | Backup and restoration, tested | A | NS | 4 | INF-01 | Restore drill recorded | — | — | P0-10 |
+| INF-08 | Backup and restoration, tested (DR objectives OPS-03) | A | NS | 4 | INF-01 | Restore drill recorded | — | — | P0-10 |
 | INF-09 | Compare alternatives and submit actual cost proposals | A | PT | 0 | — | Proposal with costs and free options | `GSG-DEPLOYMENT-GUIDE.md` §4, `GSG-ARCHITECTURE.md` §4 | This commit (initial) | B-1, B-2 |
 | INF-10 | Design for 20,000 simultaneous users | A | NS | 6 | TST-06 | Load test passes; no claim before | — | — | P6-08 |
 | INF-11 | Expansion path to 50,000 and 100,000 | A | NS | 6 | INF-10 | Documented path | — | — | P6-09 |
@@ -408,17 +415,17 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 
 | ID | Feature | Appr | Impl | Ph | Notes / evidence | Legacy |
 |---|---|---|---|---|---|---|
-| FEAT-01 | GSG Pick for Me | P | NS | 7 | — | — |
-| FEAT-02 | Maximum Gains | P | PT | 7 | `PRESETS` "gains" | — |
-| FEAT-03 | Budget Gains | P | PT | 7 | `PRESETS` "budget"; overlaps MIS-02 | — |
-| FEAT-04 | Emergency Fuel | P | NS | 7 | Definition needed | — |
-| FEAT-05 | Clean Fuel | P | NS | 7 | Definition needed | — |
-| FEAT-06 | Bulking Mode | P | NS | 7 | Overlaps MIS "Bulk Up" | — |
-| FEAT-07 | Smart Order (see SO-*) | A | DF | 7 | `smartAsk` invents modification (SO-02) | P5-08 |
-| FEAT-08 | Side-by-side meal comparison | P | NS | 7 | — | — |
-| FEAT-09 | Interactive meal optimizer | P | NS | 7 | — | — |
-| FEAT-10 | Family and group mode (see GRP-*) | A | NS | 7 | Intent flags only | P5-10 |
-| FEAT-11 | Fuel and food combinations | A | PT | 7 | `fuelCombos`; must use evidenced items (C-10) | P5-09 |
+| FEAT-01 | GSG Quick Pick: one tap returns one best meal for the active mission, budget and time (formerly "GSG Pick for Me") | A (roadmap, OC-3) | NS | 7 | Reuses ranking (SCR, FLT); no new scoring; result carries evidence label (OC-3) | — |
+| FEAT-02 | Maximum Gains | A (roadmap, OC-3) | PT | 7 | `PRESETS` "gains"; Mode definition must be logged before build (U-12); OC-3 | — |
+| FEAT-03 | Budget Gains | A (roadmap, OC-3) | PT | 7 | `PRESETS` "budget"; overlaps MIS-02; Mode definition must be logged before build (U-12); OC-3 | — |
+| FEAT-04 | Emergency Fuel | A (roadmap, OC-3) | NS | 7 | Definition needed; Mode definition must be logged before build (U-12); OC-3 | — |
+| FEAT-05 | Clean Fuel | A (roadmap, OC-3) | NS | 7 | Definition needed; Mode definition must be logged before build (U-12); OC-3 | — |
+| FEAT-06 | Bulking Mode | A (roadmap, OC-3) | NS | 7 | Overlaps MIS "Bulk Up"; Mode definition must be logged before build (U-12); OC-3 | — |
+| FEAT-07 | Smart Order (see SO-*) | A | DF | 7 | `smartAsk` invents modification (SO-02); OC-3 reaffirms | P5-08 |
+| FEAT-08 | Side-by-side meal comparison | A (roadmap, OC-3) | NS | 7 | Side-by-side nutrition, price, efficiency, score; unknown shown as "—" (OC-3) | — |
+| FEAT-09 | Interactive meal optimizer | A (roadmap, OC-3) | NS | 7 | Interactive optimization uses only evidenced items and add-ons (SO-02) (OC-3) | — |
+| FEAT-10 | Family and group mode (see GRP-*) | A | NS | 7 | Intent flags only; OC-3 reaffirms | P5-10 |
+| FEAT-11 | Fuel and food combinations — "Build My Meal": combine actual convenience-store products into qualifying meals (OC-3) | A | PT | 7 | `fuelCombos`; must use evidenced items (C-10); Only evidenced products at that establishment; shown as a labeled combination, never as one menu item (C-10, C-22) | P5-09 |
 | FEAT-12 | Open-now filtering | A | PT | 3 | UI toggle exists; hours data missing | — |
 | FEAT-13 | Kitchen hours | P | NS | 5 | — | — |
 | FEAT-14 | Truck-friendly establishments | P | NS | 7 | Data source needed | — |
@@ -429,12 +436,16 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 | FEAT-19 | Late-night recommendations | P | NS | 7 | — | — |
 | FEAT-20 | Favorites | A | PT | 4 | Local meal favorites (ACC-08) | P5-13 |
 | FEAT-21 | Recent recommendations | P | NS | 7 | — | — |
-| FEAT-22 | Offline functionality / last-known results | A (deferred) | NS | 7 | — | P5-15 |
-| FEAT-23 | GSG On My Route | D (gate) | NS | 7 | Route discovery gate | P6-10 |
+| FEAT-22 | Offline functionality / last-known results | A (roadmap, OC-3) | NS | 7 | Last-known results and saved menus usable offline, labeled with retrieval time; no new research offline (OC-3) | P5-15 |
+| FEAT-23 | GSG On My Route | A (roadmap, OC-3) / O (infrastructure) | NS | 7 | Route discovery gate; needs routing-provider approval and cost (FIN-01) | P6-10 |
 | FEAT-24 | Safe voice interaction | P | NS | 7 | Driver safety review needed | — |
 | FEAT-25 | Home-screen widgets | D (native) | NS | 8 | Native gate | — |
 | FEAT-26 | Low-data operation | P | NS | 6 | — | — |
 | FEAT-27 | All features reuse canonical food intelligence | A | — | all | — | — |
+| FEAT-28 | Get My Usual: one tap to the customer's own saved favorite meals that still have current, servable evidence | A (roadmap, OC-3) | NS | 4 | Builds on FEAT-20, ACC-08; meals whose evidence expired are shown as unavailable, never re-created. Not REJ-01 (C-20) | — |
+| FEAT-29 | Lunch Break Mode: recommendations that fit the remaining break time | A (roadmap, OC-3) | NS | 7 | Uses BT-02/BT-03 time model and CLS-01 Lunch lane; acceptance: total acquisition time ≤ remaining break; unknown time never counts as fitting | — |
+| FEAT-30 | GSG Anywhere: change location (GPS, town, ZIP, another state) while keeping permanent preferences and mission | A (roadmap, OC-3) | NS | 4 | Composes DISC-02…05, UX-03, UX-04, SES-02; test: switch location twice, preferences unchanged | — |
+| FEAT-31 | Personalized restaurant offers and optional notifications | A (roadmap, OC-3); activation O | NS | 8 | Opt-in only (ACC-10, CRM-03); offers labeled (PART-03, COM-04); off by default; no notification without consent | — |
 
 ### SO / GRP — Smart Order and Family/Group (§30, §31)
 
@@ -492,10 +503,10 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 | CRM-01 | Plan owner-controlled CRM (segmentation, lifecycle, engagement, retention, regional preferences, consent, subscriptions, campaigns, unsubscribe, suppression) | A (plan) | NS | 7 | ACC-* | Plan document | — | — | — |
 | CRM-02 | Separate transactional from promotional messages | A | NS | 4 | — | Separate streams and consent | — | — | — |
 | CRM-03 | No marketing without consent and owner approval | A | — | all | — | Consent record per message | — | — | — |
-| CDI-01 | Aggregated, deidentified market intelligence products | D | NS | 8 | CDI-02, O | Legal, privacy and owner approval | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| CDI-01 | Aggregated, deidentified market intelligence products — GSG Market Intelligence asset (BIZ-04) | A (roadmap, OC-3); activation O | NS | 8 | CDI-02, O | Legal, privacy and owner approval | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
 | CDI-02 | Minimum aggregation thresholds, access controls, re-identification protection | A (design) | NS | 7 | — | Threshold documented | — | U-18 | — |
 | CDI-03 | Never sell identifiable customer data, sensitive dietary profiles or precise location histories | A | — | all | — | Prohibition enforced in data access policy | — | — | — |
-| XB-01 | Preserve potential for Telos Forge / Iron Compass cross-brand intelligence, marketing, subscriptions, partnerships | D | NS | 8 | XB-02 | Separate approved framework | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| XB-01 | Preserve potential for Telos Forge / Iron Compass cross-brand intelligence, marketing, subscriptions, partnerships | A (roadmap, OC-3); consent-based; activation O | NS | 8 | XB-02 | Separate approved framework | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
 | XB-02 | Separate permissions and consent records per brand | A | — | all | — | Per-brand consent | — | — | — |
 | XB-03 | No automatic transfer of identifiable GSG records to other brands | A | — | all | — | Enforced | — | — | — |
 | XB-04 | Registration is not blanket consent | A | — | all | — | Consent is granular | — | — | — |
@@ -506,10 +517,10 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 |---|---|---|---|---|---|---|---|---|---|
 | ADM-01 | Plan secure private owner command center (accounts, CRM, analytics, consent, coverage, workers, queues, success rates, integrity, corrections, security, costs, performance, deployment, requirements, revenue, restaurant accounts) | A (plan) | NS | 7 | SEC-09 | Plan; then build | — | — | P6-03 |
 | ADM-02 | Owner-controlled | A | — | all | — | Owner-held credentials | — | — | P6-03 |
-| PART-01 | Future: verified restaurant accounts, ownership verification, menu/nutrition submissions, corrections, promotions, exclusive meals, GSG Approved, ordering integrations, aggregated intelligence | D | NS | 8 | — | Approval | — | — | P5-14 |
-| PART-02 | Corrections and verified photo submissions | A | NS | 7 | — | Moderated submission flow | — | — | P5-14 |
+| PART-01 | Future: verified restaurant accounts, ownership verification, menu/nutrition submissions, corrections, promotions, exclusive meals, GSG Approved, ordering integrations, aggregated intelligence (OC-3: verified restaurant-submitted menus; intake RES-14; memberships COM-02) | A (roadmap, OC-3); activation O | NS | 8 | — | Approval | — | — | P5-14 |
+| PART-02 | Corrections and verified photo submissions — customer-submitted menu corrections and menu photographs (OC-3); intake RES-14 | A | NS | 7 | — | Moderated submission flow | — | — | P5-14 |
 | PART-03 | No paid placements without approval; sponsored never presented as independent recommendation | A | — | all | — | Disclosure labels | — | — | — |
-| MON-01 | Evaluate monetization options (paid download, premium, restaurant subscriptions, disclosed sponsorship, partnerships, offers, referrals, fleet, gyms, aggregated intelligence, APIs, white-label, branded products) | D | NS | 8 | O | Evaluation report | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
+| MON-01 | Evaluate monetization options (paid download, premium, restaurant subscriptions, disclosed sponsorship, partnerships, offers, referrals, fleet, gyms, aggregated intelligence, APIs, white-label, branded products). Per-line build requirements: COM-01…COM-11 | A (roadmap, OC-3); pricing and activation O | NS | 8 | O | Evaluation report | `GSG-COMMERCIAL-STRATEGY.md` | — | — |
 | MON-02 | No pricing or data-sharing arrangement is approved | A | — | all | — | — | — | — | — |
 | REL-01 | Commercial mobile release | D | NS | 8 | ENV-09 | Owner approval | — | — | P6-11 |
 | REL-02 | Native packaging (approval gate) | D | NS | 8 | O | Owner approval; developer accounts | — | — | P6-11, B-5 |
@@ -564,6 +575,8 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 | FIN-04 | Prevent repeated work and duplicate spending | A | PT | 1 | PAR-04 | Single-flight across instances | `food-store.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): per-chain shared key, in-flight dedup, negative cache; cross-instance single-flight via DB lease only | P3-04 |
 | FIN-05 | Cost reports: estimated, measured, monthly, scaling, free alternatives, risks | A | PT | 0 | — | Report per proposal | `GSG-DEPLOYMENT-GUIDE.md` §4 | Initial (estimates marked unverified) | — |
 | FIN-06 | Prior estimates are not proof of actual cost | A | — | all | — | — | — | — | — |
+| FIN-07 | Infrastructure spending limits: hard caps per paid service with alerts and automatic stop or degrade | A (roadmap, OC-3) | NS | 3 | FIN-01, OPS-06, U-22 | Alert at 50/80/100 % of each owner-set cap; at 100 % the paid path stops and free paths continue; test with a simulated cap | — | — | — |
+| FIN-08 | Cost-per-customer monitoring | A (roadmap, OC-3) | NS | 6 | FIN-03, ANL-01, BI-04 | Monthly cost per active customer and per verified menu computed from measured bills, labeled measured or estimated (BI-02) | — | — | — |
 
 ### ENG — Engineering quality (§44)
 
@@ -597,14 +610,91 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 
 ---
 
-## 3. Summary counts (v2)
+### OPS — Operational resilience (OC-3 §1)
 
-| Approval | Count (approx.) |
+Extends PAR, INF and GOV. No paid infrastructure is implied: each row is designed first and activated only with owner approval (FIN-01).
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| OPS-01 | Worker failure recovery: jobs from a failed or stopped worker resume automatically | A (roadmap, OC-3) | NS | 5 | PAR-04, INF-05 | Test: kill a worker mid-job; its lease expires and another worker completes the job; no duplicate spend (FIN-04) | — | — | — |
+| OPS-02 | Infrastructure redundancy: no single instance whose loss stops customer search | A (roadmap, OC-3) / O (purchase) | NS | 6 | INF-04, PAR-03 | Failure test of each component; customer search keeps working (degraded allowed, labeled) | — | — | — |
+| OPS-03 | Database disaster recovery with defined RPO and RTO | A (roadmap, OC-3) | NS | 4 | INF-01, INF-08, U-19, U-20 | Restore drill recorded; measured data loss ≤ RPO and recovery time ≤ RTO | — | — | — |
+| OPS-04 | Automated deployment rollback on failed health checks | A (roadmap, OC-3) | NS | 6 | GOV-13, OPS-06 | Test: deliberately failing deployment is rolled back automatically; time to rollback recorded | — | — | — |
+| OPS-05 | Peak-hour capacity (lunch peaks) | A (roadmap, OC-3) | NS | 6 | INF-06, INF-10, TST-06, RES-I02 | Load test at forecast peak passes PERF-01…04 targets | `scripts/load/*` | — | — |
+| OPS-06 | Automated health monitoring and alerting | A (roadmap, OC-3) | NS | 3 | INF-07, U-23 | Health checks for site, discovery, menu reads, research queue and spend; alert delivered to the owner within 5 min of a failed check (test) | — | — | — |
+| OPS-07 | Emergency administrative controls: owner can pause research, paid providers, AI and new deployments | A (roadmap, OC-3) | NS | 3 | SEC-09, ADM-02 | Each control takes effect within 60 s without a deploy; every use audit-logged (SEC-10) | — | — | — |
+| OPS-08 | Feature-level kill switches | A (roadmap, OC-3) | NS | 3 | — | Every customer-facing feature beyond core search can be disabled by configuration without a deploy; disabled features disappear cleanly (test) | — | — | — |
+| OPS-09 | Infrastructure and data portability: no lock-in that prevents moving hosts | A (roadmap, OC-3) | PT | 4 | INF-01 | Full data export and import into a fresh Postgres verified; no host-specific API on the critical path without an adapter | `src/lib/db.ts` (Neon or PGLite) | Standard Postgres SQL only | — |
+
+### COM — Commercial foundations (OC-3 §4)
+
+Approved as roadmap. **Actual pricing, paid infrastructure, data-sharing arrangements and commercial activation require separate owner approval** (MON-02, FIN-01). Foundations may be designed; nothing is activated.
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| COM-01 | Premium memberships: entitlement model separating free and premium features | A (roadmap, OC-3); pricing and activation O | NS | 8 | ACC-01, MON-02 | Entitlement checks server-side; core accurate search stays free unless the owner decides otherwise | — | — | — |
+| COM-02 | Restaurant memberships | A (roadmap, OC-3); activation O | NS | 8 | PART-01 | Membership never changes GSG scores or ranking (C-21) | — | — | — |
+| COM-03 | Exclusive GSG meals | A (roadmap, OC-3); activation O | NS | 8 | PART-01, RES-14 | Exclusive meals need verified restaurant evidence; labeled as partner items (C-21) | — | — | — |
+| COM-04 | Disclosed sponsored offers | A (roadmap, OC-3); activation O | NS | 8 | PART-03 | Every sponsored item labeled "Sponsored"; never placed inside independent rankings (C-21) | — | — | — |
+| COM-05 | Authorized food intelligence APIs | A (roadmap, OC-3); activation O | NS | 8 | EVD-04, LEG-09, SEC-07 | Only data GSG has rights to redistribute; keys, quotas and audit logs; no personal data | — | — | — |
+| COM-06 | Corporate wellness programs | A (roadmap, OC-3); activation O | NS | 8 | CDI-02, CDI-03 | Employer receives aggregated data only, above CDI-02 thresholds (C-23) | — | — | — |
+| COM-07 | Fleet memberships | A (roadmap, OC-3); activation O | NS | 8 | CDI-02, CDI-03 | Same reporting limits as COM-06 (C-23) | — | — | — |
+| COM-08 | Gym partnerships | A (roadmap, OC-3); activation O | NS | 8 | XB-02 | Partner receives no identifiable data without per-partner consent | — | — | — |
+| COM-09 | Authorized ordering referrals | A (roadmap, OC-3); activation O | NS | 8 | FEAT-17, UX-09 | Only authorized ordering partners; referral disclosed; ranking unaffected | — | — | — |
+| COM-10 | White-label applications | A (roadmap, OC-3); activation O | NS | 8 | BIZ-02, LEG-03 | Shared food intelligence; customer data separated per white-label tenant (BIZ-06) | — | — | — |
+| COM-11 | Branded merchandise | A (roadmap, OC-3); activation O | NS | 8 | LEG-02 | Trademark position confirmed before sale | — | — | — |
+
+### BIZ — Business assets (OC-3 §5)
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| BIZ-01 | GSG Application: the customer product (web, later native) | A | PT | all | UX-*, REL-* | — (framing; measured through BI-03) | `src/routes/*` | Current app | — |
+| BIZ-02 | GSG Food Intelligence: the verified establishment, menu, evidence and nutrition knowledge base | A | PT | 4 | INF-01, EVD-03 | Coverage, accuracy and freshness reported (BI-03) | `src/lib/*` | Partial | — |
+| BIZ-03 | GSG Customer Network: consented customer accounts, preferences and engagement | A | NS | 4 | ACC-*, CRM-* | Consent recorded per purpose (XB-04) | — | — | — |
+| BIZ-04 | GSG Market Intelligence: aggregated, deidentified insight products (= CDI-01) | A (roadmap); activation O | NS | 8 | CDI-01, CDI-02 | See CDI-01 | — | — | — |
+| BIZ-05 | Feedback loop: aggregated demand drives research prioritization, which improves recommendations, retention and commercial value | A (roadmap, OC-3) | NS | 5 | PERF-19, RES-11, BI-03 | Measured: share of demand-driven research jobs and change in cache-hit and search-success rates | — | — | — |
+| BIZ-06 | Data separation between assets: personal data stays in the Customer Network; Food Intelligence holds no personal data; Market Intelligence receives only aggregates | A | — | all | CDI-02, CDI-03, XB-03 | Schema and access review: no personal fields in food-intelligence tables; aggregation threshold enforced at export | — | — | — |
+
+### LEG — Legal and intellectual property (OC-3 §6)
+
+GSG engineering prepares inventories and drafts; **items marked counsel require professional legal review** before reliance. Not legal advice. Detail: `GSG-LEGAL-COMPLIANCE.md`.
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| LEG-01 | Legal and IP workstream with a list of matters requiring professional legal review | A (roadmap, OC-3) | PT | 3 | — | `GSG-LEGAL-COMPLIANCE.md` lists each matter, status and whether counsel is needed | `GSG-LEGAL-COMPLIANCE.md` | This commit (initial) | — |
+| LEG-02 | Trademark protection for "Gas Station Gains", "GSG" and "GAINS ON THE MOVE" | O | NS | 7 | — | Clearance search and filing decision by owner with counsel | — | counsel | — |
+| LEG-03 | Intellectual property ownership, including work produced by contractors and AI-assisted development | O | NS | 3 | — | Ownership position documented and confirmed by counsel | — | counsel | — |
+| LEG-04 | Source-code ownership and third-party license inventory | A (roadmap, OC-3) | NS | 3 | — | Generated license inventory of all dependencies; incompatible licenses = 0 | `package.json` | — | — |
+| LEG-05 | Privacy policy | A (roadmap, OC-3) | NS | 3 | SEC-11, ANL-04 | Published policy matches actual data collection (data inventory); counsel review before accounts launch | — | counsel | — |
+| LEG-06 | Terms of service | A (roadmap, OC-3) | NS | 3 | — | Published terms; counsel review | — | counsel | — |
+| LEG-07 | Nutrition estimation disclosures | A (roadmap, OC-3) | PT | 3 | NUT-03, BT-04 | Every estimated value labeled in UI; disclosure page linked from results | `src/routes/index.tsx` | Estimate labels exist (Phase 1) | — |
+| LEG-08 | Allergy disclosures: GSG never states a meal is allergen-free without establishment evidence | A (roadmap, OC-3) | NS | 3 | GRP-04 | Disclosure shown wherever dietary filters appear; counsel review | — | counsel | — |
+| LEG-09 | Commercial data governance (who may receive which data, under which consent) | A (roadmap, OC-3) | NS | 7 | CDI-02, CDI-03, XB-02, BIZ-06 | Written policy approved by owner and counsel before any data product | `GSG-COMMERCIAL-STRATEGY.md` | counsel | — |
+| LEG-10 | Apple App Store compliance | A (roadmap, OC-3) | NS | 8 | REL-02 | Review guideline checklist completed before submission | — | — | — |
+| LEG-11 | Google Play compliance | A (roadmap, OC-3) | NS | 8 | REL-02 | Policy checklist and data-safety form completed before submission | — | — | — |
+| LEG-12 | Children's privacy and family functionality | A (roadmap, OC-3) | NS | 7 | GRP-03, ACC-13 | No accounts for children under the applicable age; family mode collects no child personal data; counsel review | — | counsel | — |
+| LEG-13 | Menu data and source usage rights (= EVD-04) and image and logo rights (= IMG-06) | O | NS | 1 | EVD-04, IMG-06 | Tracked under EVD-04 and IMG-06 | — | counsel | — |
+
+### BI — Command center metrics (OC-3 §7)
+
+Extends ANL and ADM-01. Every metric is labeled **measured**, **estimated** or **projected**.
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| BI-01 | Metric catalog: each metric has a definition, formula, data source and refresh interval | A (roadmap, OC-3) | NS | 7 | ANL-01, ADM-01 | Catalog document covers every BI-03/BI-04 metric | `GSG-ANALYTICS-AND-PRIVACY.md` §8 | This commit (initial list) | — |
+| BI-02 | Distinguish measured results from projections | A | — | all | — | Every reported number carries measured / estimated / projected and its date | — | — | — |
+| BI-03 | Operational and product metrics: time to first recommendation, menu loading latency, verified cache-hit rate, geographic coverage, menu accuracy, search success and abandonment, research efficiency, infrastructure utilization, directions and ordering engagement, retention | A (roadmap, OC-3) | PT | 7 | PERF-07, ANL-01, U-21 | Dashboard shows each with p50/p95 where relevant | `index.tsx` (`window.__gsgPerf` timing marks) | Client timing marks only (Phase 1) | — |
+| BI-04 | Financial metrics: cost per verified menu, cost per active customer, CAC, LTV, free-to-paid conversion, revenue, operating expenses | A (roadmap, OC-3) | NS | 7 | FIN-08, COM-01 | Computed from measured bills and revenue; projections labeled | — | — | — |
+
+## 3. Summary counts (v2.2, counted from §2)
+
+| Approval | Rows |
 |---|---|
-| Approved (incl. policies and conditional) | ≈ 225 |
-| Proposed | ≈ 30 |
-| Deferred | ≈ 10 |
-| Owner decision | ≈ 8 |
+| Approved (incl. policies, conditional and design-only) | 396, of which 62 are "A (roadmap, OC-3)" (approved for the roadmap; activation, pricing or purchase may still need an owner decision) |
+| Proposed | 22 |
+| Deferred | 5 |
+| Owner decision | 9 |
+| **Total rows in §2** | **432** |
 
 Implementation status among buildable rows (policies excluded), after Phase 1: `TS` rows now include most of INT, SEC-01/02/03/05, EVD-01/02, NUT-03, SO-02, DISC-09, ENG-01…05 (tested offline with automated evidence; see each row). Live behaviour (discovery, research, speed on a phone) is not yet verified. No row is `BV` or `OV`. Before Phase 1: `TS` 1 (DISC-04).
 
@@ -647,6 +737,10 @@ Implementation status among buildable rows (policies excluded), after Phase 1: `
 | C-17 | Directive §46 places "Grok decoupling" in Phase 2, but the grok.com script is a third-party script on every page (security) | Proposed: remove the script in Phase 1 as a security fix if owner agrees (O-DEC-09). |
 | C-18 | Template auth uses Grok's auth broker; directive requires Google/Apple auth and no Grok dependency | Replace with owner-controlled OAuth (ACC-15). |
 | C-19 | Earlier wording ("independent of Grok", "no Grok dependency") could be read as banning AI entirely | **Resolved by owner clarification OC-1 (DEC-014):** AI is permitted as an optional, isolated, budgeted background tool; it may never be a dependency of customer functionality. Platform/agent dependencies are still removed (AI-14). |
+| C-20 | OC-3 "Get My Usual" vs REJ-01 (cuisine-template "usual orders") | Different things. Get My Usual = the customer's own saved meals with current evidence (FEAT-28). Template usual orders stay rejected (DEC-021). |
+| C-21 | Exclusive meals, restaurant memberships and offers vs PART-03 / independent ranking | Paid or partner status never changes scores or ranking; always labeled (COM-02…04, DEC-021). |
+| C-22 | Build My Meal vs FLT-03 / C-10 (no combining meals to satisfy criteria) | Combinations of evidenced products shown as labeled combinations; they do not satisfy strict single-meal filters unless the owner decides otherwise. |
+| C-23 | Corporate wellness and fleet reporting vs CDI-03 | Organizations receive aggregates above CDI-02 thresholds only; no individual reports without the individual's explicit consent. |
 
 ### 5.2 Unresolved numerical definitions (owner review; not invented)
 
@@ -670,6 +764,11 @@ Implementation status among buildable rows (policies excluded), after Phase 1: `
 | U-16 | Cache TTLs per evidence class and revalidation cadence | 14 d / 2 d / 6 h |
 | U-17 | Chain "10 or more locations in state" data source | static list |
 | U-18 | Minimum aggregation threshold for commercial intelligence (k-anonymity) | none |
+| U-19 | Database recovery point objective (RPO) | none |
+| U-20 | Database recovery time objective (RTO) | none |
+| U-21 | Menu accuracy audit method and sample size | none |
+| U-22 | Spend cap amounts per paid service | none (no paid service active) |
+| U-23 | Health alert thresholds and owner alert channel | none |
 
 ## 6. Crosswalk
 
@@ -806,6 +905,72 @@ v1 blockers B-1…B-6 → INF-01, INF-05, RES-06, TST-06, REL-02, ENV-06.
 | 47 | Execution and continuity | GOV-08…10, GOV-16 |
 | 48 | Immediate assignment | `GSG-DEVELOPMENT-STATUS.md` §2 |
 | OC-1 | Owner clarification: AI independence and commercial scalability | AI-01…AI-14; also INT-25, RES-01, FIN-01, INF-10/11, TST-06 |
+| OC-2 | Owner clarification: menu loading speed | PERF-10…25 |
+| OC-3 | Owner directive: expanded development roadmap | §6.3 |
+
+### 6.3 OC-3 items → IDs (reconciled; existing requirements reused, not duplicated)
+
+| OC-3 item | IDs |
+|---|---|
+| §1 Worker failure recovery | OPS-01 (extends PAR-04) |
+| §1 Infrastructure redundancy | OPS-02 |
+| §1 Database disaster recovery | OPS-03 (extends INF-08) |
+| §1 Automated deployment rollback | OPS-04 (extends GOV-13) |
+| §1 Infrastructure spending limits | FIN-07 |
+| §1 Cost-per-customer monitoring | FIN-08 |
+| §1 Peak-hour capacity | OPS-05 |
+| §1 Automated health monitoring | OPS-06 (extends INF-07) |
+| §1 Emergency administrative controls | OPS-07 |
+| §1 Feature-level kill switches | OPS-08 |
+| §1 Infrastructure and data portability | OPS-09 |
+| §2 Website platform fingerprinting | RES-I06 (existing) |
+| §2 Shared ingredient intelligence | RES-I09 (existing) |
+| §2 Incremental menu change detection | RES-I08 (existing), CHN-03 |
+| §2 Predictive geographical research | RES-I01 (existing) |
+| §2 Regional demand forecasting | RES-11 (uses RES-I03) |
+| §2 Historical source performance | RES-I07, RES-I15 (existing) |
+| §2 Menu version history | RES-12 |
+| §2 Intelligent research prioritization | PERF-19 (existing, extended) |
+| §2 Automatic expiration and revalidation | RES-13 (uses RES-07, U-16) |
+| §2 Customer-submitted corrections and photographs | PART-02 (existing), RES-14 |
+| §2 Verified restaurant-submitted menus | PART-01 (existing), RES-14 |
+| §2 Self-optimizing research strategies | RES-I05 (existing, extended) |
+| §2 Precomputed nutrition and recommendations | PERF-22, RES-I10 (existing) |
+| §3 GSG Quick Pick | FEAT-01 (renamed) |
+| §3 Get My Usual | FEAT-28 (C-20) |
+| §3 Lunch Break Mode | FEAT-29 |
+| §3 Build My Meal | FEAT-11 (C-22) |
+| §3 My Gains | DASH-01…06 |
+| §3 GSG Anywhere | FEAT-30 |
+| §3 Personalized offers and notifications | FEAT-31 |
+| §3 Smart Order | FEAT-07, SO-01…02 |
+| §3 Family and group mode | FEAT-10, GRP-01…04 |
+| §3 Meal comparison | FEAT-08 |
+| §3 Interactive meal optimization | FEAT-09 |
+| §3 Emergency Fuel, Maximum Gains, Budget Gains, Clean Fuel, Bulking Mode | FEAT-04, FEAT-02, FEAT-03, FEAT-05, FEAT-06 |
+| §3 Offline functionality | FEAT-22 |
+| §3 Route-based recommendations | FEAT-23 (infrastructure gate) |
+| §3 Simple primary interface | UX-01, UX-05, GOV-17 |
+| §3 Optional recording never mandatory | DASH-02, DASH-05 |
+| §4 Premium memberships | COM-01 |
+| §4 Restaurant memberships | COM-02, PART-01 |
+| §4 Exclusive GSG meals | COM-03 |
+| §4 Disclosed sponsored offers | COM-04, PART-03 |
+| §4 Aggregated market intelligence | CDI-01, BIZ-04 |
+| §4 Authorized food intelligence APIs | COM-05 |
+| §4 Corporate wellness | COM-06 |
+| §4 Fleet memberships | COM-07 |
+| §4 Gym partnerships | COM-08 |
+| §4 Authorized ordering referrals | COM-09, FEAT-17 |
+| §4 White-label applications | COM-10 |
+| §4 Branded merchandise | COM-11 |
+| §4 Telos Forge / Iron Compass (consent-based) | XB-01…04 |
+| §4 Separate approval for pricing, paid infrastructure, data sharing, activation | MON-02, FIN-01 |
+| §5 Four assets, feedback loop, separation | BIZ-01…06 |
+| §6 Legal and IP | LEG-01…13 (menu data rights EVD-04; image and logo rights IMG-06) |
+| §7 Command center metrics | BI-01…04, ANL-01, ADM-01, PERF-07 |
+| §8 Feature evaluation standard | GOV-17 |
+| Closing: no delay to critical work | GOV-18 |
 
 ## 7. Original 76-section directive
 
