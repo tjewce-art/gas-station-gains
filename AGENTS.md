@@ -44,8 +44,15 @@
 - Never claim a test passed unless it ran and passed. Never claim performance without measurement.
 - Never claim work continues after a session ends.
 
-**Platform independence**
-- No new dependency on Grok, Claude or any agent platform at runtime.
+**Platform and AI independence** (owner clarification OC-1, AI-01…14)
+- No runtime dependency on Grok, Claude or any agent platform.
+- Core customer functionality must work with every AI service down.
+- No customer request may trigger an AI call, synchronously or as a side job.
+- AI is allowed only in isolated background workers, behind a provider-agnostic interface. Each AI workload needs:
+  - a durable budget, queue, concurrency limit, circuit breaker and fallback;
+  - measured advantage over deterministic methods;
+  - owner approval if paid.
+- AI output is a candidate, never evidence. AI spend must not scale with customer traffic.
 
 ## 3. Engineering workflow
 

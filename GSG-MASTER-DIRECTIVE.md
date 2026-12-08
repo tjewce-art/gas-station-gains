@@ -700,3 +700,42 @@ Do not substitute fabricated functionality for incomplete implementation.
 The objective is a reliable, commercially valuable, nationwide mobile application.
 
 GAS STATION GAINS — GAINS ON THE MOVE.
+
+---
+
+# Owner clarifications (later owner decisions; take precedence over the directive text above)
+
+## OC-1 (2026-12-08). AI independence and commercial scalability
+
+Preserved verbatim. Tracked as register domain **AI** (AI-01…AI-14) and decision DEC-014.
+
+> OWNER CLARIFICATION — AI INDEPENDENCE AND COMMERCIAL SCALABILITY
+>
+> The objective is not to prohibit all AI technology.
+>
+> The objective is to ensure that AI never becomes a bottleneck to GSG's commercial growth, performance, reliability or profitability.
+>
+> GSG must be architected to support 50,000–100,000 or more customers without being constrained by AI subscriptions, token limits, inference latency, API rate limits, provider outages or excessive per-customer AI costs.
+>
+> Core customer-facing functionality must operate independently of external AI services.
+>
+> Use conventional software, shared databases, deterministic algorithms, caching, distributed workers and scalable infrastructure wherever appropriate.
+>
+> AI-assisted processing may be considered for background research, difficult menu extraction, OCR, data enrichment or other specialized tasks where it provides a measurable advantage.
+>
+> However:
+>
+> - AI must never be a mandatory dependency for core customer functionality.
+> - AI outages must not take GSG offline.
+> - Customer searches must not require individual AI requests.
+> - Previously researched information must be shared across customers.
+> - Optional AI workloads must be isolated from customer-facing infrastructure.
+> - AI processing must have controlled budgets, queues, concurrency limits and fallback behavior.
+> - Any paid AI service requires owner approval.
+> - Scaling customer traffic must not automatically produce proportional AI expenditure.
+>
+> Design GSG so customer traffic and research workloads can scale independently.
+>
+> Preserve this as a permanent architectural requirement and verify it through load testing and simulated AI provider outages.
+>
+> AI is an optional engineering advantage, not a commercial dependency.

@@ -19,7 +19,12 @@ Skip stages that don't apply and log the reason (RES-03).
 | 5 | Deep background research | none durable | Workers needed (PAR-03) |
 | (LLM) | Candidate source discovery only | `grok-menu.ts` (xAI) | Evidence labels trusted (D7); platform dependency; paid |
 
-**LLM rule:** a language model may only propose candidate URLs. Each candidate must pass the identity verification (§4) and extraction validation (§5) like any other source. Model text is never stored as evidence.
+**AI rules (OC-1, AI-01…14):**
+- AI never runs in a customer request; it runs only in isolated background workers with a durable budget, queue, concurrency limit, circuit breaker and deterministic fallback.
+- It is adopted per task (e.g. difficult extraction, OCR, enrichment) only after a benchmark shows a measurable advantage (AI-09).
+- Paid providers need owner approval.
+
+**LLM rule:** a language model may only propose candidate URLs or candidate extracted items. Each candidate must pass the identity verification (§4) and extraction validation (§5) like any other source. Model text is never stored as evidence.
 
 ## 3. Evidence classes (EVD-01) and identifier mapping
 

@@ -50,6 +50,24 @@ Observability: metrics, logs, traces per environment
 - **Fast vs deep.** Fast-lane jobs are bounded by the 15 s customer budget; deep jobs run unattended (PAR-05).
 - **No platform coupling.** No Grok, Claude or agent-platform runtime dependencies (ENG-08).
 
+## 2a. AI independence and independent scaling (permanent; OC-1, register AI-01…14)
+
+```
+CUSTOMER TIER (scales with traffic)              RESEARCH TIER (scales with research backlog)
+Vercel functions: search, place, filters          Workers: deterministic research (fast + deep lanes)
+  - read shared Postgres / cache only               - write evidenced results to shared Postgres
+  - enqueue research jobs (deduped per place)  ──▶  Optional AI workers (separate deployable)
+  - NO AI client, NO AI credentials                   - own queue, durable budget, concurrency cap,
+  - degrade to "researching" / cached data            - circuit breaker, timeout, fallback = deterministic
+                                                       or INSUFFICIENT; output = candidates → validators
+```
+
+**Rules:**
+- **Customer requests never wait on research workers.** They return shared data plus a bounded fast-lane attempt, using deterministic methods only.
+- **Research jobs are keyed by establishment, not by request.** 1,000 customers asking about one place create at most one job. AI cost therefore tracks the number of *uncovered establishments*, not traffic (AI-07).
+- **Failure isolation.** Stopping the whole research tier, or all AI providers, leaves search working on shared data (AI-03, AI-12).
+- **Current gap.** `loadPlaceMenu` calls xAI inside the customer request when `XAI_API_KEY` is set (`menu-intel.ts:756`, `menu-stages.ts:223`). Phase 1 removes AI from this path (WI 1.6).
+
 ## 3. Migration path (repair, not rebuild)
 
 | Phase | Change |

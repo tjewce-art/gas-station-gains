@@ -17,7 +17,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 |---|---|---|---|
 | `DATABASE_URL` | Postgres (Neon) | Possibly | Also triggers migrations during build |
 | `GOOGLE_PLACES_API_KEY` | Google discovery | **Yes** | Must stay unset without owner approval |
-| `XAI_API_KEY` | Grok source discovery | **Yes** | To be removed (Grok independence) |
+| `XAI_API_KEY` | Grok source discovery | **Yes** | Must not exist in customer-facing environments (AI-05). Future AI only in isolated workers, with owner approval |
 | `GSG_DAILY_RESEARCH_BUDGET_USD`, `GSG_ESTIMATED_USD_PER_RESEARCH` | Spend guard | — | Non-durable today |
 | `VITE_AUTH_ENABLED` | Template auth flag | — | false |
 | `VITE_GROK_EXTENSIONS` | `0` disables the grok.com script | — | Default injects the script |

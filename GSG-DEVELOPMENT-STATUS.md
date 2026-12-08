@@ -13,7 +13,8 @@
 |---|---|---|---|---|
 | M0 | 2026-12-08 | Read-only technical audit | (in `b84ea66`) | `GSG-INITIAL-TECHNICAL-AUDIT.md` |
 | M1 | 2026-12-08 | Preservation: audit, preservation report, history bundle | `b84ea66` | Archive tag blocked (403); bundle on GitHub |
-| M2 | 2026-12-08 | §48 documentation: directive, register v2, crosswalk, specs, standards, test register, Phase 1 plan, beta proposal, owner decisions | commit containing this file | Documentation only; no code changes |
+| M2 | 2026-12-08 | §48 documentation: directive, register v2, crosswalk, specs, standards, test register, Phase 1 plan, beta proposal, owner decisions | `885df95` | Documentation only; no code changes |
+| M3 | 2026-12-08 | Owner clarification OC-1 (AI independence) preserved; register AI-01…14, DEC-014, TST-AI-01…07; Phase 1 WI 1.6 widened | commit containing this row | Documentation only |
 
 ## 2. §48 assignment checklist
 
@@ -47,7 +48,7 @@
 | 1.3 | Evidence classes: rename to five classes with mapping; healthyfastfood → `SECONDARY_SOURCED`; remove "official" from scraped/third-party paths | `menu-intel.ts` (495–622), `menu-stages.ts`, `grok-menu.ts:146`, UI labels | EVD-01/02, INT-16 | TST-INT-03/04 | Classification table tests pass |
 | 1.4 | Extraction validation: reject script/style/JSON/code tokens; require menu context. Fixture corpus from the 22 contaminated pages (copied as test fixtures) | `menu-stages.ts:66` | INT-05, INT-17 | TST-INT-05 | 0 items from fixtures; legitimate fixtures still extract |
 | 1.5 | Identity verification for every source (domain match / name + locality / verified chain scope); stop accepting unrelated DDG results | `source-discovery.ts:12,65`, `menu-stages.ts` (`chooseBest`) | INT-06, INT-18 | TST-INT-06 | Audit D6 cases rejected |
-| 1.6 | LLM output becomes candidate URLs only, then validated; disabled unless explicitly enabled | `grok-menu.ts:129-146` | INT-25 | TST-INT-07 | No stored evidence originates from model text |
+| 1.6 | Remove every AI call from the customer request path (`researchWithGrok` in `researchPlace`; Grok URL search in `researchStaged`). Preserve the code for a future background worker; its output becomes candidates only | `menu-intel.ts:756-765`, `menu-stages.ts:223-234`, `grok-menu.ts:129-146` | AI-02, AI-03, AI-10, INT-25 | TST-INT-07, TST-AI-01, TST-AI-02, TST-AI-03 | 0 AI calls from customer functions with a key set; customer flow passes with AI endpoints failing |
 | 1.7 | Remove cuisine-template path (`USUAL`); move to archive | `menu-intel.ts:144-492` | INT-02, INT-20 | TST-INT-08 | No code path returns template items |
 | 1.8 | Unknown ≠ 0: null + status for missing macros and prices | `menu-intel.ts:511`, `menu-stages.ts` (`toOrders`), `rank.ts` null handling | NUT-03, NUT-02 | TST-INT-09 | Missing values null; UI shows "unknown" |
 | 1.9 | Server-side identity: `loadPlaceMenu` takes `{provider, ref, lat, lng}`; server re-resolves via its discovery result for that area (cached) or provider lookup; ignores client name/website; cache key from server identity | `nearby.ts:50-54`, `discovery.ts`, `food-store.ts` | INT-21, DIR-04, SEC-01, SEC-05 | TST-INT-10 | Forged website/name has no effect |

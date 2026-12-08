@@ -4,7 +4,7 @@
 |---|---|
 | Status | **The single authoritative requirements register.** No other register may be created. |
 | Version | 2.0, 2026-12-08 (replaces the 72-row v1; v1 preserved verbatim at `archive/historical/GSG-REQUIREMENTS-REGISTER.legacy-72-rows.md`) |
-| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
+| Sources | `GSG-MASTER-DIRECTIVE.md` (§ numbers below) and its owner clarifications (OC-1: AI independence); legacy v1 rows (P0-01…P6-11); `GSG-INITIAL-TECHNICAL-AUDIT.md` (findings D1–D13, S1–S9); preserved README and early registers (`archive/`). The original 76-section directive has **not** been recovered (§7). |
 | Status basis | Implementation status reflects the **verified audit at `536dbfd`**, not earlier claims. Where v1 said "Implemented" but the audit found a defect, status here is `DF`. |
 | Maintenance | Update in the same commit as the code or decision that changes a row. Record the evidence (commit, test ID or report). Owner decisions go to `GSG-DECISION-LOG.md` and are referenced here. |
 
@@ -184,7 +184,7 @@
 | INT-22 | Evidence validation before publication | A | NS | 1 | EVD-03 | Publish step rejects unvalidated items | — | — | — |
 | INT-23 | Regression test for every discovered failure (D1–D13) | A | NS | 1 | ENG-05 | One test ID per finding in the test register | `GSG-TEST-REGISTER.md` | Planned | — |
 | INT-24 | Enforce integrity at ingestion, storage, retrieval and presentation (not UI hiding) | A | NS | 1 | — | Tests at each layer | — | — | — |
-| INT-25 | Model-asserted (LLM) evidence labels are never accepted as evidence | A | DF | 1 | — | LLM output accepted only as candidate URLs that pass INT-18 | `grok-menu.ts` | Audit D7 | — |
+| INT-25 | Model-asserted (LLM) evidence labels are never accepted as evidence (see AI-10) | A | DF | 1 | — | LLM output accepted only as candidate URLs that pass INT-18 | `grok-menu.ts` | Audit D7 | — |
 | INT-26 | Customer copy must be true | A | DF | 1 | INT-12 | "Nothing is filled in" etc. true or removed | `index.tsx:884`, `chains.ts` | Audit §8 | — |
 
 ### EVD — Evidence hierarchy (§13)
@@ -493,6 +493,27 @@ All features must reuse canonical food intelligence (FEAT-27). Paid-service, rou
 | REL-01 | Commercial mobile release | D | NS | 8 | ENV-09 | Owner approval | — | — | P6-11 |
 | REL-02 | Native packaging (approval gate) | D | NS | 8 | O | Owner approval; developer accounts | — | — | P6-11, B-5 |
 
+### AI — AI independence and commercial scalability (owner clarification OC-1, permanent)
+
+AI is an optional engineering advantage, not a commercial dependency. "AI" here means any external or self-hosted ML inference service (LLMs, vision/OCR models), paid or free.
+
+| ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
+|---|---|---|---|---|---|---|---|---|---|
+| AI-01 | Core customer functionality (discovery, search, menus, nutrition, scoring, filtering, ranking, session, accounts) works with every AI service unavailable | A | PT | 1 | — | TST-AI-01: full search flow passes with all AI endpoints failing/blackholed | `menu-intel.ts`, `nearby.ts` | Works without `XAI_API_KEY` (audit) but AI still sits inside the request path when the key is set | P6-05 |
+| AI-02 | No customer request (search, place open, filter) triggers an AI call, synchronously or as a per-request side job | A | DF | 1 | — | TST-AI-02: instrumented AI client records 0 calls across the customer test suite and load test | `menu-intel.ts:756-765` (`researchWithGrok` inside `loadPlaceMenu`), `menu-stages.ts:223-234` (Grok URL search in staged pass) | Code review 2026-12-08 | — |
+| AI-03 | AI outages, latency, rate limits or quota exhaustion cannot degrade customer latency or availability | A | DF | 1 | AI-02 | TST-AI-03: injected AI latency 30 s / 429 / 5xx leaves customer p95 unchanged (within noise) | same as AI-02 | Currently a configured key adds up to the remaining 15 s budget to a customer request | — |
+| AI-04 | Research results (including any AI-assisted ones) are stored once in shared storage and served to all customers; never re-derived per customer | A | PT | 4 | INF-01 | Second customer for the same establishment causes 0 research/AI work (TST-CHN-01, TST-AI-04) | `food-store.ts` | Shared only per instance today (in-memory PGLite) | P3-04 |
+| AI-05 | Optional AI workloads run only in isolated background workers (separate deployable, separate queue, separate credentials), never in customer-facing functions | A | NS | 5 | PAR-03, INF-05 | Customer-facing deployment has no AI credentials or AI client code path (bundle/source scan) | — | — | — |
+| AI-06 | AI jobs have a durable budget (daily and monthly cap), queue, concurrency limit, per-provider rate limit, circuit breaker, timeout and a defined fallback (deterministic path or "insufficient evidence") | A | NS | 5 | AI-05, FIN-03 | Each control has a test; budget exhaustion stops AI jobs without affecting customers | — | Non-durable spend counter only | — |
+| AI-07 | AI expenditure is decoupled from customer traffic: AI jobs are scheduled by research need (uncovered establishments, refresh), deduplicated per establishment, and capped. 10× traffic must not produce 10× AI spend | A | NS | 5 | AI-04, AI-06 | TST-AI-05: load test at increasing traffic shows AI call count bounded by research backlog and cap, not by request count | — | — | — |
+| AI-08 | Any paid AI service requires explicit owner approval (decision-log entry with budget) | A | — | all | — | No paid AI key in any environment without DEC entry | — | Production keys unverified (O-DEC-01) | P6-07 |
+| AI-09 | AI is used only where it shows a measurable advantage over deterministic methods (accuracy, coverage or cost), measured on a labeled benchmark before adoption | A | NS | 5 | — | Benchmark report comparing AI vs deterministic per task | — | — | — |
+| AI-10 | AI output is a candidate, never evidence by itself: extracted items and URLs pass the same identity and extraction validation as any source; model-asserted labels are never stored as evidence | A | DF | 1 | INT-18 | (= INT-25) | `grok-menu.ts` | Audit D7 | — |
+| AI-11 | Provider-agnostic interface: AI tasks sit behind an internal interface so providers can be swapped or removed without changing customer code | A | NS | 5 | AI-05 | Removing the provider config disables only optional jobs | — | Provider hard-coded (`grok-4.7`, `api.x.ai`) | — |
+| AI-12 | Customer traffic tier and research tier scale independently (separate scaling, queues and failure domains) | A | NS | 5 | PAR-05, INF-04 | Research tier stopped entirely → customer tier serves cached/shared data normally (TST-AI-06) | — | — | — |
+| AI-13 | Verify through load testing and simulated AI provider outages before beta exit and before each production release | A | NS | 3–6 | TST-06 | TST-AI-01…06 recorded PASS in test register | `GSG-TEST-REGISTER.md` | — | — |
+| AI-14 | Development agents (Claude, Grok, others) are never runtime dependencies; the product and research engine run without them | A | PT | 2 | ENG-08 | No runtime code, config or auth depends on an agent platform | `.grok/`, `src/lib/auth/*`, grok-pwa | Audit §4 | P6-05 |
+
 ### SEC — Security (§42)
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
@@ -604,6 +625,7 @@ Implementation status among buildable rows (policies excluded): `TS` 1 (DISC-04)
 | C-16 | v1 register said production is a static demo; GitHub statuses show TanStack app deployed | Unverified; owner to confirm in Vercel (O-DEC-01). |
 | C-17 | Directive §46 places "Grok decoupling" in Phase 2, but the grok.com script is a third-party script on every page (security) | Proposed: remove the script in Phase 1 as a security fix if owner agrees (O-DEC-09). |
 | C-18 | Template auth uses Grok's auth broker; directive requires Google/Apple auth and no Grok dependency | Replace with owner-controlled OAuth (ACC-15). |
+| C-19 | Earlier wording ("independent of Grok", "no Grok dependency") could be read as banning AI entirely | **Resolved by owner clarification OC-1 (DEC-014):** AI is permitted as an optional, isolated, budgeted background tool; it may never be a dependency of customer functionality. Platform/agent dependencies are still removed (AI-14). |
 
 ### 5.2 Unresolved numerical definitions (owner review; not invented)
 
@@ -762,6 +784,7 @@ v1 blockers B-1…B-6 → INF-01, INF-05, RES-06, TST-06, REL-02, ENV-06.
 | 46 | Priorities | GOV-15; `GSG-DEVELOPMENT-STATUS.md` |
 | 47 | Execution and continuity | GOV-08…10, GOV-16 |
 | 48 | Immediate assignment | `GSG-DEVELOPMENT-STATUS.md` §2 |
+| OC-1 | Owner clarification: AI independence and commercial scalability | AI-01…AI-14; also INT-25, RES-01, FIN-01, INF-10/11, TST-06 |
 
 ## 7. Original 76-section directive
 

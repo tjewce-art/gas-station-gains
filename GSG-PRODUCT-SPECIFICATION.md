@@ -53,6 +53,9 @@ Current code has 13 goals and 4 presets; these map to missions in Phase 4.
 ## 8. Accounts
 Guests remain fully supported (UX-06). Accounts (Phase 4) add sync, favorites and missions. See `GSG-CUSTOMER-ACCOUNTS.md`.
 
+## 8a. AI independence (permanent, OC-1)
+Every customer feature works without any AI service. AI may improve background research coverage, but customers never wait on it, and its cost never scales with customer traffic.
+
 ## 9. Out of scope until approved
 - My Gains dashboard (DASH, proposed)
 - Feature-expansion items marked P/D (FEAT)

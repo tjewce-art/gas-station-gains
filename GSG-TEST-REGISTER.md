@@ -99,6 +99,18 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-ACC-01 | Auth flows, sync, deletion, export | ACC-* | 4 | PLANNED |
 | TST-INF-01 | Backup restore drill | INF-08 | 4 | PLANNED |
 
+## 5a. AI independence tests (OC-1; required before beta exit and each release: AI-13)
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-AI-01 | Simulated total AI outage (all AI hosts blackholed, keys invalid): every customer flow passes | AI-01 | PLANNED |
+| TST-AI-02 | Instrumented AI client: 0 calls during the customer test suite and load tests, even with a key configured | AI-02 | PLANNED |
+| TST-AI-03 | Fault injection on AI provider (30 s latency, 429, 5xx, quota exhausted): customer p95/p99 and error rate unchanged within noise | AI-03 | PLANNED |
+| TST-AI-04 | Shared results: N customers for one establishment → ≤ 1 research job, 0 repeat AI jobs | AI-04 | PLANNED |
+| TST-AI-05 | Traffic-vs-spend: load at 1×, 10×, 100× traffic over a fixed establishment set; AI calls bounded by backlog and budget cap, not traffic | AI-07 | PLANNED |
+| TST-AI-06 | Research tier fully stopped: customer tier serves shared data, reports "researching", no errors | AI-12 | PLANNED |
+| TST-AI-07 | AI budget exhaustion and circuit breaker open: AI jobs stop, fall back, customers unaffected | AI-06 | PLANNED |
+
 ## 6. Scale and field tests
 
 | ID | Test | Req | Status |
