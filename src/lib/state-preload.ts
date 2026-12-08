@@ -48,7 +48,7 @@ export async function preloadState(state: string) {
     while (queue.length && Date.now() < stopAt) {
       const slug = queue.shift() as string;
       try {
-        const result = await kickResearch(chainPlace(slug));
+        const result = await kickResearch(chainPlace(slug), { mode: "preload" });
         if (result.orders.length > 0) ready += 1;
         else if (result.pending) waiting += 1;
       } catch {

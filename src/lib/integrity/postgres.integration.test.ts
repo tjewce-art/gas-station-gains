@@ -98,6 +98,22 @@ process.exit(0);`;
   assert.ok(Number(psql("select estimated_usd from gsg_spend_day", PROD)) <= 1);
 });
 
+test("TST-Q-09 parallel claims over real connections never exceed the global slots or double-claim a job", { skip }, () => {
+  psql("delete from gsg_research_queue; update gsg_worker_slot set lease_owner = null, lease_until = 'epoch'", PROD);
+  const code = `const q = await import(${JSON.stringify(`${cwd}/src/lib/research-queue.ts`)});
+const place = (id) => ({ id, name: id, miles: 1, lane: "lunch", detail: "", lat: 40, lng: -73, kinds: [], foodService: "kitchen", mapsUrl: "" });
+await Promise.all(Array.from({ length: 20 }, (_, i) => q.enqueue("job-" + i, place("job-" + i), "prefetch")));
+await Promise.all(Array.from({ length: 50 }, () => q.enqueue("job-0", place("job-0"), "open")));
+const claims = await Promise.all(Array.from({ length: 30 }, (_, i) => q.claim("w" + i)));
+const keys = claims.filter(Boolean).map((j) => j.key);
+console.log(JSON.stringify({ claimed: keys.length, distinct: new Set(keys).size, top: keys.includes("job-0") }));
+process.exit(0);`;
+  const out = JSON.parse(runTs(code, { VERCEL_ENV: "production", DATABASE_URL: dbUrl(PROD), GSG_RESEARCH_SLOTS: "5" }).split("\n").pop() as string);
+  assert.deepEqual(out, { claimed: 5, distinct: 5, top: true });
+  assert.equal(psql("select count(*) from gsg_research_queue", PROD), "20", "50 extra requests for one place added no rows");
+  assert.equal(psql("select demand from gsg_research_queue where key = 'job-0'", PROD), "51");
+});
+
 test("TST-DB-09 the deleting draft of 0003 (056e912) is fully reversible with the restore script", { skip }, () => {
   const REPRO = `${tag}_repro`;
   psql(`drop database if exists ${REPRO}`);

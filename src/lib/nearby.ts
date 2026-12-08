@@ -76,16 +76,16 @@ export const preloadStateMenus = createServerFn({ method: "POST" })
  * approximate coordinates; everything else comes from the server's own record.
  */
 export const loadPlaceMenu = createServerFn({ method: "POST" })
-  .validator((data: PlaceRef): PlaceRef => {
+  .validator((data: PlaceRef & { purpose?: "open" | "prefetch" }): PlaceRef & { purpose: "open" | "prefetch" } => {
     if (!data || typeof data.id !== "string" || !PLACE_ID_PATTERN.test(data.id)) throw new Error("Need a place");
     if (!coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a place");
-    return { id: data.id, lat: data.lat, lng: data.lng };
+    return { id: data.id, lat: data.lat, lng: data.lng, purpose: data.purpose === "prefetch" ? "prefetch" : "open" };
   })
   .handler(async ({ data }) => {
     const client = await guard("menu");
-    const place = await resolvePlace(data);
+    const place = await resolvePlace({ id: data.id, lat: data.lat, lng: data.lng });
     if (!place) {
-      return { evidence: "INSUFFICIENT" as const, orders: [], note: "This place could not be confirmed. Search the area again.", pending: false };
+      return { evidence: "INSUFFICIENT" as const, orders: [], note: "This place could not be confirmed. Search the area again.", pending: false, research: "none" as const };
     }
-    return sharedResearch(place, { clientKey: client });
+    return sharedResearch(place, { clientKey: client, mode: data.purpose });
   });

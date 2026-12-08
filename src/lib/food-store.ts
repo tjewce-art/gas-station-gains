@@ -19,7 +19,9 @@ import type { DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
 import { isServableEvidence, type Order } from "./order";
 import { recordMetric } from "./perf";
+import { claim, complete, enqueue, fail, heartbeat, queueSettings, queueSnapshot, status, workerId, type Job, type JobMode } from "./research-queue";
 
+/** Jobs this instance is running right now, by research key. */
 const inflight = new Map<string, Promise<MenuResearch>>();
 
 /** Research the request may wait for before answering "still researching" (owner limit: 15 s). */
@@ -97,30 +99,13 @@ async function recordSpend(usd: number) {
   );
 }
 
-async function claimJob(key: string) {
-  const sql = await getSql();
-  const rows = await sql.query<{ place_id: string }>(
-    `insert into gsg_research_job (place_id, status, started_at, locked_until)
-     values ($1, 'running', now(), now() + interval '60 seconds')
-     on conflict (place_id) do update
-       set status = 'running', started_at = now(), locked_until = now() + interval '60 seconds'
-       where gsg_research_job.locked_until < now()
-     returning place_id`,
-    [key],
-  );
-  return rows.length > 0;
-}
+export type ResearchState = "active" | "queued" | "done" | "failed" | "none";
+export type MenuAnswer = MenuResearch & { pending: boolean; research: ResearchState };
 
-async function finishJob(key: string, status: "done" | "failed") {
-  const sql = await getSql();
-  await sql.query("update gsg_research_job set status = $2, locked_until = now() where place_id = $1", [key, status]);
-}
-
-/** Runs research once for this key, writing partial and final results to shared storage. */
-async function researchOnce(key: string, place: DiscoveredPlace): Promise<MenuResearch> {
-  if (!(await claimJob(key))) {
-    return (await readMenu(key, true)) ?? { evidence: "INSUFFICIENT", orders: [], note: "Checking this menu." };
-  }
+/** Runs one claimed job, keeping its lease alive, writing partial and final results to shared storage. */
+async function runJob(job: Job): Promise<MenuResearch> {
+  const { key, place } = job;
+  const beat = setInterval(() => void heartbeat(job).catch(() => undefined), Math.max(5, queueSettings().leaseSeconds / 3) * 1000);
   try {
     // No blanket budget check here: free research continues when the paid cap is
     // reached. Each paid call reserves its own cost first (durable-limits.ts, FIN-07).
@@ -137,68 +122,125 @@ async function researchOnce(key: string, place: DiscoveredPlace): Promise<MenuRe
     const saved = await readMenu(key, true);
     if (!(saved && saved.orders.length > result.orders.length)) await writeMenu(key, place, result);
     await recordSpend(result.costUsd ?? 0);
-    await finishJob(key, "done");
+    await complete(job);
     return result;
   } catch (error) {
-    await finishJob(key, "failed");
+    await fail(job, error).catch(() => undefined);
     throw error;
+  } finally {
+    clearInterval(beat);
   }
 }
 
-function withPending(result: MenuResearch, pending: boolean, note?: string): MenuResearch & { pending: boolean } {
-  return { ...result, note: publicNote(note ?? result.note) || result.note, pending };
+function startRun(job: Job) {
+  const run = runJob(job)
+    .catch(() => ({ evidence: "INSUFFICIENT" as const, orders: [], note: "Menu information currently unavailable." }))
+    .finally(() => inflight.delete(job.key));
+  inflight.set(job.key, run);
+  return run;
+}
+
+function answer(result: MenuResearch, pending: boolean, research: ResearchState, note?: string): MenuAnswer {
+  return { ...result, note: publicNote(note ?? result.note) || note || result.note, pending, research };
+}
+
+const EMPTY: MenuResearch = { evidence: "INSUFFICIENT", orders: [], note: "" };
+
+/** What the customer is told is always true of the queue at that moment (owner Phase 1 review §5). */
+async function honestAnswer(key: string): Promise<MenuAnswer> {
+  const now = await status(key);
+  const saved = await readMenu(key, true);
+  const found = saved && saved.orders.length ? saved : null;
+  if (now === "active") return answer(found ?? EMPTY, true, "active", found ? "More of this menu is still being read." : "Reading this menu now.");
+  if (now === "queued") return answer(found ?? EMPTY, true, "queued", found ? "Showing what is saved. More research is queued." : "Queued for research. Meals appear here when it finishes.");
+  if (now === "failed") return answer(found ?? EMPTY, false, "failed", found ? found.note : "This menu could not be read. It will be tried again later.");
+  if (found) return answer(found, false, now);
+  return answer(EMPTY, false, now, now === "done" ? "No menu tied to this restaurant was found yet." : "Menu information currently unavailable.");
 }
 
 /**
  * Returns the best shared answer for this establishment.
- * Cached: immediately. Otherwise research runs (once, shared) and the request waits
- * at most the inline budget before answering "still researching".
+ * Cached: immediately. Otherwise the job is queued durably (once, shared across
+ * servers) and, when a global worker slot is free, run here for at most the
+ * inline budget. Whatever happens, the reply states the real job status.
  */
-export async function kickResearch(place: DiscoveredPlace, options: { clientKey?: string } = {}): Promise<MenuResearch & { pending: boolean }> {
+export async function kickResearch(place: DiscoveredPlace, options: { clientKey?: string; mode?: JobMode } = {}): Promise<MenuAnswer> {
   const started = Date.now();
   const key = researchKey(place);
+  const mode = options.mode ?? "open";
   const fresh = await readMenu(key, false);
   if (fresh) {
     recordMetric("menu_cached_ms", Date.now() - started, { hit: true, chain: key.startsWith("chain:") });
-    return withPending(fresh, false);
+    return answer(fresh, false, "done");
   }
   if (await recentMiss(key)) {
     recordMetric("menu_cached_ms", Date.now() - started, { hit: true, miss: true, chain: key.startsWith("chain:") });
-    return { evidence: "INSUFFICIENT", orders: [], note: "No menu tied to this restaurant was found yet.", pending: false };
+    return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
   }
-  let job = inflight.get(key);
-  if (!job) {
-    // Starting new research causes outbound requests: limit it per client and
-    // globally, across instances (SEC-04). Cached reads above are never limited.
-    const allowed =
-      (options.clientKey === undefined || (await takeShared(options.clientKey, "research"))) &&
-      (await hitWindow("global|research", globalResearchPerMinute()));
-    if (!allowed) {
-      const saved = await readMenu(key, true);
-      if (saved && saved.orders.length) return withPending(saved, false, "Showing the saved menu. New research is busy; try again in a minute.");
-      return { evidence: "INSUFFICIENT", orders: [], note: "Menu research is busy right now. Try again in a minute.", pending: false };
+  let run = inflight.get(key);
+  if (!run) {
+    const current = await status(key);
+    if (current !== "active" && current !== "queued") {
+      // A new job causes outbound requests: limit new jobs per client and globally,
+      // across instances (SEC-04). Demand for an existing job is never refused.
+      const allowed =
+        (options.clientKey === undefined || (await takeShared(options.clientKey, "research"))) &&
+        (await hitWindow("global|research", globalResearchPerMinute()));
+      if (!allowed) {
+        const saved = await readMenu(key, true);
+        if (saved && saved.orders.length) return answer(saved, false, "none", "Showing the saved menu. New research is busy; try again in a minute.");
+        return answer(EMPTY, false, "none", "Menu research is busy right now. Try again in a minute.");
+      }
     }
-    job = researchOnce(key, place)
-      .catch(() => ({ evidence: "INSUFFICIENT" as const, orders: [], note: "Menu information currently unavailable." }))
-      .finally(() => inflight.delete(key));
-    inflight.set(key, job);
+    const queued = await enqueue(key, place, mode);
+    if (queued === "backpressure") return answer((await readMenu(key, true)) ?? EMPTY, false, "none", "Menu research is busy right now. Try again in a minute.");
+    if (queued === "queued") {
+      const job = await claim(workerId(), key);
+      if (job) run = startRun(job);
+    }
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())));
-  const done = await Promise.race([job, timeout]);
-  clearTimeout(timer);
-  recordMetric("menu_uncached_ms", Date.now() - started, { finished: Boolean(done), chain: key.startsWith("chain:") });
-  if (done) {
-    const saved = await readMenu(key, true);
-    const best = saved && saved.orders.length >= done.orders.length ? saved : done;
-    return withPending(best, false, best.orders.length ? best.note : "No menu tied to this restaurant was found yet.");
+  if (run) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())));
+    const done = await Promise.race([run, timeout]);
+    clearTimeout(timer);
+    recordMetric("menu_uncached_ms", Date.now() - started, { finished: Boolean(done), chain: key.startsWith("chain:") });
+    if (done) {
+      const saved = await readMenu(key, true);
+      const best = saved && saved.orders.length >= done.orders.length ? saved : done;
+      return answer(best, false, "done", best.orders.length ? best.note : "No menu tied to this restaurant was found yet.");
+    }
   }
-  const partial = await readMenu(key, true);
-  if (partial && partial.orders.length) return withPending(partial, true, "More of this menu is still being read.");
-  return { evidence: "INSUFFICIENT", orders: [], note: "Still researching this menu in the background.", pending: true };
+  return honestAnswer(key);
 }
 
-export function sharedResearch(place: DiscoveredPlace, options: { clientKey?: string } = {}) {
+/**
+ * Background worker loop: claims ready jobs by priority and runs them until the
+ * time budget is spent. Used by the drain endpoint and by long-running workers.
+ * A job still running when the budget ends keeps its lease; if this process is
+ * stopped, the lease expires and another worker resumes the job.
+ */
+export async function drainQueue(options: { budgetMs: number; maxJobs?: number; owner?: string }) {
+  const owner = options.owner ?? workerId();
+  const stopAt = Date.now() + options.budgetMs;
+  let ran = 0;
+  let empty = 0;
+  while (Date.now() < stopAt - 2000 && ran < (options.maxJobs ?? 50)) {
+    const job = await claim(owner);
+    if (!job) break;
+    ran += 1;
+    const run = startRun(job);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, stopAt - Date.now()))));
+    const done = await Promise.race([run, timeout]);
+    clearTimeout(timer);
+    if (!done) break;
+    if (!done.orders.length) empty += 1;
+  }
+  return { ran, empty, snapshot: await queueSnapshot() };
+}
+
+export function sharedResearch(place: DiscoveredPlace, options: { clientKey?: string; mode?: JobMode } = {}) {
   return kickResearch(place, options);
 }
 

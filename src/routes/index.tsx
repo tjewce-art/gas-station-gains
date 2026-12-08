@@ -74,7 +74,8 @@ function sum(lines: Line[]) {
   return plateTotals(lines);
 }
 
-type MenuResult = { orders: Order[]; note: string; pending?: boolean };
+/** `research` is the server's real job status: "active" only while a worker holds a live lease. */
+type MenuResult = { orders: Order[]; note: string; pending?: boolean; research?: "active" | "queued" | "done" | "failed" | "none" };
 
 function Home() {
   const [stateCode, setStateCode] = useState("");
@@ -106,6 +107,7 @@ function Home() {
   const searchGen = useRef(0);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string }>>({});
   const pendingSince = useRef<Record<string, number>>({});
+  const researchState = useRef<Record<string, MenuResult["research"]>>({});
   const inFlight = useRef<Set<string>>(new Set());
   const openedAt = useRef<{ id: string; at: number; cached: boolean } | null>(null);
   const nearbyRef = useRef(nearby);
@@ -380,12 +382,15 @@ function Home() {
       : orders.length > 0
       ? publicNote(result.note)
       : stillPending
-        ? CHECKING
+        ? result.research === "queued" ? publicNote(result.note) || CHECKING : CHECKING
         : result.pending
           ? "This menu is taking longer than expected. Open it again later."
           : COPY.unavailable;
     const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
-    for (const id of ids) menuCache.current[id] = { orders, note };
+    for (const id of ids) {
+      menuCache.current[id] = { orders, note };
+      researchState.current[id] = result.research;
+    }
     if (changed) setMenuTick((tick) => tick + 1);
     if (stillPending) {
       for (const id of ids) pendingSince.current[id] ??= Date.now();
@@ -403,13 +408,13 @@ function Home() {
     }
   }
 
-  async function fetchMenu(place: NearbyPlace) {
+  async function fetchMenu(place: NearbyPlace, purpose: "open" | "prefetch" = "open") {
     if (inFlight.current.has(place.id)) return;
     inFlight.current.add(place.id);
     pendingSince.current[place.id] ??= Date.now();
     const gen = searchGen.current;
     try {
-      const result = await loadPlaceMenu({ data: placeData(place) });
+      const result = await loadPlaceMenu({ data: { ...placeData(place), purpose } });
       if (gen !== searchGen.current) return;
       applyResult(place, result);
     } catch {
@@ -445,7 +450,7 @@ function Home() {
     const worker = async () => {
       while (!cancelled && queue.length) {
         const place = queue.shift();
-        if (place) await fetchMenu(place);
+        if (place) await fetchMenu(place, "prefetch");
       }
     };
     for (let i = 0; i < PREFETCH_CONCURRENCY; i += 1) void worker();
@@ -512,7 +517,7 @@ function Home() {
           applyResult(place, { orders: [], note: "", pending: true });
           continue;
         }
-        void fetchMenu(place);
+        void fetchMenu(place, id === open ? "open" : "prefetch");
       }
     }, POLL_EVERY_MS);
     return () => window.clearInterval(timer);
@@ -561,7 +566,9 @@ function Home() {
               <div className="h-28 animate-pulse rounded-2xl bg-surface" />
             </div>
           ) : near && working.includes(near.id) ? (
-            <p className="mt-4 text-base text-fg" aria-live="polite">{STILL_CHECKING}</p>
+            <p className="mt-4 text-base text-fg" aria-live="polite">
+              {researchState.current[near.id] === "active" ? STILL_CHECKING : menuNote || CHECKING}
+            </p>
           ) : (
             <p className="mt-4 text-base text-fg">{menuNote || COPY.unavailable}</p>
           )}
@@ -846,6 +853,7 @@ function Home() {
                 places={nearby.filter((place) => place.lane === lane && place.foodService !== "none")}
                 profile={profile}
                 pending={working}
+                research={researchState.current}
                 menus={menuCache.current}
                 revision={menuTick}
                 empty={emptyIds}
@@ -865,6 +873,7 @@ function NearList({
   places,
   profile,
   pending,
+  research,
   menus,
   revision,
   empty,
@@ -873,6 +882,7 @@ function NearList({
   places: NearbyPlace[];
   profile: FuelProfile;
   pending: string[];
+  research: Record<string, MenuResult["research"]>;
   menus: Record<string, { orders: Order[]; note: string }>;
   revision: number;
   empty: string[];
@@ -932,7 +942,7 @@ function NearList({
                 ? "Chain menu found, not confirmed here"
                 : row.place.detail
             : searching
-              ? "Searching this menu"
+              ? research[row.place.id] === "queued" ? "Queued for research" : "Searching this menu"
               : empty.includes(row.place.id)
                 ? "No menu found yet"
                 : "Tap to check the menu";
