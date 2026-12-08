@@ -170,9 +170,10 @@ Implemented means the code exists in the local application. It does not mean tes
 - Public site render time is irrelevant to menu acquisition. It only shows embedded data.
 
 ## Repository
-- Local base: `adaf1cc` plus uncommitted recovery edits.
-- Remote before restore: `c836035` (stubs).
-- This recovery commit is recorded below after the push.
+- Recovery commit on `main`: `d08271ae42d8a1e78a4ccc9699b21067aa3c7288`
+- Remote file count after restore: 185
+- `src/lib/menu-intel.ts` on GitHub is the real module (34,822 bytes), not the earlier stub.
+- Previous stub tip `c836035` was replaced because it was not the application.
 
 ## Production deployment
 - https://gas-station-gains.vercel.app
