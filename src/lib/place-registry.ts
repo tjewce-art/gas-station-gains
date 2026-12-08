@@ -7,8 +7,8 @@
  * the server cannot resolve is refused, so a visitor cannot attach any web page
  * to any id in the shared cache.
  */
-import { getSql } from "./db";
-import { discover, type DiscoveredPlace } from "./discovery";
+import { getSql } from "./db.ts";
+import { discover, type DiscoveredPlace } from "./discovery.ts";
 
 const MEMORY_LIMIT = 5000;
 const memory = new Map<string, DiscoveredPlace>();

@@ -26,6 +26,15 @@ if (!databaseUrl) {
   process.exit(0);
 }
 
+// Preview deployments must never change a shared (possibly production) database
+// (Phase 1 guard; GSG-DEPLOYMENT-GUIDE "Migrations"). Production builds migrate as
+// before. To migrate a dedicated preview database on purpose, set
+// GSG_MIGRATE_PREVIEW=1 in the Preview environment only.
+if (process.env.VERCEL_ENV === "preview" && process.env.GSG_MIGRATE_PREVIEW !== "1") {
+  console.log("[migrate] Vercel preview build — skipping migrations (set GSG_MIGRATE_PREVIEW=1 for a dedicated preview database).");
+  process.exit(0);
+}
+
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
 async function main() {

@@ -25,10 +25,13 @@ test("website and menu search start together, before either one finishes", async
   const elapsed = Date.now() - started;
   const trace = recentTraces().find((item) => item.id === "trace-deli");
   assert.ok(trace);
+  // The website branch and the search branch start in the same tick (Phase 1 staged research).
   const website = trace.rows.find((row) => row.branch === "website" && row.event === "start");
+  const search = trace.rows.find((row) => row.branch === "search" && row.event === "start");
   const staged = trace.rows.find((row) => row.branch === "staged" && row.event === "start");
-  assert.ok(website && staged);
-  assert.ok(Math.abs(website.ms - staged.ms) <= 5, `starts ${website.ms} vs ${staged.ms}`);
+  assert.ok(website && search && staged);
+  assert.ok(Math.abs(website.ms - search.ms) <= 5, `starts ${website.ms} vs ${search.ms}`);
+  assert.ok(website.ms >= staged.ms);
   const deep = trace.rows.find((row) => row.branch === "deep" && row.event === "start");
   assert.equal(deep, undefined);
   console.log(`parallel trace ${elapsed}ms`, trace.rows.map((row) => `${row.ms}ms ${row.branch} ${row.event}`).join(" | "));
