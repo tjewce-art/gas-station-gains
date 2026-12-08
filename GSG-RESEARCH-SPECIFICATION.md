@@ -84,6 +84,26 @@ The fast lane serves customer-triggered research within the 15 s budget. The dee
 - State preloading (≥ 10 locations per state) needs a verified count source (U-17). Preloading never blocks search.
 - Embedded hand-written boards are not evidence (REJ-02).
 
+### 8a. Chain applicability verification (CHN-02, CHN-04, CHN-08; owner decision O-DEC-17, DEC-025)
+**Rule.** A chain item is a confirmed recommendation at a location only when its applicability is verified. Unconfirmed items are preserved as chain intelligence and shown separately and labeled; they never count toward qualifying meals, never rank an establishment and never satisfy a strict filter (`isLocationConfirmed`, `fitsProfile`).
+
+**Two facts, checked separately** (`src/lib/chain-applicability.ts`, `decideApplicability`):
+
+| Fact | Checked | Accepted evidence | Never enough |
+|---|---|---|---|
+| Location identity: this place is a location of the chain | Once per location, usually from data already held | Official store locator entry; the chain's official domain on the listing; provider brand identifier plus that official domain | Name match alone |
+| Menu scope: which locations the chain's own menu covers | **Once per chain and menu version**, reused for every location | The chain's official menu or nutrition guide stating all US locations or named states | Third-party listings; sampling other stores |
+
+A per-location official menu page settles both (evidence `OFFICIAL_ESTABLISHMENT`). Identity plus official scope gives `OFFICIAL_CHAIN_APPLICABLE` for items not marked limited, seasonal, regional or "at participating locations". Scope records expire after 30 days or when the chain menu changes (RES-I08).
+
+**Efficiency.** 2,000 locations of one chain need one scope check plus identity checks only for locations that lack one, and no per-location menu research (TST-CHN-04). Sampling other locations may prioritize where to look for exceptions, but never confirms.
+
+**Applicability is not inventory.** A confirmed item is on that location's menu; it may still be sold out. GSG never claims real-time stock.
+
+**Storage.** Migration 0006: `gsg_chain_scope` (one row per chain and menu version) and `gsg_chain_location` (identity and decision per location).
+
+**Status.** The decision model, storage and display rules are implemented and tested offline. Fetching official scope statements and locator entries needs live network access (O-DEC-18); until then every third-party chain item stays unconfirmed.
+
 ## 9. Costs (FIN-*)
 Every paid call (xAI, Google Places) is charged against a **durable** per-day budget, with single-flight per establishment across instances. Paid providers stay off until owner-approved.
 

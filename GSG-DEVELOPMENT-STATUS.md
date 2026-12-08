@@ -159,7 +159,7 @@ Commit each work item separately with register and test-register updates.
 | O-DEC-14 | Supply Grok checkpoints and the original 76-section directive if they exist | Any time | — |
 | O-DEC-15 | Optional: Vercel Ignored Build Step for `ccr-*` branches | Any time | Optional |
 | O-DEC-16 | Purging quarantined data | Report now exists (`scripts/revalidate-quarantine.ts`) | Keep quarantined; re-research the 5 eligible places through the live pipeline once available |
-| O-DEC-17 | Serve third-party chain listings (labelled "not confirmed for this store") until verified chain applicability exists, or hide them | Before beta | Keep serving with the label (DEC-016); more Quick Stop meals, clearly scoped |
+| O-DEC-17 | Serve third-party chain listings until verified chain applicability exists, or hide them | — | **Decided by owner (Phase 1 review): never a verified recommendation; excluded from counts, rankings and filters (DEC-025); done** |
 | O-DEC-18 | A network-enabled environment for live verification (a beta with a database, or a session allowed to reach the providers) | Phase 1 exit / Phase 3 | Needed to measure the OC-2 targets and verify live research |
 | O-DEC-19 | OC-3 numbers: RPO/RTO (U-19, U-20), menu-accuracy audit method (U-21), spend caps per paid service (U-22), alert thresholds and channel (U-23) | Before OPS-03, FIN-07, OPS-06 (Phase 3–4) | Proposals will be drafted with the beta database decision (O-DEC-04) |
 | O-DEC-20 | Mode definitions for Quick Pick, Emergency Fuel, Clean Fuel, Bulking Mode, Lunch Break Mode (with U-12) | Phase 7 | Engineering drafts definitions from existing presets for review |

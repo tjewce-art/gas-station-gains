@@ -215,13 +215,13 @@
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
 | CHN-01 | Shared national chain library | A | PT | 5 | INF-01 | Persistent library; per-chain records | `chains.ts` (40 regexes) | Per-instance only | P3-01 |
-| CHN-02 | National, regional, state and location-specific menus and exceptions | A | NS | 5 | CHN-01 | Hierarchy in schema; test | — | — | P3-02 |
+| CHN-02 | National, regional, state and location-specific menus and exceptions | A | PT | 5 | CHN-01 | Hierarchy in schema; test | `chain-applicability.ts`, migration 0006 | Scope model (all US / named states) and storage; regional exceptions via restricted items; not yet populated | P3-02 |
 | CHN-03 | Seasonal menus, versioning, change detection | A | NS | 5 | CHN-01 | Versioned menus; diff on refresh | — | — | — |
-| CHN-04 | Applicability verification before serving a chain item at a location | A | NS | 1 | — | Item served only within verified scope | — | — | — |
+| CHN-04 | Applicability verification before serving a chain item at a location | A | PT | 1 | — | Item counted, ranked or matched only when applicability is verified (identity + official scope, or per-location official menu); unconfirmed items shown separately | `chain-applicability.ts`, `order.ts` (`isLocationConfirmed`), `profile.ts`, `index.tsx`, `migrations/0006_chain_applicability.sql` | DEC-025: unconfirmed chain items excluded from counts, ranking, filters (TST-CHN-01); decision model TST-CHN-02…04 PASS. Live official-scope fetching not built (needs network) | — |
 | CHN-05 | State preloading identifies chains with ≥ 10 locations in the state, from verified information, non-blocking | A | PT | 5 | CHN-01 | Count source documented; preload never blocks search | `state-chains.ts` (static list), `state-preload.ts` | List unverified | P3-03 |
 | CHN-06 | Research each chain menu once; reuse across customers and locations | A | IU | 5 | CHN-01 | Second address triggers no new research | `food-store.ts` (`brand:` key) | Code | P3-04 |
 | CHN-07 | Central catalog refresh, not per customer | A | NS | 5 | PAR-03 | Scheduled refresh job | — | — | P3-08 |
-| CHN-08 | Never assume every product is available at every location | A | PT | 1 | CHN-04 | Location exceptions honored | `chains.ts`, `menu-intel.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): every chain item labelled "Not confirmed for this store" | — |
+| CHN-08 | Never assume every product is available at every location | A | PT | 1 | CHN-04 | Location exceptions honored | `chains.ts`, `menu-intel.ts` | DEC-025: unconfirmed items never qualify; restricted items stay unconfirmed (TST-CHN-01, TST-CHN-03) | — |
 
 ### RES — Autonomous research engine (§16, §17)
 

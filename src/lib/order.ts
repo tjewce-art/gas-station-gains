@@ -50,6 +50,29 @@ export function isServableEvidence(value: unknown): value is Evidence {
   return typeof value === "string" && (SERVABLE_EVIDENCE as readonly string[]).includes(value);
 }
 
+/**
+ * Whether a meal is confirmed for THIS location (owner decision O-DEC-17, DEC-025).
+ * - establishment: the source is tied to this establishment.
+ * - chain_verified: the chain's own menu, with recorded scope covering this location (CHN-04).
+ * - chain_unconfirmed: a chain menu not confirmed for this location (e.g. a third-party
+ *   national listing). Kept as chain intelligence for later verification, shown only
+ *   separately and labeled, and never counted, ranked or used to satisfy a filter.
+ * Applicability says the item is on this location's menu. It does not say the item is
+ * in stock right now: GSG never claims real-time inventory.
+ */
+export type Applicability = "establishment" | "chain_verified" | "chain_unconfirmed";
+
+export function applicabilityOf(order: Pick<Order, "identity" | "evidence">): Applicability {
+  if (order.evidence === "OFFICIAL_CHAIN_APPLICABLE") return "chain_verified";
+  if (order.identity === "chain-listing") return "chain_unconfirmed";
+  return "establishment";
+}
+
+/** A servable, sourced meal confirmed for this location: the only kind that may qualify, count or rank. */
+export function isLocationConfirmed(order: Order) {
+  return isServableEvidence(order.evidence) && Boolean(order.sourceUrl) && applicabilityOf(order) !== "chain_unconfirmed";
+}
+
 /** How the source was tied to this establishment (INT-18). */
 export type IdentityMethod =
   | "official-domain"

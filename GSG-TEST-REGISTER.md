@@ -186,3 +186,13 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-FIN-03d | Real Postgres, 25 parallel reservations of $0.30 against $1 over a connection pool: exactly 3 succeed | FIN-03 | PASS 2026-12-08 (local Postgres 16; Neon unverified) |
 | TST-SEC-04c | Real Postgres, 40 parallel hits against a limit of 10: exactly 10 allowed | SEC-04 | PASS 2026-12-08 (local Postgres 16; Neon unverified) |
 
+## 10. Chain menu integrity (owner Phase 1 review §2; DEC-025)
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-CHN-01 | Unconfirmed chain listings never fit, qualify, count, combine or unlock a budget; verified chain items and confirmed meals do | CHN-04, CHN-08, FLT-03 | PASS 2026-12-08 |
+| TST-CHN-02 | Identity and the chain's official scope are both required; name-only identity, third-party-only and out-of-state are unconfirmed | CHN-04 | PASS 2026-12-08 |
+| TST-CHN-03 | Restricted ("participating locations") items, expired scope, per-location official menu | CHN-04, CHN-08 | PASS 2026-12-08 |
+| TST-CHN-04 | 2,000 locations: one scope check, identity checks only where missing, zero menu researches | CHN-06 | PASS 2026-12-08 |
+| TST-CHN-05 | Browser, 390 px: place with only a chain listing shows "Chain menu found, not confirmed here", no "Fits", not counted "with meals"; detail says "No meal is confirmed for this location yet" with a collapsed labeled section; no errors | CHN-04, UX | PASS 2026-12-08 (dev build, headless browser) |
+

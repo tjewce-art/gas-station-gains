@@ -8,7 +8,7 @@ import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
-import { EVIDENCE_LABEL, INTENTS, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
+import { EVIDENCE_LABEL, INTENTS, applicabilityOf, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
 
 /** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
@@ -892,7 +892,8 @@ function NearList({
       return rank[a.fit] - rank[b.fit] || b.matches - a.matches || a.place.miles - b.place.miles;
     });
   const withFood = ranked.filter((row) => {
-    const orders = menus[row.place.id]?.orders ?? [];
+    // Only meals confirmed for this location count as "with meals" (DEC-025).
+    const orders = (menus[row.place.id]?.orders ?? []).filter(isLocationConfirmed);
     if (orders.length === 0) return false;
     if (!limited) return true;
     return orders.some((order) => fitsProfile(order, profile));
@@ -923,8 +924,13 @@ function NearList({
         {ranked.map((row) => {
           const orders = menus[row.place.id]?.orders ?? [];
           const searching = pending.includes(row.place.id);
+          const confirmedCount = orders.filter(isLocationConfirmed).length;
           const status = orders.length > 0
-            ? row.fit === "matching" ? `${row.matches} fit` : row.place.detail
+            ? row.fit === "matching"
+              ? `${row.matches} fit`
+              : confirmedCount === 0
+                ? "Chain menu found, not confirmed here"
+                : row.place.detail
             : searching
               ? "Searching this menu"
               : empty.includes(row.place.id)
@@ -1283,10 +1289,15 @@ function PlaceView({
             Best match first. A price or time limit hides meals that do not fit. A missing price stays off a budget list.
           </p>
         ) : null}
-        {shown.length === 0 ? <p className="text-sm text-fg">Nothing here fits the goals, price, or time you set.</p> : null}
+        {shown.length === 0 ? (
+          <p className="text-sm text-fg">
+            {orders.some(isLocationConfirmed) ? "Nothing here fits the goals, price, or time you set." : "No meal is confirmed for this location yet."}
+          </p>
+        ) : null}
         {shown.map((order) => (
           <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
         ))}
+        <UnconfirmedChainMenu orders={orders} />
       </div>
       {phone ? (
         <a
@@ -1298,6 +1309,42 @@ function PlaceView({
         </a>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Chain items not confirmed for this location (O-DEC-17, DEC-025): kept visible
+ * for transparency, collapsed, labeled, and never counted, ranked or scored.
+ */
+function UnconfirmedChainMenu({ orders }: { orders: Order[] }) {
+  const items = orders.filter((order) => applicabilityOf(order) === "chain_unconfirmed");
+  if (items.length === 0) return null;
+  return (
+    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="unconfirmed-chain">
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
+        Chain menu, not confirmed for this location ({items.length})
+      </summary>
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        These items come from a listing of the chain&apos;s menu. This location may not sell them, so they are not counted, ranked or matched to your limits. Even confirmed menus do not tell us what is in stock right now.
+      </p>
+      <ul className="mt-2 flex flex-col gap-1">
+        {items.map((order) => {
+          const plate = sum(order.lines);
+          const facts = [plate.known.p ? `${plate.p}g protein` : "", plate.known.cal ? `${plate.cal} cal` : ""].filter(Boolean).join(" · ");
+          return (
+            <li key={order.id} className="text-sm text-fg">
+              {order.title}
+              {facts ? <span className="text-muted"> · {facts}</span> : null}
+              {order.sourceUrl ? (
+                <a className="ml-1 text-xs text-accent" href={order.sourceUrl} target="_blank" rel="noreferrer">
+                  source
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 
