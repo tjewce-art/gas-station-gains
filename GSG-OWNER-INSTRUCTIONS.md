@@ -2,6 +2,38 @@
 
 Plain steps for things only the owner can do. Nothing here is needed to keep development moving. Engineering could not see the GitHub settings pages or the Vercel dashboard from the session, and menus on those sites change. If a button has a different name, look for the nearest match.
 
+## 0. Database safety check: do this first (about 10 minutes, read-only)
+
+**Question:** did a Preview build of commit `056e912` change the production database? That draft of migration 0003 copied menu rows with old evidence labels into `gsg_menu_quarantine` and then deleted them from `gsg_menu`. It could only have run if Vercel gave Preview builds a `DATABASE_URL`, and it could only have reached production if Preview and Production share that database. Engineering cannot see the Vercel or Neon dashboards from the session, so this needs your eyes. Nothing below reveals a password or changes anything.
+
+**Step 1: the build log decides whether the migration ran.**
+1. Open the Vercel deployment for `056e912`: https://vercel.com/life-mechanics/gas-station-gains/D9YhpxeVxQM2FfozH5ufTuydZErd (this link came from GitHub's deployment status).
+2. Open **Build Logs** and find the lines that start with `[migrate]` (use the page search, or Ctrl+F).
+3. Read the result:
+
+| The log says | Meaning | Next |
+|---|---|---|
+| `[migrate] DATABASE_URL not set — skipping` | No database was touched. **Done: no production impact.** | Tell engineering "skipped" |
+| `[migrate] up to date.` or `no migrations` | No change was applied | Tell engineering what it said |
+| `[migrate] applied 0003_phase1_quarantine.sql` | It ran against the database Preview was given | Steps 2 and 3 |
+| No `[migrate]` line, or the log has expired | Unknown | Steps 2 and 3 |
+
+**Step 2: do Preview and Production share a database?** In Vercel → project **gas-station-gains** → **Settings** → **Environment Variables**, find `DATABASE_URL` and look only at the environment labels on each row. Do not reveal the value.
+- **One row that lists both Production and Preview** → they share one database.
+- **Only Production** → Preview has no database; the migration could not have reached production.
+- **Separate rows for Production and Preview** → probably different databases. To confirm without revealing anything, open **Storage** (or the Neon console) and check whether Preview is connected to its own Neon **branch**. Preview branches are copies; changes to them do not affect production.
+
+**Step 3 (only if Step 1 says it ran and Step 2 says shared): read-only counts.** In the Neon console, open the **SQL Editor** on the **production** branch and run these three read-only queries. Send engineering the numbers only.
+```sql
+select name, applied_at from _migrations order by applied_at;
+select count(*) from gsg_menu_quarantine;
+select evidence, count(*) from gsg_menu group by evidence order by 2 desc;
+```
+- If `0003_phase1_quarantine.sql` is listed and the quarantine count is above 0, the deletion happened. **Every deleted row is in the quarantine copy.** Engineering reproduced the exact draft on a real Postgres 16 server and the restore script brought back all rows with every column identical (TST-DB-09). **Do not run the restore yet:** engineering will propose it for your approval (§4).
+- The third query also shows whether Preview code wrote research results into production: labels such as `OFFICIAL_ESTABLISHMENT`, `SECONDARY_SOURCED` or `INSUFFICIENT` came from development-branch code.
+
+**From now on (DEC-024):** the development code ignores `DATABASE_URL` in Preview and development unless you deliberately set `GSG_DB_ISOLATED=1` for a separate beta database. A database labelled "production" is refused by any non-production deployment even if that flag is set by mistake. Once the new code reaches production (after an approved merge), production labels its own database automatically.
+
 ## 1. Make the repository private and protect `main` (O-DEC-10)
 
 ### 1a. Before you change anything: one plan rule to check
@@ -63,7 +95,7 @@ Questions the list should answer:
 
 | Question | Why it matters |
 |---|---|
-| Is `DATABASE_URL` set for **Preview**? If so, is it the same database as Production? (Compare only the variable name and the database's name in your Neon/Vercel storage page, never the value.) | A Preview build of commit `056e912` could have changed that database (§4). Previews no longer migrate. |
+| Is `DATABASE_URL` set for **Preview**? If so, is it the same database as Production? (Use §0 Step 2; never reveal the value.) | A Preview build of commit `056e912` could have changed that database (§0). Since DEC-024 the development code ignores it in Preview unless `GSG_DB_ISOLATED=1`. |
 | Is `GOOGLE_PLACES_API_KEY` present? | Paid. Since Phase 1 it is ignored unless `GSG_PAID_DISCOVERY_APPROVED=1` is also set. Remove it if you have not approved the cost. |
 | Is `XAI_API_KEY` or `GROK_API_KEY` present? | Paid. No customer code uses it any more. Remove it from Production and Preview. |
 | Are any `GSG_…` variables present? | Engineering checks they match the intended settings. |
@@ -90,7 +122,7 @@ Run this only if both are true:
 - §2 shows `DATABASE_URL` set for Preview, pointing at the production database;
 - the production site (code on `main`) shows fewer saved menus since 2026-12-08.
 
-Then run `scripts/sql/restore-0003-quarantined-menus.sql` against that database (Neon SQL editor). Run the read-only count queries at the bottom of the file first. Nothing was deleted from the quarantine copy, so the restore is complete.
+**Do not run it until you have approved it explicitly** (owner Phase 1 review). When approved, run `scripts/sql/restore-0003-quarantined-menus.sql` against that database (Neon SQL editor). Run the read-only count queries at the bottom of the file first. The script only inserts missing rows (`on conflict do nothing`); it never overwrites or deletes. It was tested on a real Postgres 16 server against an exact reproduction of the draft migration: every deleted row came back with all columns identical (TST-DB-09).
 
 ## 5. Archive tag (O-DEC-02)
 

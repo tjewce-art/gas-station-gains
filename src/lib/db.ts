@@ -1,22 +1,26 @@
+import { databaseFingerprint, databasePolicy, labelAllows } from "../../scripts/db-policy.mjs";
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
 
-// An empty/whitespace DATABASE_URL (an easy misconfig in deploy UIs) must mean
-// "unset" — otherwise production would silently run on the PGLite fallback.
-const rawDatabaseUrl =
-  typeof process !== "undefined" ? process.env.DATABASE_URL : undefined;
-const databaseUrl =
-  rawDatabaseUrl && rawDatabaseUrl.trim() ? rawDatabaseUrl : undefined;
+// Database environment policy (DEC-024): outside production, DATABASE_URL is
+// ignored unless the owner declared that database isolated (GSG_DB_ISOLATED=1).
+// An empty/whitespace DATABASE_URL (an easy misconfig in deploy UIs) means unset.
+const env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {};
+export const databasePolicyResult = databasePolicy(env);
+const databaseUrl = databasePolicyResult.useDatabaseUrl ? env.DATABASE_URL : undefined;
 
 /**
- * Active backend: real **Neon** when `DATABASE_URL` is set (deployed / configured
- * sandbox), otherwise a local embedded **PGLite** (Postgres compiled to WASM) so
- * the app has a working database even with nothing configured — the live preview
- * included. Swap in Neon later by just setting `DATABASE_URL`; no code changes.
+ * Active backend: real **Neon** when the policy allows `DATABASE_URL`, otherwise a
+ * local embedded **PGLite** (Postgres compiled to WASM, in memory). A live
+ * binding: it switches to "pglite" if a non-production runtime finds that the
+ * database it was given is the production database (`dbRefusal`).
  */
-export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
+export let dbSource: DbSource = databaseUrl ? "neon" : "pglite";
+
+/** Why the runtime refused the configured database, if it did. */
+export let dbRefusal: string | null = null;
 
 /**
  * Minimal shared SQL surface, satisfied by both Neon and PGLite. Both the
@@ -94,10 +98,26 @@ function createNeonSql(): Promise<Sql> {
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
     const pool = new Pool({ connectionString: databaseUrl });
-    return toSql(async <T>(text: string, params: unknown[]) => {
+    const sql = toSql(async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
     });
+    // Defence in depth (DEC-024): a non-production runtime never uses the
+    // production database, even if GSG_DB_ISOLATED=1 was set by mistake.
+    if (databasePolicyResult.environment !== "production") {
+      let row: { label?: string; host_fingerprint?: string } | undefined;
+      try {
+        row = (await sql.query<{ label: string; host_fingerprint: string }>("select label, host_fingerprint from gsg_environment limit 1"))[0];
+      } catch {
+        row = undefined; // table not created yet: unlabelled database
+      }
+      const current = await databaseFingerprint(databaseUrl);
+      if (!labelAllows(databasePolicyResult.environment, row?.label, row?.host_fingerprint, current)) {
+        await pool.end().catch(() => undefined);
+        throw new ProductionDatabaseRefused();
+      }
+    }
+    return sql;
   })().catch((err) => {
     globalRef.__pgSqlPromise__ = undefined;
     throw err;
@@ -194,7 +214,23 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
-  return dbSource === "neon" ? createNeonSql() : createPgliteSql();
+  if (dbSource !== "neon") return createPgliteSql();
+  try {
+    return await createNeonSql();
+  } catch (error) {
+    if (!(error instanceof ProductionDatabaseRefused)) throw error;
+    dbRefusal = "production_database_outside_production";
+    dbSource = "pglite";
+    console.error("[db] Refused the production database outside production; using in-memory PGLite (DEC-024).");
+    return createPgliteSql();
+  }
+}
+
+class ProductionDatabaseRefused extends Error {
+  constructor() {
+    super("Refused: this database is labelled production and this is not a production runtime.");
+    this.name = "ProductionDatabaseRefused";
+  }
 }
 
 /**

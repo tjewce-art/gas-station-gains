@@ -168,3 +168,21 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-ENG-11 | `build` script has no migration; `vercel-build` = build then migrate; `vercel.json` uses it; preview guard present. Plus: `npm run build` ran with no migration step; `vercel-build` with `VERCEL_ENV=preview` skipped migrations | ENG-11, ENG-12 | PASS 2026-12-08 |
 | TST-CMD-05b | `npm run test:legacy-platform` after the build-script change | — | 197: 184 pass / 13 fail, same IDs as the audit |
 
+## 9. Database safety (owner Phase 1 review §1; DEC-024)
+
+`src/lib/integrity/db-policy.test.ts` (in `test:gsg`) and `src/lib/integrity/postgres.integration.test.ts` (`npm run test:pg`, needs `GSG_TEST_PG_URL` pointing at a disposable Postgres; skipped otherwise). The integration run used a local PostgreSQL 16.15 server started inside the session, not Neon.
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-DB-01 | Preview and development ignore `DATABASE_URL` unless `GSG_DB_ISOLATED=1`; production and `GSG_DEPLOY_ENV=production` use it | DB safety, ENG-12 | PASS 2026-12-08 |
+| TST-DB-02 | Production-labelled database refused outside production (pooled/direct endpoints treated as one); branch copy allowed | DB safety | PASS 2026-12-08 |
+| TST-DB-03 | Fingerprint is 16 hex characters and reveals no user, password or host | SEC-08 | PASS 2026-12-08 |
+| TST-DB-04 | Migrator and runtime apply the policy (source check) | DB safety | PASS 2026-12-08 |
+| TST-DB-05 | Real Postgres: production migrates and labels; preview without the flag skips and changes nothing | DB safety | PASS 2026-12-08 (local Postgres 16) |
+| TST-DB-06 | Real Postgres: preview with the flag pointed at production is refused; nothing applied | DB safety | PASS 2026-12-08 (local Postgres 16) |
+| TST-DB-07 | Real Postgres: database copied from production (template copy, standing in for a Neon branch) is migrated as preview | DB safety | PASS 2026-12-08 (local Postgres 16) |
+| TST-DB-08 | Real Postgres: non-production runtime refuses the production database and falls back to PGLite; production runtime uses it | DB safety | PASS 2026-12-08 (local Postgres 16) |
+| TST-DB-09 | Real Postgres: exact draft 0003 from `056e912` deletes 4 legacy rows after copying them; restore script brings back all rows with every column identical | DEC-019 | PASS 2026-12-08 (local Postgres 16) |
+| TST-FIN-03d | Real Postgres, 25 parallel reservations of $0.30 against $1 over a connection pool: exactly 3 succeed | FIN-03 | PASS 2026-12-08 (local Postgres 16; Neon unverified) |
+| TST-SEC-04c | Real Postgres, 40 parallel hits against a limit of 10: exactly 10 allowed | SEC-04 | PASS 2026-12-08 (local Postgres 16; Neon unverified) |
+

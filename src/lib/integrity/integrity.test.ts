@@ -238,8 +238,8 @@ test("TST-ENG-11 `npm run build` never touches a database; migrations are a sepa
   assert.doesNotMatch(pkg.scripts.build, /migrat/, "build must not migrate");
   assert.match(pkg.scripts["vercel-build"], /^npm run build && npm run db:migrate$/);
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { buildCommand?: string };
-  assert.equal(vercel.buildCommand, "npm run vercel-build", "deploys keep migrating after the build (preview guard in migrate.mjs)");
+  assert.equal(vercel.buildCommand, "npm run vercel-build", "deploys keep migrating after the build (policy guard in migrate.mjs)");
   const migrate = readFileSync("scripts/migrate.mjs", "utf8");
-  assert.match(migrate, /VERCEL_ENV === "preview" && process\.env\.GSG_MIGRATE_PREVIEW !== "1"/, "preview guard still present");
+  assert.match(migrate, /databasePolicy\(process\.env\)/, "environment policy guards every migration (DEC-024)");
 });
 

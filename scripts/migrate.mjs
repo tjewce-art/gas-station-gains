@@ -18,24 +18,21 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
+import { databaseFingerprint, databasePolicy, labelAllows, labelFor } from "./db-policy.mjs";
 import { pendingMigrations } from "./migration-plan.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  console.log(
-    "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
-  );
+const policy = databasePolicy(process.env);
+if (!policy.useDatabaseUrl) {
+  if (policy.reason === "not_set") {
+    console.log("[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).");
+  } else {
+    // Preview and development never migrate an external database unless the owner
+    // has declared it isolated (GSG_DB_ISOLATED=1). DEC-019, DEC-024.
+    console.log(`[migrate] ${policy.environment} build — skipping: DATABASE_URL is ignored outside production unless GSG_DB_ISOLATED=1.`);
+  }
   process.exit(0);
 }
-
-// Preview deployments must never change a shared (possibly production) database
-// (Phase 1 guard; GSG-DEPLOYMENT-GUIDE "Migrations"). Production builds migrate as
-// before. To migrate a dedicated preview database on purpose, set
-// GSG_MIGRATE_PREVIEW=1 in the Preview environment only.
-if (process.env.VERCEL_ENV === "preview" && process.env.GSG_MIGRATE_PREVIEW !== "1") {
-  console.log("[migrate] Vercel preview build — skipping migrations (set GSG_MIGRATE_PREVIEW=1 for a dedicated preview database).");
-  process.exit(0);
-}
+const databaseUrl = /** @type {string} */ (process.env.DATABASE_URL);
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -59,6 +56,16 @@ async function main() {
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
+    // Never migrate a production database from another environment (DEC-024).
+    const fingerprint = await databaseFingerprint(databaseUrl);
+    const labelled = await client
+      .query("SELECT label, host_fingerprint FROM gsg_environment LIMIT 1")
+      .catch(() => ({ rows: [] }));
+    const label = labelled.rows[0]?.label ?? null;
+    if (!labelAllows(policy.environment, label, labelled.rows[0]?.host_fingerprint, fingerprint)) {
+      console.error(`[migrate] REFUSED: this database is labelled "${label}" and this is a ${policy.environment} build. Nothing was changed.`);
+      return;
+    }
     const applied = (await client.query("SELECT name FROM _migrations")).rows.map(
       (r) => r.name,
     );
@@ -84,6 +91,12 @@ async function main() {
       console.log(`[migrate] applied ${name}`);
       count += 1;
     }
+    await client.query(
+      policy.environment === "production"
+        ? "INSERT INTO gsg_environment (id, label, host_fingerprint) VALUES (1, $1, $2) ON CONFLICT (id) DO UPDATE SET label = excluded.label, host_fingerprint = excluded.host_fingerprint, labeled_at = now()"
+        : "INSERT INTO gsg_environment (id, label, host_fingerprint) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING",
+      [labelFor(policy.environment), fingerprint],
+    ).catch(() => undefined);
     console.log(count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.");
   } finally {
     client.release();
