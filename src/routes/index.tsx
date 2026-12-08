@@ -39,6 +39,9 @@ const MAX_BLOCKING_MS = 15_000;
 const CHECKING = "Checking this restaurant's menu.";
 const STILL_CHECKING = "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
 
+declare const __GSG_BUILD__: string;
+declare const __GSG_ENV__: string;
+
 type ClientMetric = { name: string; ms: number; at: number } & BeaconTags;
 
 /** Metrics reported to /api/timing for the real-device p50/p95/p99 report (src/lib/timing.ts). */
@@ -921,6 +924,9 @@ function Home() {
           )}
         </>
       )}
+      <p className="mt-10 text-center text-xs text-muted" data-testid="build-id">
+        Build {__GSG_BUILD__} · {__GSG_ENV__}
+      </p>
     </main>
   );
 }

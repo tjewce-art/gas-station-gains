@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Hosted-beta timing harness (owner Phase 1 review §3; register PERF-20).
+ * Hosted-beta timing harness (owner Phase 1 review §3; register PERF-26).
  *
  * Drives the real deployed app in emulated phones (Chromium, Pixel 7 profile,
  * 4x CPU slowdown and a slow-4G network unless --no-throttle) and records the

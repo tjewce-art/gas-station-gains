@@ -54,6 +54,29 @@ Metrics: JSON log lines {"gsg_metric":…} (perf.ts) and window.__gsgPerf in the
 
 **Still true after Phase 1:** production has no durable shared database unless `DATABASE_URL` is set (unverified); background research beyond the inline budget is not durable (PERF-03); rate limits and budgets are per instance (SEC-04, FIN-03).
 
+### 1b. After OC-4 (development branch, 2026-12-08; not deployed to production)
+
+```
+Browser
+   │  timing beacons (no location, no identity) ─▶ POST /api/timing ─▶ gsg_timing ─▶ GET /api/timing/report (p50/p95/p99)
+   │  footer: Build <commit> · <environment>
+   ▼
+Vercel function (TanStack Start; API routes in src/routes/api/)
+   ├─ db.ts: environment policy (DEC-024). Outside production DATABASE_URL is ignored unless GSG_DB_ISOLATED=1;
+   │         a production-labelled database at the same host is refused → in-memory PGLite
+   ├─ guard ─▶ durable-limits: shared one-minute windows (gsg_rate_window); paid calls reserve budget first (DEC-022)
+   ├─ loadPlaceMenu ─▶ food-store.kickResearch
+   │     ├─ stored menu (location-confirmed meals rank; chain listings kept separate, DEC-025) → answer
+   │     └─ research-queue.enqueue(key)  ── one row per key; repeat asks raise demand (DEC-026)
+   │          └─ claim: worker slot (gsg_worker_slot, hard global cap) + job (FOR UPDATE SKIP LOCKED, lease 45 s)
+   │               └─ runJob with heartbeat ─▶ menu-intel.researchPlace ─▶ complete / fail (backoff, 4 attempts)
+   │        answer is honest: active only with a live lease, queued only with a durable row
+   ├─ GET /api/health: commit, environment, database source / policy / label / fingerprint, queue snapshot
+   └─ POST /api/research/drain (needs GSG_DRAIN_SECRET): bounded drain for an external scheduler
+```
+
+**Still true after OC-4:** no always-on worker (O-DEC-05), so queued research advances when customers use the app or a scheduler calls the drain endpoint. With the PGLite fallback the queue and limits live in one process memory. Nothing here has run against live Neon or live providers from this session.
+
 ## 2. Target architecture (directive §14–§20)
 
 ```

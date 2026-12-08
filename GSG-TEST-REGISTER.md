@@ -20,7 +20,8 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-CMD-04 | `eslint .` | FAIL, 7 errors / 16 warnings | PASS: 0 errors, 6 warnings (React hook dependency hints in `index.tsx`); `archive/` excluded |
 | TST-CMD-05 | `npm run test:legacy-platform` (`node --test 'scripts/**/*.test.mjs'`) | 197: 184 pass / 13 fail | 197: 184 pass / 13 fail, **same IDs** as the audit (27, 28, 29, 89, 101, 105, 106, 107, 109, 110, 115, 134, 196). Grok-script tests updated to the new rule and pass |
 | TST-CMD-06 | `npm run test:template` | 59/59 PASS (run separately) | 59/59 PASS |
-| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS; **69/69 PASS** after the durable-limits commit (2026-12-08) |
+| TST-CMD-08 | `npm run test:gsg` (new; part of `npm test`) | — | 62/62 PASS; **69/69 PASS** after the durable-limits commit (2026-12-08); **OC-4 (2026-12-08, docs commit after `6019424`): 99 tests, 90 PASS, 0 FAIL, 9 skipped** (the real-Postgres file skips without `GSG_TEST_PG_URL`) |
+| TST-CMD-09 | `npm run test:pg` with `GSG_TEST_PG_URL` (local PostgreSQL 16.15) | — | **9/9 PASS** 2026-12-08 (TST-DB-05…09, TST-FIN-03d/TST-SEC-04c, TST-Q-09, TST-OPS-04, cleanup). Neon not tested |
 | TST-CMD-07 | Browser smoke, dev server, Playwright headless Chromium at 360, 390, 430 px | Renders; honest map-failure message; one console error (Google Fonts blocked) | PASS at all three widths: no console errors, no horizontal overflow, no grok.com script, state defaults to "Choose a state (optional)", restored session shows only sourced meals (legacy board meal hidden), evidence label, "listed price", "—" for unknown carbs/fat, no invented add-on. Live town search: "The town search did not answer." (providers blocked by the session network). An earlier run on `76c1682` found the page crashing (node:dns in the client bundle); fixed in `988ab21` |
 
 **Note on #27/#28:** these template tests read `AGENTS.md` for Grok skill text. They failed before the change and still fail after `AGENTS.md` was replaced. They test retired Grok scaffolding and are removed together with it in Phase 2 (ENG-08). Their failure is not a GSG defect.
@@ -195,4 +196,36 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-03 | Restricted ("participating locations") items, expired scope, per-location official menu | CHN-04, CHN-08 | PASS 2026-12-08 |
 | TST-CHN-04 | 2,000 locations: one scope check, identity checks only where missing, zero menu researches | CHN-06 | PASS 2026-12-08 |
 | TST-CHN-05 | Browser, 390 px: place with only a chain listing shows "Chain menu found, not confirmed here", no "Fits", not counted "with meals"; detail says "No meal is confirmed for this location yet" with a collapsed labeled section; no errors | CHN-04, UX | PASS 2026-12-08 (dev build, headless browser) |
+
+## 11. Durable research queue and honest research status (OC-4 §4–§5; DEC-026)
+
+Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon. TST-Q-09 runs only with `GSG_TEST_PG_URL` (`npm run test:pg`).
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-Q-01 | 100 requests for one place make one job; demand 100 raises its priority | PAR-04, FIN-04 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-02 | The global slot cap holds; freed slots are reused | PAR-04, INF-03 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-03 | A stopped worker's job is reclaimed when its lease expires and completed by another worker | OPS-01, PERF-03 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-04 | Failures back off exponentially, stop after the attempt limit, then wait out the cooldown | PAR-04 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-05 | Backpressure refuses low-priority work when the queue is full; customer opens are still accepted | PAR-04 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-06 | A customer open is claimed before prefetch and preload | PERF-19 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-07 | Status says active only while a worker holds a live lease | OC-4 §5 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-08 | A source over its per-minute limit is deferred without using an attempt | PAR-04 | PASS 2026-12-08 (`ec3e23c`) |
+| TST-Q-09 | Real Postgres, parallel connections: 5 slots give 5 distinct claims, no double claim; 50 extra requests raise demand to 51 without new rows | PAR-04, FIN-04 | PASS 2026-12-08 (local PostgreSQL 16; Neon unverified) |
+| TST-OPS-01 | `/api/health` returns JSON with environment, commit, database source, policy, queue snapshot; no secret values | OPS-06, ENV-04 | PASS 2026-12-08 (dev server and production build via `vite preview`, PGLite; Vercel Preview unverified) |
+| TST-OPS-02 | `/api/research/drain` answers 404 without `GSG_DRAIN_SECRET` or with a wrong bearer token, and drains with the right one | PERF-03, SEC | PASS 2026-12-08 (dev server and production build: no token, wrong token, short token → 404; right token → 200) |
+| TST-OPS-03 | Production build serves the app when it falls back to PGLite (PGLite wasm/data traced into the function) | ENV-05, DEC-024 | PASS 2026-12-08 (`vite preview` of the Vercel output; FAILED before the fix: crash on `pglite.data`) |
+| TST-OPS-04 | Real Postgres: `/api/health` reports `production` for production, `copy-of-production` for an isolated Neon-style branch copy, and source `pglite` with refusal `production_database_outside_production` when a Preview is pointed at production; no connection string in the output | ENV-05, OPS-06, DEC-024 | PASS 2026-12-08 (local PostgreSQL 16). Found and fixed a defect: the refusal reason was read before the first query and showed as null |
+
+## 12. Real-device timing (OC-4 §3, §6; DEC-027; PERF-26)
+
+| ID | Test | Req | Status |
+|---|---|---|---|
+| TST-PERF-26a | Untrusted batches keep only known metrics, sane numbers and fixed tags; location, place name and IP fields are dropped | PERF-26, privacy | PASS 2026-12-08 (`6019424`) |
+| TST-PERF-26b | Batches are capped at 20 samples; junk input yields nothing | PERF-26 | PASS 2026-12-08 (`6019424`) |
+| TST-PERF-26c | The report gives n, p50, p95, p99 and max per metric and per category | PERF-07, PERF-26 | PASS 2026-12-08 (`6019424`) |
+| TST-PERF-26d | The report filters by build and device | PERF-26 | PASS 2026-12-08 (`6019424`) |
+| TST-PERF-26e | Browser, 390 px, stubbed server functions (`scripts/measure/client-timing-check.mjs`): first useful recommendation comes from the confirmed chain meal (cold, chain), the unconfirmed listing never counts, `complete_ms` follows once every menu settles (mixed), beacons carry no location or place name | PERF-26, CHN-04 | PASS 2026-12-08 (production build via `vite preview`) |
+| TST-PERF-26f | Harness `scripts/measure/beta-timing.mjs`: emulated Pixel 7, 4x CPU, slow 4G, concurrency 4, against the production build; runs tagged `synthetic` in the report | PERF-26 | PASS 2026-12-08 as a harness check only: discovery was blocked by the session network, so every run ended at the discovery error. **No performance figures.** |
+| TST-PERF-26g | Live beta figures: p50/p95/p99 of `first_useful_ms` and `complete_ms` on real phones, cold and warm, chains and independents, Quick and Lunch, with concurrent customers | PERF-10…16, PERF-26 | BLOCKED: needs a beta with an isolated database and live providers (O-DEC-04, O-DEC-18) |
 

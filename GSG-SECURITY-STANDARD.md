@@ -11,6 +11,8 @@ Source: directive §42–§43; audit S1–S9; register SEC, FIN.
 | §3 Abuse | Per-client token buckets per instance (search 20/min, town 20/min, menu 120/min, preload 6/min) **plus shared Postgres windows** (search 30/min, town 30/min, preload 10/min, research starts 60/min per client and 600/min globally). Paid calls reserve cost in Postgres first and are refused without a durable database (`src/lib/durable-limits.ts`) | TST-SEC-05, TST-SEC-04a/b, TST-FIN-03a/b/c, TST-FIN-07a/b |
 | §6 Scripts | grok.com extensions script never injected. Google Fonts remain | TST-SEC-06 |
 | §5 Repository | Owner steps in `GSG-OWNER-INSTRUCTIONS.md` §1 | — |
+| §9 Environment isolation | Outside production `DATABASE_URL` is ignored unless `GSG_DB_ISOLATED=1`; a production-labelled database at the same host is refused by both the runtime and the migrator (DEC-024) | TST-DB-01…09, TST-OPS-04 |
+| Operational endpoints (OC-4) | `/api/health` exposes no secret values (database shown as source, label and a 16-hex one-way fingerprint). `/api/research/drain` answers 404 unless `GSG_DRAIN_SECRET` (≥ 24 characters) is set and matches a bearer token (constant-time comparison). `/api/timing` accepts at most 8 KB and 20 samples, stores only whitelisted metric names, numbers and fixed tags, under a shared per-minute ceiling; failures never affect the customer. `/api/timing/report` returns aggregates only | TST-OPS-01, TST-OPS-02, TST-OPS-04, TST-PERF-26a/b |
 
 ## 1. Outbound requests (SEC-02, SEC-03)
 All server-side fetches of non-allowlisted hosts go through one `safeFetch`:

@@ -13,6 +13,8 @@ Source: directive §8, §35–§38 and OC-3 §7; register ANL, CRM, CDI, XB, DAS
 - **Search:** searches, geographic demand (coarse), unsuccessful searches (no qualifying meal).
 - **Engagement:** meal views, favorites, filter, goal, budget and time usage, directions/phone/ordering clicks, feature adoption.
 
+**Performance timing (implemented, DEC-027).** The app sends anonymous timings (`discovery_ms`, `first_useful_ms`, `complete_ms`, `menu_open_ms`, `menu_switch_ms`, `filter_ms`) with fixed tags (cold/warm, chain/independent/mixed, Quick/Lunch, mobile/desktop/synthetic, outcome) and the server adds the build commit. No location, IP address, place name, cookie, account or device identifier is sent or stored, and samples cannot be linked to each other or to a person. Rows are deleted after 30 days. `GSG_TIMING=0` turns collection off. Whether a privacy notice must mention this is for counsel (O-DEC-12, LEG-01).
+
 ## 3. Retention (proposed, owner review)
 
 | Data | Retention |

@@ -1,5 +1,5 @@
 /**
- * Real-Postgres integration tests (TST-DB-05…08, TST-FIN-03d, TST-SEC-04c).
+ * Real-Postgres integration tests (TST-DB-05…09, TST-FIN-03d, TST-SEC-04c, TST-Q-09, TST-OPS-04).
  * Skipped unless GSG_TEST_PG_URL points at a disposable Postgres server whose
  * user may create databases, e.g. postgres://gsg@127.0.0.1:55432/postgres.
  * Never point it at a shared or production server: the test creates and drops
@@ -112,6 +112,18 @@ process.exit(0);`;
   assert.deepEqual(out, { claimed: 5, distinct: 5, top: true });
   assert.equal(psql("select count(*) from gsg_research_queue", PROD), "20", "50 extra requests for one place added no rows");
   assert.equal(psql("select demand from gsg_research_queue where key = 'job-0'", PROD), "51");
+});
+
+test("TST-OPS-04 /api/health tells production, a copy of production and a refused production database apart", { skip }, () => {
+  const code = `const h = await import(${JSON.stringify(`${cwd}/src/lib/ops/health.server.ts`)});
+const res = await h.healthResponse();
+const body = await res.json();
+console.log(JSON.stringify({ status: res.status, environment: body.environment, source: body.database.source, label: body.database.label ?? null, refusal: body.database.refusal, secret: JSON.stringify(body).includes("postgres://") }));
+process.exit(0);`;
+  const read = (env: Record<string, string>) => JSON.parse(runTs(code, env).split("\n").pop() as string);
+  assert.deepEqual(read({ VERCEL_ENV: "production", DATABASE_URL: dbUrl(PROD) }), { status: 200, environment: "production", source: "neon", label: "production", refusal: null, secret: false });
+  assert.deepEqual(read({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(BRANCH) }), { status: 200, environment: "preview", source: "neon", label: "copy-of-production", refusal: null, secret: false });
+  assert.deepEqual(read({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(PROD) }), { status: 200, environment: "preview", source: "pglite", label: null, refusal: "production_database_outside_production", secret: false });
 });
 
 test("TST-DB-09 the deleting draft of 0003 (056e912) is fully reversible with the restore script", { skip }, () => {

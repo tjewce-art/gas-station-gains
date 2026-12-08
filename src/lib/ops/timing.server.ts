@@ -1,7 +1,7 @@
 /**
  * POST /api/timing — collects real-device timing batches (navigator.sendBeacon).
  * GET  /api/timing/report — n, p50, p95, p99 per metric and category.
- * Owner Phase 1 review §3 and §6; register PERF-07, PERF-20.
+ * Owner Phase 1 review §3 and §6; register PERF-07, PERF-26.
  *
  * The collector stores only validated metric names, milliseconds and fixed tags
  * (src/lib/timing.ts). It reads no IP address, location or cookie. One shared

@@ -6,7 +6,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 - **Host:** Vercel, team `life-mechanics` (from GitHub deployment statuses).
 - **Build output:** Nitro `vercel` preset produces `.vercel/output` with one serverless function `__server.func` plus static assets.
 - **Install:** `vercel.json` sets `npm install --omit=dev --no-audit --no-fund`.
-- **Build:** `npm run build` = `vite build` only; it never touches a database (ENG-11). **Deploys** use `vercel.json` `buildCommand` = `npm run vercel-build` = `npm run build && npm run db:migrate`. Migrations run against `DATABASE_URL` when it is set, **except on Vercel Preview** (skipped unless `GSG_MIGRATE_PREVIEW=1`, since `76c1682`). To migrate by hand instead: `DATABASE_URL=… npm run db:migrate`. The `vercel.json` build command overrides the dashboard setting (DEC-023).
+- **Build:** `npm run build` = `vite build` only; it never touches a database (ENG-11). **Deploys** use `vercel.json` `buildCommand` = `npm run vercel-build` = `npm run build && npm run db:migrate`. Migrations run against `DATABASE_URL` in production. Outside production (Preview, development) they run only against a database declared isolated with `GSG_DB_ISOLATED=1`, and never against a production-labelled one (DEC-024; `GSG_MIGRATE_PREVIEW` is retired). To migrate by hand instead: `DATABASE_URL=… npm run db:migrate`. The `vercel.json` build command overrides the dashboard setting (DEC-023).
 - **Migration 0003 (Phase 1):** creates `gsg_menu_quarantine`, copies rows with pre-Phase-1 evidence labels into it (copy only; nothing deleted), and adds `gsg_place.place_json` and `resolved_at`. The first pushed draft (`056e912`) also deleted those rows from `gsg_menu`. It could have run only if Preview had `DATABASE_URL` set (*unverified*). If it did and the rows are wanted back, run `scripts/sql/restore-0003-quarantined-menus.sql` (owner-run; tested on the local database).
 - **Auto-deployment:** **every pushed branch triggers a Vercel deployment.** The development branch push `b84ea66` reported "Deployment has completed". Non-production branches deploy as **Preview** under standard Vercel Git settings (*unverified* that production is bound to `main`).
 - **Production content:** *unverified.* The production site was unreachable from the engineering session (network policy).
@@ -29,6 +29,15 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 | `GSG_DAILY_RESEARCH_BUDGET_USD` | Overall daily cap for all paid providers (estimated USD, default 10) | — | Enforced in Postgres before each paid call (`durable-limits.ts`). Paid calls are refused without `DATABASE_URL` |
 | `GSG_GOOGLE_PLACES_USD_PER_CALL`, `GSG_AI_USD_PER_CALL` | Estimated cost reserved per paid call (defaults 0.035 and 0.02; **estimates, unverified**) | — | Set from actual bills once reconciled |
 | `GSG_SHARED_SEARCH_PER_MIN`, `GSG_SHARED_TOWN_PER_MIN`, `GSG_SHARED_PRELOAD_PER_MIN`, `GSG_SHARED_RESEARCH_PER_MIN`, `GSG_GLOBAL_RESEARCH_PER_MIN` | Shared rate limits per client per minute (30, 30, 10, 60) and global research starts per minute (600) | — | Optional; defaults apply |
+| `GSG_RESEARCH_SLOTS` | Global cap on menu research running at once, across all servers (DEC-026) | — | Default 8. Raise only with measured capacity and spend |
+| `GSG_RESEARCH_LEASE_SECONDS` | Research job lease; a job whose worker stops returns to the queue after this | — | Default 45 |
+| `GSG_RESEARCH_MAX_QUEUED` | Backpressure: new places are refused once this many are waiting | — | Default 5000 |
+| `GSG_SOURCE_PER_MIN` | Per-source (website host) research starts per minute | — | Default 30 |
+| `GSG_RESEARCH_FAILED_COOLDOWN_H` | Hours before a place that failed every attempt is tried again | — | Default 6 |
+| `GSG_DRAIN_SECRET` | Enables `POST /api/research/drain` for an external scheduler (`Authorization: Bearer <secret>`); at least 24 characters | — | Unset = endpoint answers 404. Secret: set only in the Vercel dashboard, never in the repository |
+| `GSG_DRAIN_BUDGET_MS` | How long one drain call may run | — | Default 25000, clamped 5000–280000; keep below the function's maximum duration (*unverified*) |
+| `GSG_TIMING` | `0` turns off real-device timing collection (`/api/timing`) | — | Default on. Stores no location, IP or identifier (DEC-027) |
+| `GSG_TIMING_PER_MIN` | Shared ceiling on timing batches stored per minute | — | Default 600 |
 | `VITE_AUTH_ENABLED` | Template auth flag | — | false |
 | `VITE_GROK_EXTENSIONS` | Formerly toggled the grok.com script | — | Ignored since Phase 1: the script is never injected (DEC-015) |
 | `GROK_*`, `VITE_PUBLIC_HOSTNAME` | Grok platform plumbing | — | Remove in Phase 2 |
@@ -50,7 +59,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 4. **Tester restriction (ENV-03).** Either:
    - **(a) Vercel Deployment Protection.** Vercel Authentication restricts previews to team members. Testers would need Vercel accounts, and protecting a custom domain may need a paid add-on (*unverified*).
    - **(b) App-level beta gate (recommended).** A signed invite code or allowlisted emails checked by middleware. No extra cost, works on any device, and becomes the seed of ACC-* later.
-5. **Version display (ENV-04).** Show `VERCEL_GIT_COMMIT_SHA` (short), `VERCEL_GIT_COMMIT_REF` and the build time in a footer or "About" sheet. Vercel exposes these system env vars at build time.
+5. **Version display (ENV-04).** Done: the app footer shows "Build <short commit> · <environment>" from `VERCEL_GIT_COMMIT_SHA`/`VERCEL_ENV` at build time, and `GET /api/health` returns `commit` and `branch` (DEC-027). *Not yet seen on a Vercel Preview.*
 6. **Real data (ENV-02).** Beta must use real discovery and research. That requires decisions on:
    - discovery provider terms (DISC-12);
    - durable database (INF-01);
@@ -72,4 +81,21 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 
 ### Migration 0004 (durable limits)
 `migrations/0004_durable_limits.sql` adds two tables (`gsg_rate_window`, `gsg_provider_spend`). Additive only; nothing existing changes. Preview builds skip it (DEC-019). Until it is applied to a Neon database, shared rate limits fail open and paid reservations fail closed, so a missing table can never cause paid spend.
+
+### Migrations 0005–0008 (OC-4)
+All additive; nothing existing changes. They apply in production on the next production deploy, and in Preview only against an isolated database (`GSG_DB_ISOLATED=1`).
+- `0005_environment_label.sql`: `gsg_environment` label row (production / preview) with a host fingerprint (DEC-024).
+- `0006_chain_applicability.sql`: `gsg_chain_scope`, `gsg_chain_location` (DEC-025).
+- `0007_research_queue.sql`: `gsg_research_queue`, `gsg_worker_slot` (DEC-026). The older `gsg_research_job` table is kept for history and no longer used.
+- `0008_timing.sql`: `gsg_timing` real-device timing samples (DEC-027).
+
+### Operational endpoints (OC-4)
+| Endpoint | Purpose | Access |
+|---|---|---|
+| `GET /api/health` | Deployed commit and branch, environment, database source, isolation policy, label and one-way fingerprint, research queue snapshot. 503 when the database check fails | Public; contains no secret values |
+| `POST /api/research/drain` | Runs queued research for up to `GSG_DRAIN_BUDGET_MS` | 404 unless `GSG_DRAIN_SECRET` is set and sent as a bearer token |
+| `POST /api/timing` | Real-device timing beacons (validated, size-capped) | Public; stores only metric, milliseconds and fixed tags |
+| `GET /api/timing/report` | n, p50, p95, p99, max per metric and category. Query: `hours` (1–720, default 168), `build`, `device` (`mobile`, `desktop`, `synthetic`), `format=text` | Public; aggregate figures only |
+
+These are TanStack Start server routes in `src/routes/api/`. Nitro `server/routes` files are not served by this stack (checked locally); `server/middleware` still is.
 

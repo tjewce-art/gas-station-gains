@@ -34,6 +34,53 @@ select evidence, count(*) from gsg_menu group by evidence order by 2 desc;
 
 **From now on (DEC-024):** the development code ignores `DATABASE_URL` in Preview and development unless you deliberately set `GSG_DB_ISOLATED=1` for a separate beta database. A database labelled "production" is refused by any non-production deployment even if that flag is set by mistake. Once the new code reaches production (after an approved merge), production labels its own database automatically.
 
+## 0b. Hosted beta on your phone (OC-4 §6)
+
+Engineering cannot open Vercel or the data providers from its session, so every live result below is yours to observe. Nothing here costs money unless your Neon or Vercel plan says otherwise (check before creating anything; prices *unverified*). Do not change Production.
+
+**Step 1: open the latest safe Preview.** Follow §3 below (GitHub → branch `ccr-c2cf8bab-xqfpb2` → latest commit → Vercel **Details** → **Visit**). Open the address on your phone. Use the latest commit: the build footer and the steps below need the commit after `6019424` or later. Avoid `056e912` and `76c1682`.
+
+**Step 2: check the deployed commit.** Scroll to the bottom of the app: it says **Build `xxxxxxx` · preview**. Those seven characters must match the latest commit shown on GitHub for the branch. For more detail, add `/api/health` to the address. It shows `"commit"`, `"branch"` and `"environment"`. It shows no passwords or keys.
+
+**Step 3: confirm isolation.** On the same `/api/health` page, read `"database"`:
+
+| What it says | Meaning | Action |
+|---|---|---|
+| `"source": "pglite"`, `"refusal": null` | The Preview uses a temporary in-memory database. It cannot touch production. Saved menus are lost when the server restarts. | Fine for a first look; Step 4 gives the Preview a lasting database |
+| `"source": "neon"`, `"label": "preview"` or `"copy-of-production"` | The Preview uses its own database (a Neon branch). Production is untouched. | This is the beta setup |
+| `"refusal": "production_database_outside_production"` | The Preview was given the **production** database and refused to use it. No harm done. | Fix the Preview `DATABASE_URL` (Step 4) |
+| `"label": "production"` together with `"environment": "preview"` | Should never happen | Stop and tell engineering |
+
+**Step 4 (recommended): give the beta its own database.** This is owner decision O-DEC-04; skip it if you prefer to wait.
+1. In the Neon console (or Vercel → **Storage** → your Neon database → open in Neon), create a **branch** named `beta` from the production branch. A branch is a copy; changes to it never reach production.
+2. Copy the branch's **pooled** connection string. Do not paste it anywhere except the Vercel field below.
+3. Vercel → project **gas-station-gains** → **Settings** → **Environment Variables**:
+   - Add `DATABASE_URL` = the branch connection string, environment **Preview only** (optionally limited to branch `ccr-c2cf8bab-xqfpb2`). If an existing `DATABASE_URL` row covers both Production and Preview, edit it so it covers **Production only** first.
+   - Add `GSG_DB_ISOLATED` = `1`, environment **Preview only**. Never add it to Production.
+4. Vercel → **Deployments** → the latest Preview → **⋯** → **Redeploy**. The build applies migrations to the branch only.
+5. Repeat Step 3. You should see `"source": "neon"` and `"label": "copy-of-production"` (a branch copied from production) or `"preview"`. A production database is refused automatically even if a variable is set by mistake.
+
+**Step 5: test live discovery.** On your phone, allow location (or type a town or ZIP). Places should list within a few seconds. Try **Quick stop** and **Lunch**. Write down anything that is missing, wrong or slow.
+
+**Step 6: test actual menus.** Open several places, including a national chain and a local independent restaurant. What you should see:
+- Meals only with a source link; nothing invented.
+- "Searching this menu", "Checking this restaurant's menu" or "Still reading this restaurant's menu in the background" only while research is really running; "Queued for research" when it is waiting in the queue. Anything else means the menu is not being researched right now, and the app says so.
+- A chain whose menu is not confirmed for that location says **"Chain menu found, not confirmed here"**, and those meals are not counted or ranked.
+
+**Step 7: measure real phone timing.** Just use the app for a while. Your phone reports anonymous timings (no location, no place names). Then open, on any device:
+`<preview address>/api/timing/report?device=mobile&format=text`
+Add `&build=xxxxxxx` (the footer's build) to see only the current build. Read `first_useful_ms` (search to first confirmed recommendation) and `complete_ms` (search to all menus settled): **n** is the number of samples, then p50, p95 and p99 in milliseconds. Figures with a small n are not evidence yet. Optional, from a computer with Node: `node scripts/measure/beta-timing.mjs --base <preview address> --runs 3 --concurrency 4` runs emulated phones in parallel. Those runs are labelled `synthetic` and never mixed with your phone's figures. If Vercel asks for a login, it needs a **Protection Bypass for Automation** token (Vercel → Settings → Deployment Protection), passed as `--bypass <token>`; keep the token out of the repository.
+
+**Step 8 (optional): background research.** Queued menus are researched whenever someone has the app open. To keep the queue moving when nobody does, add `GSG_DRAIN_SECRET` (a random string of at least 24 characters) to **Preview** only and ask engineering to set up a scheduler that calls `/api/research/drain`. A free external scheduler is a new third-party service: your decision.
+
+**Step 9: report defects.** For each problem, send engineering:
+- the **Build** text from the footer and the time;
+- the town or place name, and Quick stop or Lunch;
+- what you expected and what you saw, with a screenshot if possible;
+- for slowness, roughly how long it took.
+
+Paste them in this chat, or open a GitHub issue on the repository. Leave out your home address or anything else private.
+
 ## 1. Make the repository private and protect `main` (O-DEC-10)
 
 ### 1a. Before you change anything: one plan rule to check

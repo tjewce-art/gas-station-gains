@@ -1,5 +1,5 @@
 /**
- * Real-device timing (PERF-07, PERF-20; owner Phase 1 review §3, §6).
+ * Real-device timing (PERF-07, PERF-26; owner Phase 1 review §3, §6).
  *
  * Browsers send small batches of timings; the server keeps only the metric, the
  * milliseconds and a few fixed category tags. No location, IP address, user id,

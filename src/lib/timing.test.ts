@@ -1,5 +1,5 @@
 /**
- * Real-device timing collection and percentile report (TST-PERF-20a…d).
+ * Real-device timing collection and percentile report (TST-PERF-26a…d).
  * PGLite fallback; the same SQL runs on Neon.
  */
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import test from "node:test";
 import { getSql } from "./db.ts";
 import { MAX_BATCH, normalizeBatch, storeSamples, timingReport } from "./timing.ts";
 
-test("TST-PERF-20a untrusted batches keep only known metrics, sane numbers and fixed tags", () => {
+test("TST-PERF-26a untrusted batches keep only known metrics, sane numbers and fixed tags", () => {
   const out = normalizeBatch({
     s: [
       { metric: "first_useful_ms", ms: 1234.4, cache: "cold", kind: "chain", lane: "quick", device: "mobile" },
@@ -24,13 +24,13 @@ test("TST-PERF-20a untrusted batches keep only known metrics, sane numbers and f
   assert.equal(Object.keys(out[1]).some((key) => ["lat", "lng", "place", "ip"].includes(key)), false, "no location or identity is kept");
 });
 
-test("TST-PERF-20b batches are capped and junk input yields nothing", () => {
+test("TST-PERF-26b batches are capped and junk input yields nothing", () => {
   const many = Array.from({ length: 50 }, () => ({ metric: "filter_ms", ms: 10 }));
   assert.equal(normalizeBatch(many).length, MAX_BATCH);
   for (const junk of [null, 42, "x", {}, { s: "no" }, [[1, 2]]]) assert.deepEqual(normalizeBatch(junk), []);
 });
 
-test("TST-PERF-20c the report gives n, p50, p95 and p99 per metric and per category", async () => {
+test("TST-PERF-26c the report gives n, p50, p95 and p99 per metric and per category", async () => {
   const sql = await getSql();
   await sql.query("delete from gsg_timing");
   const samples = Array.from({ length: 100 }, (_, i) => ({ metric: "first_useful_ms", ms: (i + 1) * 10 }));
@@ -54,7 +54,7 @@ test("TST-PERF-20c the report gives n, p50, p95 and p99 per metric and per categ
   assert.equal(cold?.n, 80);
 });
 
-test("TST-PERF-20d the report filters by build and device", async () => {
+test("TST-PERF-26d the report filters by build and device", async () => {
   const sql = await getSql();
   await sql.query("delete from gsg_timing");
   await storeSamples(normalizeBatch([{ metric: "complete_ms", ms: 100, device: "mobile" }]), "aaaaaaa");

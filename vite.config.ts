@@ -146,6 +146,12 @@ function authPopupPlugin(): Plugin {
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
 export default defineConfig(({ command, isPreview }) => ({
+  // Build identity shown in the app footer (ENV-04) and /api/health. Vercel sets
+  // these at build time; locally the footer reads "local".
+  define: {
+    __GSG_BUILD__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7) || "local"),
+    __GSG_ENV__: JSON.stringify(process.env.GSG_DEPLOY_ENV ?? process.env.VERCEL_ENV ?? "development"),
+  },
   server: {
     host: "0.0.0.0",
     port: 8080,

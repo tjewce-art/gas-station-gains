@@ -987,3 +987,135 @@ Received after Phase 1. Preserved verbatim below. Reconciled into `GSG-REQUIREME
 > Continue the current authorized implementation assignment.
 >
 > The owner intends to build GSG into a substantial nationwide commercial software business, not merely a restaurant recommendation application.
+
+## OC-4 (2026-12-08). Owner response to the Phase 1 review
+
+Received after the Phase 1 report. Preserved verbatim below. Implemented by DEC-024 (database environment policy, §1), DEC-025 (chain menu integrity, §2), DEC-026 (durable research queue and honest research status, §4–§5) and DEC-027 (real-device timing and the hosted beta path, §3 and §6). Reconciled into `GSG-REQUIREMENTS-REGISTER.md` (rows ENV, CHN, PAR, INF, PERF, OPS, FIN). Owner steps are in `GSG-OWNER-INSTRUCTIONS.md` §0 (database check) and §0b (hosted beta). Phase 1 is not marked fully verified or commercially ready.
+
+> OWNER RESPONSE — PHASE 1 REVIEW
+>
+> The Phase 1 progress is accepted as a significant engineering milestone, subject to live verification and resolution of the remaining issues.
+>
+> Do not mark Phase 1 fully verified or commercially ready yet.
+>
+> 1. Database safety — immediate priority
+>
+> Investigate the potential production database modification caused by migration 0003.
+>
+> Provide simple instructions for determining whether Preview and Production share a database without exposing credentials.
+>
+> Do not execute a restoration, destructive migration or production database change without explicit approval.
+>
+> Separate database migrations from ordinary application builds.
+>
+> Development and Preview environments must never automatically modify production data.
+>
+> 2. Chain menu integrity — O-DEC-17
+>
+> Do not treat an unconfirmed location-specific menu as a verified recommendation.
+>
+> Do not include unconfirmed meals in qualifying meal counts, establishment rankings or strict filter results.
+>
+> Preserve legitimate third-party chain intelligence for subsequent applicability verification.
+>
+> Develop an efficient chain applicability verification system so applicable chain menus can be shared across thousands of locations without researching every individual location unnecessarily.
+>
+> Distinguish verified chain menu applicability from real-time inventory availability.
+>
+> Do not sacrifice menu accuracy for speed or quantity.
+>
+> 3. Menu loading performance
+>
+> The local timing results are encouraging, but they are not proof of live performance.
+>
+> Menu loading speed remains a launch-blocking requirement.
+>
+> Measure actual end-to-end performance using:
+>
+> - Cold and warm caches.
+> - Real restaurant discovery.
+> - National chains.
+> - Independent restaurants.
+> - Quick Stops.
+> - Lunch establishments.
+> - Previously unresearched locations.
+> - Actual mobile devices.
+> - Concurrent customers.
+>
+> Record p50, p95 and p99 latency.
+>
+> Measure time to first useful recommendation and time to complete menu results separately.
+>
+> 4. Global prefetch coordination
+>
+> The current 24-establishment prefetch limit and four concurrent requests per customer are acceptable provisional settings.
+>
+> However, per-customer limits alone are insufficient for commercial scale.
+>
+> Design toward global coordination that includes:
+>
+> - Shared durable research queues.
+> - Cross-server deduplication.
+> - Global worker concurrency limits.
+> - Global spending limits.
+> - Per-source rate limits.
+> - Demand-based prioritization.
+> - Backpressure.
+> - Shared research results.
+> - Research job leases.
+> - Automatic failure recovery.
+>
+> Ten thousand customers searching the same area must not generate ten thousand independent research workloads.
+>
+> 5. Honest background research
+>
+> Do not tell customers that research is continuing unless a research job is genuinely active or durably queued.
+>
+> Implement persistent background execution as a foundational requirement.
+>
+> Research must survive customer navigation, application closure, server restarts and worker failures.
+>
+> 6. Hosted beta
+>
+> Our immediate commercial development objective is a real, independently hosted beta that I can use on my phone.
+>
+> Provide a clear, simple path to:
+>
+> - Opening the latest safe Preview.
+> - Verifying the deployed commit.
+> - Confirming environment isolation.
+> - Testing live geographical discovery.
+> - Testing actual restaurant menus.
+> - Measuring real mobile menu loading times.
+> - Reporting defects.
+>
+> No static demonstrations or fabricated test results.
+>
+> 7. Remaining engineering requirements
+>
+> Preserve and prioritize:
+>
+> - Database-level evidence enforcement.
+> - Shared budgets and rate limits.
+> - Durable background research.
+> - Complete chain applicability verification.
+> - Remaining Grok platform removal.
+> - Light-theme verification.
+> - AI outage testing.
+> - Concurrent-user load testing.
+> - Automatic recovery and monitoring.
+> - Database backup and restoration.
+>
+> 8. Execution
+>
+> Continue safe, independent engineering work while owner-controlled infrastructure questions are being resolved.
+>
+> Do not purchase services, merge into main, modify production settings or execute destructive database operations.
+>
+> Provide the owner with simple instructions for any required Vercel or GitHub actions.
+>
+> Preserve the five permanent priorities:
+>
+> Accuracy. Speed. Simplicity. Reliability. Scalability.
+>
+> Our next milestone must be a secure, accurate, fast and genuinely usable hosted beta.

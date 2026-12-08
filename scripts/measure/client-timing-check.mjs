@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Browser check of client search timing (TST-PERF-20e). Stubs the app's server
+ * Browser check of client search timing (TST-PERF-26e). Stubs the app's server
  * functions with a fixed scenario so it runs without live map or menu providers:
  *   Chain A — research active twice, then a location-confirmed meal  → first useful (cold, chain)
  *   Diner B — only an unconfirmed chain listing                       → never counts as useful

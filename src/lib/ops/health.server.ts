@@ -7,9 +7,9 @@
 export async function healthResponse(): Promise<Response> {
   const started = Date.now();
   const env = process.env;
-  const { dbSource, dbRefusal, databasePolicyResult, getSql } = await import("../db");
+  const { dbSource, dbRefusal, databasePolicyResult, getSql } = await import("../db.ts");
   const { databaseFingerprint } = await import("../../../scripts/db-policy.mjs");
-  const { isDurableStore } = await import("../durable-limits");
+  const { isDurableStore } = await import("../durable-limits.ts");
   const database: Record<string, unknown> = {
     source: dbSource,
     policy: databasePolicyResult.reason,
@@ -23,14 +23,26 @@ export async function healthResponse(): Promise<Response> {
     await sql.query("select 1");
     database.ok = true;
     database.ms = Date.now() - started;
-    database.source = (await import("../db")).dbSource; // may change after a refusal
+    // Live bindings: the first query may switch the source to PGLite and record why.
+    const live = await import("../db.ts");
+    database.source = live.dbSource;
+    database.refusal = live.dbRefusal;
     database.durable = isDurableStore(String(database.source));
     if (database.source === "neon") {
       database.fingerprint = await databaseFingerprint(env.DATABASE_URL);
-      const label = await sql.query<{ label: string }>("select label from gsg_environment limit 1").catch(() => []);
-      database.label = label[0]?.label ?? "unlabelled";
+      const label = await sql
+        .query<{ label: string; host_fingerprint: string | null }>("select label, host_fingerprint from gsg_environment limit 1")
+        .catch(() => []);
+      const row = label[0];
+      // A Neon branch copied from production carries production's label row but
+      // lives at another host (DEC-024): show it as a copy, not as production.
+      database.label = !row
+        ? "unlabelled"
+        : row.label === "production" && row.host_fingerprint && row.host_fingerprint !== database.fingerprint
+          ? "copy-of-production"
+          : row.label;
     }
-    const { queueSnapshot } = await import("../research-queue");
+    const { queueSnapshot } = await import("../research-queue.ts");
     queue = await queueSnapshot().catch(() => null);
   } catch (error) {
     ok = false;

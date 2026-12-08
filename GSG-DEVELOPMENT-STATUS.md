@@ -4,7 +4,7 @@
 |---|---|
 | Updated | 2026-12-08 |
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
-| Current phase | **Phase 1 (integrity and security) implemented and offline-verified.** Live verification (discovery, research, speed on a phone) pending a network-enabled environment. |
+| Current phase | **Phase 1 accepted by the owner as a significant engineering milestone, subject to live verification (OC-4). Not fully verified, not commercially ready.** OC-4 work done offline: database safety (DEC-024), chain integrity (DEC-025), durable research queue (DEC-026), real-device timing and beta path (DEC-027). Next milestone: a secure, accurate, fast, genuinely usable hosted beta. |
 | Production | Unchanged by engineering (`main` = `536dbfd`). Content and env vars *unverified* (O-DEC-01). Preview builds of `056e912`/`76c1682` do not render; fixed in `988ab21`. Vercel reports the Previews of `884fdae`, `9f8e04c`, `5b47dda` and `de95271` (first with the `vercel-build` command) as deployed successfully; their pages are unverified from this session (network blocked). |
 
 ## 1. Milestones
@@ -22,6 +22,10 @@
 | M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | `9f8e04c` | Documentation only; no activation |
 | M9 | 2026-12-08 | Durable limits and budget (WI 1.11 remainder): shared Postgres rate windows, atomic paid-spend reservation, paid calls refused without a durable database; migration 0004; DEC-022 | `5b47dda` | test:gsg 69/69; live Neon run unverified |
 | M10 | 2026-12-08 | Migrations separated from the build (ENG-11, DEC-023) | `de95271` | Deploy behaviour unchanged |
+| M11 | 2026-12-08 | OC-4 §1 database safety: migration 0003 investigation, environment policy (Preview/development ignore `DATABASE_URL` unless isolated; production label + fingerprint refusal), owner check steps; DEC-024 | `683cce1` | TST-DB-01…09 (real Postgres 16); whether 0003 ran on Preview needs the owner's read-only check (§0) |
+| M12 | 2026-12-08 | OC-4 §2 chain integrity: unconfirmed chain items never fit, count, rank or combine; two-fact applicability model; DEC-025 | `2ecc2b9` | TST-CHN-01…05 |
+| M13 | 2026-12-08 | OC-4 §4–§5 durable research queue (leases, heartbeats, global slots, dedup, backpressure, backoff), honest research status, `/api/health`, `/api/research/drain`, PGLite bundling fix; DEC-026 | `ec3e23c` | TST-Q-01…09, TST-OPS-01…03; live Neon unverified |
+| M14 | 2026-12-08 | OC-4 §3, §6 real-device timing (beacons, p50/p95/p99 report), measurement harness, build id footer, health isolation label, owner beta path (`GSG-OWNER-INSTRUCTIONS.md` §0b); OC-4 preserved verbatim; DEC-027; register v2.3 | `6019424` + docs commit | TST-PERF-26a…f, TST-OPS-04; **no live performance figures yet** |
 
 ## 2. Phase 1 results (2026-12-08)
 
@@ -124,9 +128,9 @@ Commit each work item separately with register and test-register updates.
 
 **Phase 1 leftovers**
 - ~~Durable budgets and cross-instance rate limits (FIN-03, SEC-04)~~: done offline (M9, DEC-022); a run against a real Neon database is still needed.
-- Verified chain applicability (CHN-04, INT-07/13/19).
+- Verified chain applicability (CHN-04, INT-07/13/19): serving rule and model done (M12, DEC-025); the scope-recording job that turns chain listings into verified chain menus is not built yet.
 - Evidence schema fields in the database (EVD-03).
-- Durable background research (PERF-03).
+- Durable background research (PERF-03): durable queue done (M13); an always-on worker host is O-DEC-05, so on Preview the queue advances on customer requests or an owner-approved drain scheduler.
 - Live AI-outage and load tests (AI-01/02/03).
 - Light-theme check (TST-UX-01).
 - Google Fonts and the remaining Grok platform pieces (SEC-13, ENG-08, BRD-09).
@@ -168,12 +172,20 @@ Commit each work item separately with register and test-register updates.
 ## 6. Blockers
 - **Archive tag push:** session token limited to its branch (owner action O-DEC-02).
 - **Live verification:** this session's network policy blocks production, the Vercel Preview and the data providers (Overpass and Nominatim refused by the proxy, HTTP 403). Nationwide, live-research and speed tests cannot run here (O-DEC-18).
-- **Preview database question:** whether Preview has `DATABASE_URL` is unknown (O-DEC-01).
+- **Preview database question:** whether Preview has `DATABASE_URL` is unknown (O-DEC-01). Since M11 a Preview ignores it unless `GSG_DB_ISOLATED=1`, and refuses a production database.
+- **Hosted beta:** needs the owner's beta database (O-DEC-04, steps in `GSG-OWNER-INSTRUCTIONS.md` §0b) and a phone test. Real-device p50/p95/p99 figures cannot exist until people use it.
+- **Previews before the PGLite fix:** any Preview built before `ec3e23c` that ran without a database (every Preview from `683cce1` on, unless `GSG_DB_ISOLATED=1` was set) most likely failed on its first database use: the server bundle lacked PGLite's data file, and the local production build crashed the same way. Fixed in `ec3e23c` (TST-OPS-03). *Unverified on Vercel.*
 - **Real-device session testing (SES-03):** needs the owner's phone or the beta.
 
 ## 7. Next assignment (proposed)
 
-Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items that need no purchase):
+Owner priority order (OC-4 §7, preserved): database-level evidence enforcement; shared budgets and rate limits; durable background research; complete chain applicability verification; remaining Grok platform removal; light-theme verification; AI outage testing; concurrent-user load testing; automatic recovery and monitoring; database backup and restoration.
+
+Owner steps that unblock the beta (no purchase by engineering):
+- `GSG-OWNER-INSTRUCTIONS.md` §0: the read-only migration 0003 check.
+- §0b: open the Preview, check `/api/health`, give the beta its own Neon branch, use it on a phone, read `/api/timing/report`, report defects.
+
+Engineering next (safe, independent):
 1. Owner: send the names-only Vercel variable list (O-DEC-01). Engineering then confirms that Preview is isolated from production.
 2. Live verification on the Preview or beta:
    - discovery and research at 3–5 real locations;
@@ -182,7 +194,10 @@ Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items 
    - phone check of session restore and filters.
 3. ~~Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04)~~: done in M9; verify on the beta database once it exists.
 4. ~~Separate migrations from the build (ENG-11)~~: done in M10.
-5. Evidence fields in the database (EVD-03), then CHN-04 (verified chain applicability).
+5. Evidence fields in the database (EVD-03, database-level evidence enforcement), then the chain scope-recording job (CHN-04 completion).
+6. Remaining Grok platform removal (SEC-13, ENG-08, BRD-09) and the light-theme check (TST-UX-01).
+7. AI outage test (TST-AI-01) and a concurrent-customer run with `scripts/measure/beta-timing.mjs --concurrency` once the beta exists.
+8. Monitoring alerts on `/api/health` (OPS-06, thresholds O-DEC-19) and a backup/restore drill on the beta branch (OPS-03).
 
 ## 8. Roadmap by phase, including OC-3 (DEC-021)
 

@@ -1,4 +1,4 @@
--- Real-device timing samples (PERF-07, PERF-20; owner Phase 1 review §3, §6).
+-- Real-device timing samples (PERF-07, PERF-26; owner Phase 1 review §3, §6).
 -- Additive only. Aggregate measurements: no location, IP address, user id,
 -- device identifier or place name is stored. The collector prunes rows older
 -- than 30 days.
