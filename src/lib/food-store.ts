@@ -1,7 +1,9 @@
 import { publicNote } from "./copy";
+import { CHAIN_NOTE, franchiseKey, localChainOrders } from "./chains";
 import { getSql } from "./db";
 import type { DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
+import { chainInFlight, preloadedChain } from "./state-preload";
 
 const inflight = new Map<string, Promise<MenuResearch>>();
 
@@ -153,24 +155,57 @@ async function indexedMenu(placeId: string): Promise<MenuResearch | null> {
   }
 }
 
+function chainResult(orders: MenuResearch["orders"]): MenuResearch & { pending: boolean } {
+  return {
+    evidence: "SOURCED_SECONDARY_MENU",
+    orders,
+    note: CHAIN_NOTE,
+    pending: false,
+  };
+}
+
 export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch & { pending: boolean }> {
-  const indexed = await indexedMenu(place.id);
+  const brand = franchiseKey(place.name) || place.menuSlug || "";
+  const fixed = (localChainOrders(brand) ?? []).filter(
+    (order) =>
+      order.evidence === "VERIFIED_OFFICIAL_MENU" ||
+      order.evidence === "SOURCED_SECONDARY_MENU" ||
+      order.evidence === "EVIDENCE_SUPPORTED",
+  );
+  if (fixed.length) return chainResult(fixed);
+  if (brand) {
+    const preloaded = preloadedChain(brand);
+    if (preloaded?.orders.length) return { ...preloaded, pending: false };
+    if (preloaded) {
+      return { ...preloaded, pending: false, note: "No published menu for this chain. It is not checked again at every store." };
+    }
+    if (chainInFlight(brand)) {
+      return { evidence: "INSUFFICIENT_INFORMATION", orders: [], note: "Checking this chain's menu.", pending: true };
+    }
+  }
+
+  const target = brand ? { ...place, id: `brand:${brand}` } : place;
+  const indexed = await indexedMenu(target.id);
   if (indexed && indexed.orders.length > 0 && indexed.evidence !== "UNCONFIRMED_USUAL_ORDER" && indexed.evidence !== "INSUFFICIENT_INFORMATION") {
     return { ...indexed, pending: false };
   }
-  const fresh = await readMenu(place.id, false);
+  const fresh = await readMenu(target.id, false);
   if (fresh) return { ...fresh, pending: false };
-  // Recent miss: return immediately so the customer is not blocked. Background can retry later.
-  const recentMiss = await readMenu(place.id, true);
+  // Recent miss: return immediately so the customer is not blocked. A chain miss is not retried at every address.
+  const recentMiss = await readMenu(target.id, true);
   if (recentMiss && recentMiss.evidence === "INSUFFICIENT_INFORMATION" && recentMiss.orders.length === 0) {
-    return { ...recentMiss, pending: false, note: "No readable menu yet. Still checking in the background." };
+    return {
+      ...recentMiss,
+      pending: false,
+      note: brand ? "No published menu for this chain. It is not checked again at every store." : "No readable menu yet. Still checking in the background.",
+    };
   }
   const saved = recentMiss;
-  if (!inflight.has(place.id)) {
-    const job = researchOnce(place)
+  if (!inflight.has(target.id)) {
+    const job = researchOnce(target)
       .catch(() => paused(null))
-      .finally(() => inflight.delete(place.id));
-    inflight.set(place.id, job);
+      .finally(() => inflight.delete(target.id));
+    inflight.set(target.id, job);
   }
   if (saved && saved.orders.length > 0 && saved.evidence !== "UNCONFIRMED_USUAL_ORDER") {
     return { ...saved, orders: saved.orders.filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER"), pending: true, note: "Your saved results are ready." };
@@ -178,7 +213,7 @@ export async function kickResearch(place: DiscoveredPlace): Promise<MenuResearch
   return {
     evidence: "INSUFFICIENT_INFORMATION",
     orders: [],
-    note: "Checking this restaurant's menu.",
+    note: brand ? "Checking this chain's menu once." : "Checking this restaurant's menu.",
     pending: true,
   };
 }

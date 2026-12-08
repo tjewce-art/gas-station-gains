@@ -1,3 +1,5 @@
+import { franchiseKey, localChainOrders } from "./chains.ts";
+
 const RADIUS_METERS = 9656;
 export const RADIUS_MILES = 6;
 
@@ -165,31 +167,31 @@ function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
 
 async function overpass(query: string): Promise<{ elements: OsmElement[]; answered: boolean }> {
   const mirrors = [
-    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
   ];
-  for (const mirror of mirrors) {
-    try {
-      const response = await fetch(mirror, {
-        method: "POST",
-        headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
-        body: new URLSearchParams({ data: query }),
-        signal: AbortSignal.timeout(18000),
-      });
-      if (!response.ok) continue;
-      const text = await response.text();
-      if (!text.trim().startsWith("{")) continue;
-      const data = JSON.parse(text) as { elements?: OsmElement[] };
-      return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
-    } catch {
-      continue;
-    }
+  const attempts = mirrors.map(async (mirror) => {
+    const response = await fetch(mirror, {
+      method: "POST",
+      headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
+      body: new URLSearchParams({ data: query }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw new Error("map");
+    const text = await response.text();
+    if (!text.trim().startsWith("{")) throw new Error("map");
+    const data = JSON.parse(text) as { elements?: OsmElement[] };
+    return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
+  });
+  try {
+    return await Promise.any(attempts);
+  } catch {
+    return { elements: [], answered: false };
   }
-  return { elements: [], answered: false };
 }
 
 function around(lat: number, lng: number, filter: string, cap: number) {
-  return `[out:json][timeout:18];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;
+  return `[out:json][timeout:8];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;
 }
 
 async function chainIndex(): Promise<ChainHit[]> {
@@ -208,6 +210,8 @@ async function chainIndex(): Promise<ChainHit[]> {
 }
 
 function matchChain(name: string, brand: string, index: ChainHit[]) {
+  const local = franchiseKey(name, brand);
+  if (local && localChainOrders(local)) return local;
   const keys = [chainKey(name), chainKey(brand)].filter(Boolean);
   for (const chain of index) {
     for (const key of keys) {
@@ -407,8 +411,14 @@ async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
   };
 }
 
+const discoveryCache = new Map<string, { at: number; result: DiscoveryResult }>();
+
 export async function discover(lat: number, lng: number): Promise<DiscoveryResult> {
+  const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const hit = discoveryCache.get(key);
+  if (hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.result.places.length > 0) return hit.result;
   const google = await fromGoogle(lat, lng);
-  if (google) return google;
-  return fromMap(lat, lng);
+  const result = google ?? (await fromMap(lat, lng));
+  if (result.places.length > 0) discoveryCache.set(key, { at: Date.now(), result });
+  return result;
 }

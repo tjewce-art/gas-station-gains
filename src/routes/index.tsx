@@ -2,17 +2,28 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
 import { CUISINES, MANORVILLE, type LunchSpot } from "@/data/lunch";
-import { findNearby, findTown, loadPlaceMenu, type NearbyPlace } from "@/lib/nearby";
+import { findNearby, findTown, loadPlaceMenu, preloadStateMenus, type NearbyPlace } from "@/lib/nearby";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, placeMatch, qualifyingCount, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
+import { CHAIN_NOTE, franchiseKey, localChainOrders } from "@/lib/chains";
 import { INTENTS, STOPS, type Intent, type Line, type Order, type Stop } from "@/data/stops";
 
 function sourceOrders(orders: Order[] | undefined) {
   return (orders ?? []).filter((order) => order.evidence !== "UNCONFIRMED_USUAL_ORDER");
+}
+
+function chainOrdersFor(place: { name: string; menuSlug?: string }) {
+  return localChainOrders(franchiseKey(place.name) || place.menuSlug);
+}
+
+function sameBrand(places: NearbyPlace[], place: NearbyPlace) {
+  const brand = franchiseKey(place.name);
+  if (!brand) return [place];
+  return places.filter((item) => franchiseKey(item.name) === brand);
 }
 
 function placeData(place: NearbyPlace) {
@@ -97,8 +108,24 @@ function Home() {
   const [emptyIds, setEmptyIds] = useState<string[]>([]);
   const [menuOrders, setMenuOrders] = useState<Order[] | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [chainStat, setChainStat] = useState<{ ready: number; waiting: number; total: number } | null>(null);
   const searchGen = useRef(0);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string }>>({});
+
+  useEffect(() => {
+    let stop = false;
+    setChainStat(null);
+    preloadStateMenus({ data: { state: stateCode } })
+      .then((result) => {
+        if (!stop) setChainStat({ ready: result.ready, waiting: result.waiting, total: result.total });
+      })
+      .catch(() => {
+        if (!stop) setChainStat({ ready: 0, waiting: 0, total: 0 });
+      });
+    return () => {
+      stop = true;
+    };
+  }, [stateCode]);
 
   useEffect(() => {
     const saved = localStorage.getItem("gsg-theme");
@@ -388,19 +415,43 @@ function Home() {
 
   useEffect(() => {
     if (!nearby?.length) return;
+    let seeded = false;
+    for (const place of nearby) {
+      const orders = chainOrdersFor(place);
+      if (!orders?.length || menuCache.current[place.id]?.orders.length) continue;
+      menuCache.current[place.id] = { orders, note: CHAIN_NOTE };
+      seeded = true;
+    }
+    if (seeded) setMenuTick((tick) => tick + 1);
     const gen = searchGen.current;
-    const picks = [...nearby.filter((place) => place.foodService !== "none")]
-      .sort((a, b) => Number(Boolean(a.menuSlug)) - Number(Boolean(b.menuSlug)) || a.miles - b.miles)
-      .slice(0, 16);
+    const seenBrand = new Set<string>();
+    const picks = [...nearby.filter((place) => place.foodService !== "none" && !chainOrdersFor(place))].sort((a, b) => {
+      if (a.lane !== b.lane) return a.lane === "lunch" ? -1 : 1;
+      return a.miles - b.miles;
+    });
     for (const place of picks) {
-      if (menuCache.current[place.id]) continue;
+      const brand = franchiseKey(place.name);
+      if (brand) {
+        if (seenBrand.has(brand)) continue;
+        seenBrand.add(brand);
+      }
+      if (menuCache.current[place.id]?.orders.length) continue;
+      setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
       loadPlaceMenu({ data: placeData(place) })
         .then((result) => {
           if (gen !== searchGen.current) return;
-          menuCache.current[place.id] = { orders: result.orders, note: publicNote(result.note) };
+          const note = result.orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : publicNote(result.note);
+          for (const target of sameBrand(nearby, place)) {
+            if (chainOrdersFor(target)) continue;
+            menuCache.current[target.id] = { orders: result.orders, note };
+          }
           setMenuTick((tick) => tick + 1);
           if (result.pending) setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-          if (result.orders.length === 0 && !result.pending) setEmptyIds((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
+          if (result.orders.length === 0 && !result.pending) {
+            for (const target of sameBrand(nearby, place)) {
+              setEmptyIds((ids) => (ids.includes(target.id) ? ids : [...ids, target.id]));
+            }
+          }
         })
         .catch(() => {});
     }
@@ -409,6 +460,15 @@ function Home() {
   useEffect(() => {
     if (!near) return;
     const place = near;
+    const fixed = chainOrdersFor(place);
+    if (fixed?.length) {
+      menuCache.current[place.id] = { orders: fixed, note: CHAIN_NOTE };
+      setMenuFor(place.id);
+      setMenuOrders(sourceOrders(fixed));
+      setMenuNote(CHAIN_NOTE);
+      setWorking((ids) => ids.filter((id) => id !== place.id));
+      return;
+    }
     const cached = menuCache.current[place.id];
     if (cached && sourceOrders(cached.orders).length > 0) {
       setMenuFor(place.id);
@@ -425,7 +485,11 @@ function Home() {
         const previous = menuCache.current[place.id];
         const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
         const note = orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : COPY.unavailable;
-        menuCache.current[place.id] = { orders, note };
+        const targets = nearby ? sameBrand(nearby, place) : [place];
+        for (const target of targets) {
+          if (chainOrdersFor(target)) continue;
+          menuCache.current[target.id] = { orders, note };
+        }
         setMenuTick((tick) => tick + 1);
         if (result.pending) setWorking((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
         else setWorking((ids) => ids.filter((id) => id !== place.id));
@@ -446,7 +510,7 @@ function Home() {
     return () => {
       stop = true;
     };
-  }, [near]);
+  }, [near, nearby]);
 
   const workingRef = useRef(working);
   workingRef.current = working;
@@ -459,18 +523,24 @@ function Home() {
       if (!active.length) return;
       for (const id of active) {
         const place = nearby.find((item) => item.id === id);
-        if (!place) continue;
+        if (!place || chainOrdersFor(place)) {
+          if (place) setWorking((ids) => ids.filter((item) => item !== id));
+          continue;
+        }
         loadPlaceMenu({ data: placeData(place) })
           .then((result) => {
             const previous = menuCache.current[id];
             const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
             const note = orders.length > 0 ? publicNote(result.note) : result.pending ? "Checking this restaurant's menu." : COPY.unavailable;
             const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders);
-            menuCache.current[id] = { orders, note };
+            for (const target of sameBrand(nearby, place)) {
+              if (chainOrdersFor(target)) continue;
+              menuCache.current[target.id] = { orders, note };
+            }
             if (changed) setMenuTick((tick) => tick + 1);
             if (!result.pending) setWorking((ids) => ids.filter((item) => item !== id));
-            if (nearIdRef.current === id && changed) {
-              setMenuFor(id);
+            if (sameBrand(nearby, place).some((target) => target.id === nearIdRef.current) && changed) {
+              setMenuFor(nearIdRef.current ?? id);
               setMenuOrders(orders);
               setMenuNote(note);
             }
@@ -586,6 +656,11 @@ function Home() {
               </option>
             ))}
           </select>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {chainStat
+              ? `${chainStat.ready} chain menus are already saved for this state. ${chainStat.waiting ? `${chainStat.waiting} more are loading in the background. ` : ""}Search still looks up every place near you.`
+              : "Saving chain menus for this state. That does not replace the area search."}
+          </p>
 
           <div className="mt-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -796,7 +871,7 @@ function Home() {
             <>
               {locStatus === "loading" || locStatus === "asking" ? <p className="mt-4 text-sm text-muted">Finding your best fuel.</p> : null}
               <NearList
-                places={nearby.filter((place) => place.lane === lane && place.foodService !== "none" && !emptyIds.includes(place.id))}
+                places={nearby.filter((place) => place.lane === lane && place.foodService !== "none")}
                 profile={profile}
                 pending={working}
                 menus={menuCache.current}
@@ -928,60 +1003,42 @@ function NearList({
   const ready = withFood;
   const checking = ranked.filter((row) => (menus[row.place.id]?.orders.length ?? 0) === 0);
   const unlocks = ranked.flatMap((row) => {
-    const hint = row.place && menus[row.place.id] ? budgetUnlock(menus[row.place.id].orders, profile) : null;
+    const hint = menus[row.place.id] ? budgetUnlock(menus[row.place.id].orders, profile) : null;
     return hint ? [hint] : [];
   });
   const bestUnlock = unlocks.sort((a, b) => b.count - a.count)[0];
   return (
     <div className="mt-6">
-      <h2 className="text-sm font-semibold text-muted">{limited ? "Matches your limits" : "Ready near you"}</h2>
+      <h2 className="text-sm font-semibold text-muted">{limited ? "Matches your limits" : "Places near you"}</h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
-        {ready.length > 0
-          ? `${ready.length} places with real meals already saved. Open one and pick an order.`
-          : "No saved menus in this lane yet. Places are being checked in the background."}
+        {places.length === 0
+          ? "The area search did not return places. That does not mean there is no food here."
+          : ready.length > 0
+            ? `${places.length} places found within 6 miles. ${ready.length} already have meals. ${checking.length ? `${checking.length} menus are being read at the same time.` : ""}`
+            : `${places.length} places found within 6 miles. Their menus are being read at the same time. Nothing is being skipped because it was not saved before.`}
       </p>
       {bestUnlock ? (
         <p className="mt-2 text-sm font-semibold text-[#ffb547]">{bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you set it.</p>
       ) : null}
-      {ready.length === 0 ? (
-        <p className="mt-3 text-base text-fg">Nothing ready yet.</p>
-      ) : (
-        <ul className="mt-3 flex flex-col gap-2">
-          {ready.map((row) => (
+      <ul className="mt-3 flex flex-col gap-2">
+        {ranked.map((row) => {
+          const orders = menus[row.place.id]?.orders ?? [];
+          const searching = orders.length === 0;
+          return (
             <li key={row.place.id}>
               <PickRow
                 title={row.place.name}
-                detail={[`${row.place.miles} mi`, row.fit === "matching" ? `${row.matches} fit` : row.place.detail].filter(Boolean).join(" · ")}
+                detail={[`${row.place.miles} mi`, searching ? "Searching this menu" : row.fit === "matching" ? `${row.matches} fit` : row.place.detail].filter(Boolean).join(" · ")}
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
                 mark={row.fit === "matching"}
-                tags={[row.fit === "matching" ? "Fits" : ""].filter(Boolean)}
+                tags={[searching ? "Searching" : row.fit === "matching" ? "Fits" : ""].filter(Boolean)}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
-          ))}
-        </ul>
-      )}
-      {checking.length > 0 ? (
-        <details className="mt-6">
-          <summary className="cursor-pointer text-sm font-semibold text-muted">Still checking ({checking.length})</summary>
-          <ul className="mt-3 flex flex-col gap-2">
-            {checking.slice(0, 8).map((row) => (
-              <li key={row.place.id}>
-                <PickRow
-                  title={row.place.name}
-                  detail={[`${row.place.miles} mi`, "Menu research pending", row.place.detail].filter(Boolean).join(" · ")}
-                  shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
-                  logo={logoFor(row.place.name) != null}
-                  mark={false}
-                  tags={["Checking"]}
-                  onClick={() => onPick(row.place.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
+          );
+        })}
+      </ul>
       <button type="button" onClick={onSaved} className="mt-4 text-sm font-semibold text-accent">
         Show the sample board
       </button>

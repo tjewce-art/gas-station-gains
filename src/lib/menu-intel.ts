@@ -7,8 +7,9 @@ import { extractDishes, researchStaged } from "./menu-stages.ts";
 import { withNutrition } from "./nutrition.ts";
 import { deniedHost, discoverMenuUrls } from "./source-discovery.ts";
 import { gsgScore } from "./rank.ts";
-import { classifyMenu, timeLimitReached } from "./research/loop.ts";
+import { classifyMenu } from "./research/loop.ts";
 import { beginTrace, mark } from "./research-trace.ts";
+import { CHAIN_NOTE, franchiseKey, localChainOrders } from "./chains.ts";
 import { tagOrders } from "./tags.ts";
 
 export type MenuEvidence =
@@ -524,12 +525,21 @@ function chainOrders(items: MenuItem[], attribution: string): Order[] {
 }
 
 const chainMem = new Map<string, MenuResearch>();
+const chainFlight = new Map<string, Promise<MenuResearch | null>>();
 
 async function chainMenu(slug: string): Promise<MenuResearch | null> {
   const safe = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
   if (!safe) return null;
   const cached = chainMem.get(safe);
   if (cached) return cached;
+  const pending = chainFlight.get(safe);
+  if (pending) return pending;
+  const job = loadChainMenu(safe).finally(() => chainFlight.delete(safe));
+  chainFlight.set(safe, job);
+  return job;
+}
+
+async function loadChainMenu(safe: string): Promise<MenuResearch | null> {
   const file = `/tmp/gsg-chains/${safe}.json`;
   try {
     const saved = JSON.parse(await readFile(file, "utf8")) as MenuResearch;
@@ -630,9 +640,8 @@ function knownCuisine(raw: string) {
   return Object.keys(USUAL).find((key) => text.includes(key));
 }
 
-export function internalPortions(cuisine: string): Order[] {
-  const key = knownCuisine(cuisine) ?? (USUAL[cuisine] ? cuisine : "");
-  return key ? USUAL[key] : [];
+export function internalPortions(_cuisine: string): Order[] {
+  return [];
 }
 
 export function usualFor(_place: Pick<DiscoveredPlace, "cuisine" | "foodService" | "lane" | "miles">): MenuResearch {
@@ -656,6 +665,20 @@ export async function researchPlace(
   place: DiscoveredPlace,
   onPartial?: (result: MenuResearch) => Promise<void> | void,
 ): Promise<MenuResearch> {
+  const brand = place.menuSlug || franchiseKey(place.name);
+  const savedChain = (localChainOrders(brand) ?? []).filter(
+    (order) =>
+      order.evidence === "VERIFIED_OFFICIAL_MENU" ||
+      order.evidence === "SOURCED_SECONDARY_MENU" ||
+      order.evidence === "EVIDENCE_SUPPORTED",
+  );
+  if (savedChain.length) {
+    return finish({
+      evidence: "SOURCED_SECONDARY_MENU",
+      orders: savedChain,
+      note: CHAIN_NOTE,
+    });
+  }
   const started = Date.now();
   beginTrace(place.id, place.name);
   const lane = place.lane === "quick" ? "quick" : "lunch";
@@ -718,20 +741,25 @@ export async function researchPlace(
       discoverMenuUrls(place)
         .then(async (found) => {
           mark(place.id, "search", found.urls.length ? "found" : "empty");
-          for (const url of found.urls.slice(0, 3)) {
-            if (place.website && url.replace(/\/$/, "") === place.website.replace(/\/$/, "")) continue;
-            await take("search", await websiteMenu(url));
-            if (orders.length >= 3) break;
-          }
+          await Promise.all(
+            found.urls.slice(0, 3).map(async (url) => {
+              if (place.website && url.replace(/\/$/, "") === place.website.replace(/\/$/, "")) return;
+              await take("search", await websiteMenu(url));
+            }),
+          );
         })
         .catch(() => mark(place.id, "search", "failed")),
     );
   }
-  await Promise.all(jobs);
-  if (!place.menuSlug && orders.length === 0 && process.env.XAI_API_KEY?.trim() && !timeLimitReached(started)) {
+  await Promise.race([Promise.all(jobs), new Promise((resolve) => setTimeout(resolve, 15_000))]);
+  const left = 15_000 - (Date.now() - started);
+  if (!place.menuSlug && orders.length === 0 && process.env.XAI_API_KEY?.trim() && left > 1000) {
     mark(place.id, "deep", "start");
     try {
-      await take("deep", await researchWithGrok(place));
+      await Promise.race([
+        researchWithGrok(place).then((result) => take("deep", result)),
+        new Promise((resolve) => setTimeout(resolve, left)),
+      ]);
     } catch {
       mark(place.id, "deep", "failed");
     }

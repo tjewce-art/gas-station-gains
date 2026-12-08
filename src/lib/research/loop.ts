@@ -11,7 +11,7 @@ export type BusinessIdentity = {
 
 export type MenuCompleteness = "comprehensive" | "substantial" | "limited" | "suggested" | "insufficient";
 
-const TIME_LIMIT_MS = 45_000;
+const TIME_LIMIT_MS = 15_000;
 const MEAL_TARGET = 15;
 
 export function resolveIdentity(place: Pick<DiscoveredPlace, "name" | "detail" | "lat" | "lng">): BusinessIdentity {

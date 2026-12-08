@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
 import { sharedResearch } from "./food-store";
+import { preloadState } from "./state-preload";
 
 export type NearbyPlace = DiscoveredPlace & {
   board: string;
@@ -37,6 +38,14 @@ export const findTown = createServerFn({ method: "POST" })
     return { query };
   })
   .handler(async ({ data }) => geocodePlace(data.query));
+
+export const preloadStateMenus = createServerFn({ method: "POST" })
+  .validator((data: { state?: string }) => {
+    const state = (data?.state ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(state)) throw new Error("Need a state");
+    return { state };
+  })
+  .handler(async ({ data }) => preloadState(data.state));
 
 export const loadPlaceMenu = createServerFn({ method: "POST" })
   .validator((data: DiscoveredPlace) => {
