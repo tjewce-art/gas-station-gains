@@ -165,4 +165,6 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-FIN-07a | Refused reservation: no provider call and no daily count used | FIN-07 | PASS 2026-12-08 |
 | TST-FIN-07b | Provider daily call cap holds; a single call above the cap, a zero cap and an invalid cost are refused | FIN-07 | PASS 2026-12-08 |
 | TST-CMD-07b | Browser smoke after the change at 360/390/430 px, plus three town searches through the shared guard | SEC-04, PERF-10 | PASS 2026-12-08: no console errors, no overflow; server functions answered 200; session restore 310–331 ms, menu switch 23–30 ms (dev build, headless desktop browser) |
+| TST-ENG-11 | `build` script has no migration; `vercel-build` = build then migrate; `vercel.json` uses it; preview guard present. Plus: `npm run build` ran with no migration step; `vercel-build` with `VERCEL_ENV=preview` skipped migrations | ENG-11, ENG-12 | PASS 2026-12-08 |
+| TST-CMD-05b | `npm run test:legacy-platform` after the build-script change | — | 197: 184 pass / 13 fail, same IDs as the audit |
 

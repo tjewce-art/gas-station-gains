@@ -20,7 +20,8 @@
 | M6 | 2026-12-08 | Browser crash fixed (Node modules kept out of the client bundle); regression test TST-SEC-08; smoke test at 360/390/430 px | `988ab21` | — |
 | M7 | 2026-12-08 | Phase 1 documentation: OC-2 speed requirement, register v2.1, decisions DEC-015…020, test results, owner instructions | `884fdae` | Documentation and test-ID alignment |
 | M8 | 2026-12-08 | OC-3 expanded roadmap reconciled: register v2.2 (OPS, COM, BIZ, LEG, BI; §6.3 crosswalk), DEC-021, roadmap by phase (§8), legal workstream document | `9f8e04c` | Documentation only; no activation |
-| M9 | 2026-12-08 | Durable limits and budget (WI 1.11 remainder): shared Postgres rate windows, atomic paid-spend reservation, paid calls refused without a durable database; migration 0004; DEC-022 | commit containing this row | test:gsg 69/69; live Neon run unverified |
+| M9 | 2026-12-08 | Durable limits and budget (WI 1.11 remainder): shared Postgres rate windows, atomic paid-spend reservation, paid calls refused without a durable database; migration 0004; DEC-022 | `5b47dda` | test:gsg 69/69; live Neon run unverified |
+| M10 | 2026-12-08 | Migrations separated from the build (ENG-11, DEC-023) | commit containing this row | Deploy behaviour unchanged |
 
 ## 2. Phase 1 results (2026-12-08)
 
@@ -129,7 +130,7 @@ Commit each work item separately with register and test-register updates.
 - Live AI-outage and load tests (AI-01/02/03).
 - Light-theme check (TST-UX-01).
 - Google Fonts and the remaining Grok platform pieces (SEC-13, ENG-08, BRD-09).
-- Migrations still run during production builds (ENG-11).
+- ~~Migrations still run during production builds (ENG-11)~~: `npm run build` no longer migrates; deploys migrate in a separate `vercel-build` step (M10).
 
 **Earlier defects** (details in `GSG-INITIAL-TECHNICAL-AUDIT.md`)
 - Scoring and nutrition: SCR-01, NUT-07, FLT-04.
@@ -162,6 +163,7 @@ Commit each work item separately with register and test-register updates.
 | O-DEC-18 | A network-enabled environment for live verification (a beta with a database, or a session allowed to reach the providers) | Phase 1 exit / Phase 3 | Needed to measure the OC-2 targets and verify live research |
 | O-DEC-19 | OC-3 numbers: RPO/RTO (U-19, U-20), menu-accuracy audit method (U-21), spend caps per paid service (U-22), alert thresholds and channel (U-23) | Before OPS-03, FIN-07, OPS-06 (Phase 3–4) | Proposals will be drafted with the beta database decision (O-DEC-04) |
 | O-DEC-20 | Mode definitions for Quick Pick, Emergency Fuel, Clean Fuel, Bulking Mode, Lunch Break Mode (with U-12) | Phase 7 | Engineering drafts definitions from existing presets for review |
+| O-DEC-21 | Keep production migrations as an automatic deploy step (`vercel-build`) or make them a manual owner step | Before beta database | Keep automatic (DEC-023) |
 
 ## 6. Blockers
 - **Archive tag push:** session token limited to its branch (owner action O-DEC-02).
@@ -179,7 +181,7 @@ Finish the Phase 1 exit criteria, then begin the beta foundation (Phase 3 items 
    - TST-AI-01 outage run;
    - phone check of session restore and filters.
 3. ~~Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04)~~: done in M9; verify on the beta database once it exists.
-4. Separate migrations from the build (ENG-11).
+4. ~~Separate migrations from the build (ENG-11)~~: done in M10.
 5. Evidence fields in the database (EVD-03), then CHN-04 (verified chain applicability).
 
 ## 8. Roadmap by phase, including OC-3 (DEC-021)

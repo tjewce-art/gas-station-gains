@@ -2,7 +2,9 @@
 /**
  * Deploy-time database migrator (node-postgres, `pg`).
  *
- * Runs during `npm run build` — on every Vercel deploy — applying pending files
+ * Runs as a separate step after the build: `npm run vercel-build` (the Vercel
+ * build command in vercel.json) = `npm run build && npm run db:migrate`. Plain
+ * `npm run build` never touches a database (register ENG-11, ENG-12). It applies pending files
  * in ../migrations to DATABASE_URL. Each file is applied in one transaction and
  * recorded in a `_migrations` table, so it runs once and is safe to re-run.
  *

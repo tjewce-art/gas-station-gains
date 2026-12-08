@@ -232,3 +232,14 @@ test("TST-SEC-08 nothing the screen imports statically pulls a Node built-in int
   assert.ok(seen.size > 10, `walked ${seen.size} files`);
   assert.deepEqual(bad, []);
 });
+
+test("TST-ENG-11 `npm run build` never touches a database; migrations are a separate deploy step", () => {
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+  assert.doesNotMatch(pkg.scripts.build, /migrat/, "build must not migrate");
+  assert.match(pkg.scripts["vercel-build"], /^npm run build && npm run db:migrate$/);
+  const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { buildCommand?: string };
+  assert.equal(vercel.buildCommand, "npm run vercel-build", "deploys keep migrating after the build (preview guard in migrate.mjs)");
+  const migrate = readFileSync("scripts/migrate.mjs", "utf8");
+  assert.match(migrate, /VERCEL_ENV === "preview" && process\.env\.GSG_MIGRATE_PREVIEW !== "1"/, "preview guard still present");
+});
+

@@ -6,7 +6,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 - **Host:** Vercel, team `life-mechanics` (from GitHub deployment statuses).
 - **Build output:** Nitro `vercel` preset produces `.vercel/output` with one serverless function `__server.func` plus static assets.
 - **Install:** `vercel.json` sets `npm install --omit=dev --no-audit --no-fund`.
-- **Build:** `npm run build` = `vite build` **then** `npm run db:migrate`. Migrations run against `DATABASE_URL` when it is set (ENG-11 defect). **Since Phase 1 (`76c1682`), Vercel Preview builds skip migrations** unless `GSG_MIGRATE_PREVIEW=1`. Migrating must still become a separate, explicit step for production.
+- **Build:** `npm run build` = `vite build` only; it never touches a database (ENG-11). **Deploys** use `vercel.json` `buildCommand` = `npm run vercel-build` = `npm run build && npm run db:migrate`. Migrations run against `DATABASE_URL` when it is set, **except on Vercel Preview** (skipped unless `GSG_MIGRATE_PREVIEW=1`, since `76c1682`). To migrate by hand instead: `DATABASE_URL=… npm run db:migrate`. The `vercel.json` build command overrides the dashboard setting (DEC-023).
 - **Migration 0003 (Phase 1):** creates `gsg_menu_quarantine`, copies rows with pre-Phase-1 evidence labels into it (copy only; nothing deleted), and adds `gsg_place.place_json` and `resolved_at`. The first pushed draft (`056e912`) also deleted those rows from `gsg_menu`. It could have run only if Preview had `DATABASE_URL` set (*unverified*). If it did and the rows are wanted back, run `scripts/sql/restore-0003-quarantined-menus.sql` (owner-run; tested on the local database).
 - **Auto-deployment:** **every pushed branch triggers a Vercel deployment.** The development branch push `b84ea66` reported "Deployment has completed". Non-production branches deploy as **Preview** under standard Vercel Git settings (*unverified* that production is bound to `main`).
 - **Production content:** *unverified.* The production site was unreachable from the engineering session (network policy).
@@ -16,7 +16,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
 
 | Variable | Purpose | Paid? | Note |
 |---|---|---|---|
-| `DATABASE_URL` | Postgres (Neon) | Possibly | Also triggers migrations during production builds (not previews since Phase 1) |
+| `DATABASE_URL` | Postgres (Neon) | Possibly | Also triggers migrations in the deploy step `vercel-build` (production; not previews since Phase 1). Plain `npm run build` never migrates |
 | `GOOGLE_PLACES_API_KEY` | Google discovery | **Yes** | Ignored unless `GSG_PAID_DISCOVERY_APPROVED=1` (DEC-018). Keep unset without owner approval |
 | `GSG_PAID_DISCOVERY_APPROVED` | Owner switch for paid Google discovery | — | Must be exactly `1` to use the key. Default off |
 | `XAI_API_KEY` / `GROK_API_KEY` | Optional AI worker only | **Yes** | No customer code reads it since Phase 1. Must not exist in customer-facing environments (AI-05) |

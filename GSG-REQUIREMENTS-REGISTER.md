@@ -592,8 +592,8 @@ AI is an optional engineering advantage, not a commercial dependency. "AI" here 
 | ENG-08 | Remove Grok-specific infrastructure | A | NS | 2 | — | No `.grok`, grok-pwa, `/__grok`, Grok auth broker, `startup.sh` dependency | see §5.2 of preservation report | — | P6-05 |
 | ENG-09 | Remove hard-coded environment paths | A | PT | 2 | — | No `/workspace` or `/tmp` assumptions in runtime | `index-store.ts` | Phase 1 (`056e912`, `76c1682`, `988ab21`): index path must be explicit; `/tmp/gsg-chains` removed | — |
 | ENG-10 | Continuous integration | A (owner enables Actions) | NS | 2 | ENG-01 | CI runs install, typecheck, lint, tests, build on each push | — | — | — |
-| ENG-11 | Separate database migrations from build | A | PT | 2 | — | `npm run build` never touches a database | `package.json`, `scripts/migrate.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): preview builds skip migrations; production build still migrates | — |
-| ENG-12 | Build verification never modifies external databases | A | PT | 2 | ENG-11 | Same | `scripts/migrate.mjs` | Phase 1 (`056e912`, `76c1682`, `988ab21`): preview guard (`VERCEL_ENV=preview`); see DEC-019 | — |
+| ENG-11 | Separate database migrations from build | A | TS | 2 | — | `npm run build` never touches a database | `package.json`, `vercel.json`, `scripts/migrate.mjs` | Phase 1 remainder (commit after `5b47dda`): `build` = vite build only; `vercel-build` = build then `db:migrate`; `vercel.json` `buildCommand` = `npm run vercel-build` (deploy behaviour unchanged, preview guard kept). TST-ENG-11 PASS; build without migration verified | — |
+| ENG-12 | Build verification never modifies external databases | A | TS | 2 | ENG-11 | Same | `scripts/migrate.mjs` | `npm run build` (local, CI) never migrates; deploy builds migrate only outside Preview (DEC-019, DEC-023). TST-ENG-11 PASS | — |
 
 ### TST — Testing and verification (§45)
 
