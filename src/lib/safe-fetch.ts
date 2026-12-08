@@ -8,12 +8,43 @@
  * - Body is streamed and capped (after decompression); requests time out.
  * - Only text-like content types are accepted.
  */
-import { lookup as dnsLookup } from "node:dns";
-import http from "node:http";
-import https from "node:https";
-import { isIP } from "node:net";
-import zlib from "node:zlib";
 import type { LookupFunction } from "node:net";
+
+/*
+ * Node's network modules load lazily, only when a fetch actually runs on the
+ * server. This module is reachable from files the client bundle also imports
+ * (discovery types, server-function modules), and a top-level node:dns import
+ * crashes the browser. URL screening below is pure and safe anywhere.
+ */
+type NodeModules = {
+  dns: typeof import("node:dns");
+  http: typeof import("node:http");
+  https: typeof import("node:https");
+  zlib: typeof import("node:zlib");
+};
+let nodeModules: Promise<NodeModules> | null = null;
+function loadNode(): Promise<NodeModules> {
+  nodeModules ??= Promise.all([import("node:dns"), import("node:http"), import("node:https"), import("node:zlib")]).then(
+    ([dns, http, https, zlib]) => ({ dns, http, https, zlib }),
+  );
+  return nodeModules;
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/** 4, 6 or 0, like node:net isIP, without importing node:net. */
+export function isIP(value: string): 0 | 4 | 6 {
+  if (IPV4.test(value)) return 4;
+  if (value.includes(":") && /^[0-9a-f:.]+$/i.test(value)) {
+    try {
+      new URL(`http://[${value}]/`);
+      return 6;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
 
 export const SAFE_FETCH_MAX_BYTES = 1_500_000;
 export const SAFE_FETCH_TIMEOUT_MS = 8_000;
@@ -111,13 +142,15 @@ export function screenUrl(raw: string | undefined | null): URL | null {
 
 type Resolver = (hostname: string) => Promise<{ address: string; family: number }[]>;
 
-const systemResolver: Resolver = (hostname) =>
-  new Promise((resolve, reject) => {
-    dnsLookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+const systemResolver: Resolver = async (hostname) => {
+  const { dns } = await loadNode();
+  return new Promise((resolve, reject) => {
+    dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
       if (error) reject(error);
       else resolve(addresses);
     });
   });
+};
 
 /** A lookup for http(s).request that only ever hands back screened addresses. */
 export function guardedLookup(resolver: Resolver = systemResolver): LookupFunction {
@@ -155,7 +188,8 @@ type RawResponse = {
   body: AsyncIterable<Buffer>;
 };
 
-function nodeTransport(url: URL, lookup: LookupFunction, signal: AbortSignal, accept: string): Promise<RawResponse> {
+async function nodeTransport(url: URL, lookup: LookupFunction, signal: AbortSignal, accept: string): Promise<RawResponse> {
+  const { http, https } = await loadNode();
   const client = url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
     const request = client.request(
@@ -186,8 +220,10 @@ async function readCapped(raw: RawResponse, maxBytes: number): Promise<Buffer> {
   const encoding = header(raw.headers, "content-encoding").toLowerCase();
   const declared = Number(header(raw.headers, "content-length"));
   if (!encoding && Number.isFinite(declared) && declared > maxBytes) throw new SafeFetchError("Response too large", "too_large");
-  const decoder =
-    encoding === "gzip" || encoding === "x-gzip"
+  const zlib = encoding ? (await loadNode()).zlib : null;
+  const decoder = !zlib
+    ? null
+    : encoding === "gzip" || encoding === "x-gzip"
       ? zlib.createGunzip()
       : encoding === "deflate"
         ? zlib.createInflate()

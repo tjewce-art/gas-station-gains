@@ -195,3 +195,37 @@ test("TST-INT-16 the screen sends only {id, lat, lng} for a menu and has no boar
   assert.match(placeData, /return \{ id: place\.id, lat: place\.lat, lng: place\.lng \};/);
   assert.doesNotMatch(screen, /@\/data\/(stops|lunch)|localChainOrders|CHAIN_NOTE|sample board|UNCONFIRMED_USUAL_ORDER/);
 });
+
+test("TST-SEC-07 nothing the screen imports statically pulls a Node built-in into the browser", () => {
+  const seen = new Set<string>();
+  const bad: string[] = [];
+  const resolve = (from: string, spec: string) => {
+    const base = spec.startsWith("@/") ? join(ROOT, "src", spec.slice(2)) : join(from, "..", spec);
+    for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts")]) {
+      try {
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // try the next extension
+      }
+    }
+    return null;
+  };
+  const visit = (path: string) => {
+    if (seen.has(path)) return;
+    seen.add(path);
+    const source = readFileSync(path, "utf8");
+    // Static value imports only: `import type` and dynamic import() are not bundled eagerly.
+    for (const match of source.matchAll(/^import\s+(?!type\s)[^;]*?from\s+["']([^"']+)["']/gm)) {
+      const spec = match[1];
+      if (spec.startsWith("node:")) bad.push(`${path.replace(ROOT, "")} -> ${spec}`);
+      else if (spec.startsWith(".") || spec.startsWith("@/")) {
+        if (/\.server(\.ts)?$/.test(spec)) bad.push(`${path.replace(ROOT, "")} -> ${spec}`);
+        const next = resolve(path, spec);
+        if (next) visit(next);
+      }
+    }
+  };
+  visit(join(ROOT, "src/routes/index.tsx"));
+  assert.ok(seen.size > 10, `walked ${seen.size} files`);
+  assert.deepEqual(bad, []);
+});

@@ -66,6 +66,10 @@ const STATES: { code: string; name: string }[] = [
   ["VA", "Virginia"], ["WA", "Washington"], ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
 ].map(([code, name]) => ({ code, name }));
 
+function countPlaces(count: number) {
+  return count === 1 ? "1 place" : `${count} places`;
+}
+
 function sum(lines: Line[]) {
   return plateTotals(lines);
 }
@@ -369,7 +373,11 @@ function Home() {
     const orders = sourceOrders(result.orders.length > 0 ? result.orders : previous?.orders);
     const expired = Date.now() - (pendingSince.current[place.id] ?? Date.now()) > POLL_GIVE_UP_MS;
     const stillPending = Boolean(result.pending) && !expired;
-    const note = orders.length > 0
+    // A refresh that found nothing keeps the meals already shown, with their own note.
+    const keptPrevious = result.orders.length === 0 && orders.length > 0;
+    const note = keptPrevious
+      ? previous?.note ?? ""
+      : orders.length > 0
       ? publicNote(result.note)
       : stillPending
         ? CHECKING
@@ -903,10 +911,10 @@ function NearList({
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
           : ready.length > 0
-            ? `${places.length} places found within 6 miles. ${ready.length} already have meals. ${checking.length ? `${checking.length} menus are being read now.` : ""}`
+            ? `${countPlaces(places.length)} found within 6 miles. ${ready.length} with meals. ${checking.length ? `${checking.length} ${checking.length === 1 ? "menu is" : "menus are"} being read now.` : ""}`
             : checking.length
-              ? `${places.length} places found within 6 miles. ${checking.length} menus are being read now, nearest first.`
-              : `${places.length} places found within 6 miles. Open a place to check its menu.`}
+              ? `${countPlaces(places.length)} found within 6 miles. ${checking.length} ${checking.length === 1 ? "menu is" : "menus are"} being read now, nearest first.`
+              : `${countPlaces(places.length)} found within 6 miles. Open a place to check its menu.`}
       </p>
       {bestUnlock ? (
         <p className="mt-2 text-sm font-semibold text-[#ffb547]">{bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you set it.</p>

@@ -132,3 +132,11 @@ test("TST-SEC-04 non-text content types are refused; gzip text is decoded", asyn
 test("TST-SEC-01 a real request to a loopback server is never made", async () => {
   await assert.rejects(safeFetch("http://127.0.0.1/"), (error: unknown) => error instanceof SafeFetchError && error.code === "blocked_url");
 });
+
+test("TST-SEC-04b the pure isIP matches node:net for screening inputs", async () => {
+  const { isIP: nodeIsIP } = await import("node:net");
+  const { isIP } = await import("../safe-fetch.ts");
+  for (const value of ["1.2.3.4", "255.255.255.255", "256.1.1.1", "1.2.3.04", "01.2.3.4", "::1", "::", "fe80::1", "::ffff:127.0.0.1", "2001:db8::1", "fd00:ec2::254", "example.com", "1.2.3", "", "::ffff:7f00:1", "abc"]) {
+    assert.equal(isIP(value), nodeIsIP(value), value);
+  }
+});
