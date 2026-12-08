@@ -1,0 +1,414 @@
+const RADIUS_METERS = 9656;
+export const RADIUS_MILES = 6;
+
+export type FoodService = "kitchen" | "packaged" | "none";
+
+export type DiscoveredPlace = {
+  id: string;
+  name: string;
+  miles: number;
+  lane: "quick" | "lunch";
+  detail: string;
+  phone?: string;
+  lat: number;
+  lng: number;
+  website?: string;
+  cuisine?: string;
+  kinds: string[];
+  foodService: FoodService;
+  menuSlug?: string;
+  mapsUrl: string;
+};
+
+export type DiscoveryResult = {
+  places: DiscoveredPlace[];
+  provider: "google" | "openstreetmap" | "none";
+  error?: string;
+};
+
+type OsmElement = {
+  id?: number;
+  lat?: number;
+  lon?: number;
+  center?: { lat?: number; lon?: number };
+  tags?: Record<string, string>;
+};
+
+type ChainHit = { slug: string; key: string };
+
+let chainCache: ChainHit[] | null = null;
+
+type ZipRow = [number, number, string, string];
+
+let zipIndex: Record<string, ZipRow> | null = null;
+
+function zipCode(query: string) {
+  const digits = query.trim();
+  if (!/^\d{3,5}$/.test(digits)) return null;
+  return digits.padStart(5, "0");
+}
+
+async function zipIndexLoad() {
+  if (zipIndex) return zipIndex;
+  const { readFile } = await import("node:fs/promises");
+  const raw = await readFile(new URL("../data/us-zips.json", import.meta.url), "utf8");
+  zipIndex = JSON.parse(raw) as Record<string, ZipRow>;
+  return zipIndex;
+}
+
+export async function geocodePlace(query: string): Promise<{ lat: number; lng: number; label: string } | null> {
+  const text = query.trim();
+  const zip = zipCode(text);
+  if (!zip && (text.length < 3 || text.length > 80)) return null;
+  if (zip) {
+    const index = await zipIndexLoad();
+    const row = index[zip];
+    if (row) return { lat: row[0], lng: row[1], label: `${row[2]}, ${row[3]} ${zip}` };
+  }
+  if (text.length < 3) return null;
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(text)}`;
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0 (food lookup)" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) return null;
+  const rows = (await response.json()) as { lat?: string; lon?: string; display_name?: string }[];
+  const row = rows[0];
+  const lat = Number(row?.lat);
+  const lng = Number(row?.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat, lng, label: row?.display_name || text };
+}
+
+export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const radius = 3958.8;
+  const dLat = ((bLat - aLat) * Math.PI) / 180;
+  const dLng = ((bLng - aLng) * Math.PI) / 180;
+  const lat1 = (aLat * Math.PI) / 180;
+  const lat2 = (bLat * Math.PI) / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function chainKey(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function mapsUrl(lat: number, lng: number, name: string) {
+  const destination = encodeURIComponent(`${name} @ ${lat},${lng}`);
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+}
+
+function coordsOf(element: OsmElement) {
+  const lat = element.lat ?? element.center?.lat;
+  const lng = element.lon ?? element.center?.lon;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat: Number(lat), lng: Number(lng) };
+}
+
+function closed(tags: Record<string, string>) {
+  if (tags.disused === "yes" || tags.abandoned === "yes") return true;
+  if (tags["disused:amenity"] || tags["abandoned:amenity"] || tags["was:amenity"]) return true;
+  return false;
+}
+
+export function inferCuisine(name: string, kinds: string[], cuisineTag = "") {
+  const text = `${name} ${kinds.join(" ")} ${cuisineTag}`.toLowerCase();
+  const rules: [RegExp, string][] = [
+    [/seafood|oyster|lobster|crab|fish market|fish house|poke/, "seafood"],
+    [/jamaica|jamaican|\bjerk\b/, "jamaican"],
+    [/sushi|sashimi|japanese|hibachi/, "japanese"],
+    [/polish|polski|kielbasa|pierogi/, "polish"],
+    [/greek|gyro|souvlaki/, "greek"],
+    [/barbecue|barbeque|\bbbq\b|smokehouse/, "barbecue"],
+    [/pizza|pizzeria/, "pizza"],
+    [/mexican|taqueria|\btaco\b|burrito/, "mexican"],
+    [/chinese|\bwok\b|szechuan|hunan/, "chinese"],
+    [/thai|vietnamese|\bpho\b|ramen/, "asian"],
+    [/indian|tandoor|biryani/, "indian"],
+    [/steakhouse|chophouse/, "steakhouse"],
+    [/cajun|creole/, "southern"],
+    [/falafel|shawarma|kebab|lebanese/, "middle-eastern"],
+    [/italian|salumeria/, "italian"],
+    [/bagel/, "bagel"],
+    [/deli|delicatessen/, "deli"],
+    [/diner|dinette/, "diner"],
+    [/burger/, "burger"],
+    [/wing/, "wings"],
+    [/sandwich|\bsub\b/, "sandwich"],
+    [/grill|sports bar|tavern|\bpub\b|bar and grill/, "grill"],
+  ];
+  for (const [pattern, cuisine] of rules) {
+    if (pattern.test(text)) return cuisine;
+  }
+  const tag = cuisineTag.toLowerCase().split(/[;,_]/)[0]?.trim();
+  return tag || undefined;
+}
+
+function foodServiceFor(kinds: string[], cuisine?: string): FoodService {
+  if (kinds.includes("restaurant") || kinds.includes("fast_food") || kinds.includes("deli") || cuisine) return "kitchen";
+  if (kinds.includes("convenience")) return "packaged";
+  if (kinds.includes("fuel")) return "none";
+  return "none";
+}
+
+function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
+  if (kinds.includes("fuel") || kinds.includes("convenience") || kinds.includes("fast_food")) return "quick";
+  if (cuisine === "burger" || cuisine === "sandwich") return "quick";
+  return "lunch";
+}
+
+async function overpass(query: string): Promise<{ elements: OsmElement[]; answered: boolean }> {
+  const mirrors = [
+    "https://overpass.openstreetmap.fr/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  ];
+  for (const mirror of mirrors) {
+    try {
+      const response = await fetch(mirror, {
+        method: "POST",
+        headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
+        body: new URLSearchParams({ data: query }),
+        signal: AbortSignal.timeout(18000),
+      });
+      if (!response.ok) continue;
+      const text = await response.text();
+      if (!text.trim().startsWith("{")) continue;
+      const data = JSON.parse(text) as { elements?: OsmElement[] };
+      return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
+    } catch {
+      continue;
+    }
+  }
+  return { elements: [], answered: false };
+}
+
+function around(lat: number, lng: number, filter: string, cap: number) {
+  return `[out:json][timeout:18];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;
+}
+
+async function chainIndex(): Promise<ChainHit[]> {
+  if (chainCache) return chainCache;
+  const response = await fetch("https://healthyfastfood.org/api/v1/restaurants", {
+    headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return [];
+  const data = (await response.json()) as { restaurants?: { name?: string; slug?: string }[] };
+  chainCache = (data.restaurants ?? [])
+    .map((row) => ({ slug: row.slug ?? "", key: chainKey(row.name ?? "") }))
+    .filter((row) => row.slug && row.key.length >= 4)
+    .sort((a, b) => b.key.length - a.key.length);
+  return chainCache;
+}
+
+function matchChain(name: string, brand: string, index: ChainHit[]) {
+  const keys = [chainKey(name), chainKey(brand)].filter(Boolean);
+  for (const chain of index) {
+    for (const key of keys) {
+      if (key === chain.key || key.startsWith(`${chain.key} `) || chain.key.startsWith(`${key} `)) return chain.slug;
+    }
+  }
+  return undefined;
+}
+
+function consider(
+  places: DiscoveredPlace[],
+  seen: Set<string>,
+  originLat: number,
+  originLng: number,
+  place: Omit<DiscoveredPlace, "miles" | "mapsUrl"> & { miles?: number },
+) {
+  const miles = milesBetween(originLat, originLng, place.lat, place.lng);
+  if (miles > RADIUS_MILES) return;
+  const key = place.id || `${place.name.toLowerCase()}@${place.lat.toFixed(3)},${place.lng.toFixed(3)}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  places.push({
+    ...place,
+    miles: Math.round(miles * 10) / 10,
+    mapsUrl: mapsUrl(place.lat, place.lng, place.name),
+  });
+}
+
+function closest(places: DiscoveredPlace[], count: number) {
+  return places.slice().sort((a, b) => a.miles - b.miles).slice(0, count);
+}
+
+function pickLane(places: DiscoveredPlace[], lane: "quick" | "lunch") {
+  const rows = places.filter((place) => place.lane === lane);
+  if (lane === "lunch") return closest(rows, 24);
+  const fuel = closest(rows.filter((place) => place.kinds.includes("fuel")), 8);
+  const stores = closest(rows.filter((place) => place.kinds.includes("convenience")), 8);
+  const fast = closest(rows.filter((place) => place.kinds.includes("fast_food") || place.foodService === "kitchen"), 8);
+  const mixed = [...fuel, ...stores, ...fast];
+  const seen = new Set<string>();
+  const diverse = mixed.filter((place) => {
+    if (seen.has(place.id)) return false;
+    seen.add(place.id);
+    return true;
+  });
+  if (diverse.length >= 8) return closest(diverse, 16);
+  return closest(rows, 16);
+}
+
+async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | null> {
+  const key = process.env.GOOGLE_PLACES_API_KEY?.trim();
+  if (!key) return null;
+  const groups: { types: string[]; lane: "quick" | "lunch"; kind: string }[] = [
+    { types: ["gas_station"], lane: "quick", kind: "fuel" },
+    { types: ["convenience_store"], lane: "quick", kind: "convenience" },
+    { types: ["fast_food_restaurant"], lane: "quick", kind: "fast_food" },
+    { types: ["restaurant"], lane: "lunch", kind: "restaurant" },
+    { types: ["sandwich_shop", "deli"], lane: "lunch", kind: "deli" },
+    { types: ["pizza_restaurant"], lane: "lunch", kind: "restaurant" },
+  ];
+  const seen = new Set<string>();
+  const places: DiscoveredPlace[] = [];
+  let answered = false;
+  let chains: ChainHit[] = [];
+  try {
+    chains = await chainIndex();
+  } catch {
+    chains = [];
+  }
+  await Promise.all(
+    groups.map(async (group) => {
+    try {
+      const response = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": key,
+          "X-Goog-FieldMask":
+            "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.primaryType,places.nationalPhoneNumber,places.websiteUri,places.businessStatus",
+        },
+        body: JSON.stringify({
+          includedTypes: group.types,
+          maxResultCount: 20,
+          rankPreference: "DISTANCE",
+          locationRestriction: {
+            circle: { center: { latitude: lat, longitude: lng }, radius: RADIUS_METERS },
+          },
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) return;
+      answered = true;
+      const data = (await response.json()) as {
+        places?: {
+          id?: string;
+          displayName?: { text?: string };
+          formattedAddress?: string;
+          location?: { latitude?: number; longitude?: number };
+          types?: string[];
+          primaryType?: string;
+          nationalPhoneNumber?: string;
+          websiteUri?: string;
+          businessStatus?: string;
+        }[];
+      };
+      for (const row of data.places ?? []) {
+        if (row.businessStatus === "CLOSED_PERMANENTLY") continue;
+        const name = row.displayName?.text?.trim();
+        const placeLat = row.location?.latitude;
+        const placeLng = row.location?.longitude;
+        if (!name || !Number.isFinite(placeLat) || !Number.isFinite(placeLng)) continue;
+        const kinds = [group.kind, ...(row.types ?? []), row.primaryType ?? ""].filter(Boolean);
+        const cuisine = inferCuisine(name, kinds, row.primaryType ?? "");
+        consider(places, seen, lat, lng, {
+          id: row.id || `${name}-${placeLat}`,
+          name,
+          lane: group.lane,
+          detail: row.formattedAddress || "Nearby",
+          phone: row.nationalPhoneNumber,
+          lat: Number(placeLat),
+          lng: Number(placeLng),
+          website: row.websiteUri,
+          cuisine,
+          kinds,
+          foodService: foodServiceFor(kinds, cuisine),
+          menuSlug: matchChain(name, "", chains),
+        });
+      }
+    } catch {
+      return;
+    }
+    }),
+  );
+  if (!answered) {
+    return { places: [], provider: "google", error: "Google Places did not answer. No other town was substituted." };
+  }
+  return { places: [...pickLane(places, "quick"), ...pickLane(places, "lunch")], provider: "google" };
+}
+
+async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
+  const filters = [
+    '["amenity"="fuel"]',
+    '["shop"="convenience"]',
+    '["amenity"="fast_food"]',
+    '["amenity"="restaurant"]',
+    '["shop"="deli"]',
+  ];
+  let answered = false;
+  const elements: OsmElement[] = [];
+  const batches = await Promise.all(filters.map((filter) => overpass(around(lat, lng, filter, 18))));
+  for (const result of batches) {
+    if (result.answered) answered = true;
+    elements.push(...result.elements);
+  }
+  if (!answered) {
+    return {
+      places: [],
+      provider: "none",
+      error: "The map search did not answer. No saved town was substituted.",
+    };
+  }
+  let chains: ChainHit[] = [];
+  try {
+    chains = await chainIndex();
+  } catch {
+    chains = [];
+  }
+  const seen = new Set<string>();
+  const places: DiscoveredPlace[] = [];
+  for (const element of elements) {
+    const tags = element.tags ?? {};
+    if (closed(tags)) continue;
+    const name = (tags.name || tags.brand || "").trim();
+    const point = coordsOf(element);
+    if (!name || !point) continue;
+    const kinds = [tags.amenity, tags.shop].filter((kind): kind is string => Boolean(kind));
+    const cuisine = inferCuisine(name, kinds, tags.cuisine ?? "");
+    const street = [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"]].filter(Boolean).join(" ");
+    consider(places, seen, lat, lng, {
+      id: String(element.id ?? `${name}-${point.lat.toFixed(4)}`),
+      name,
+      lane: laneFor(kinds, cuisine),
+      detail: street || "Nearby",
+      phone: tags.phone || tags["contact:phone"],
+      lat: point.lat,
+      lng: point.lng,
+      website: tags.website || tags["contact:website"],
+      cuisine,
+      kinds,
+      foodService: foodServiceFor(kinds, cuisine),
+      menuSlug: matchChain(name, tags.brand ?? "", chains),
+    });
+  }
+  return {
+    places: [...pickLane(places, "quick"), ...pickLane(places, "lunch")],
+    provider: "openstreetmap",
+  };
+}
+
+export async function discover(lat: number, lng: number): Promise<DiscoveryResult> {
+  const google = await fromGoogle(lat, lng);
+  if (google) return google;
+  return fromMap(lat, lng);
+}
