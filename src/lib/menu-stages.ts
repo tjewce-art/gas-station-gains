@@ -242,7 +242,7 @@ export async function researchStaged(
     if (!known) return null;
     const { researchSite } = await import("./research/engine/pipeline.ts");
     const { loadIntel, recordResearch, scopeFor } = await import("./research/engine/intel-store.ts");
-    const scope = scopeFor({ site: new URL(known).hostname });
+    const scope = scopeFor({ site: known });
     const intel = await loadIntel(scope).catch(() => []);
     const fetcher = async (url: string) => {
       const t = Date.now();

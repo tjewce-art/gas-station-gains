@@ -142,7 +142,10 @@ export function screenUrl(raw: string | undefined | null): URL | null {
 
 type Resolver = (hostname: string) => Promise<{ address: string; family: number }[]>;
 
-const systemResolver: Resolver = async (hostname) => {
+const dnsCache = new Map<string, { at: number; addresses: Promise<{ address: string; family: number }[]> }>();
+const DNS_TTL_MS = 60_000;
+
+async function lookupOnce(hostname: string): Promise<{ address: string; family: number }[]> {
   const { dns } = await loadNode();
   return new Promise((resolve, reject) => {
     dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
@@ -150,6 +153,26 @@ const systemResolver: Resolver = async (hostname) => {
       else resolve(addresses);
     });
   });
+}
+
+/**
+ * System DNS with a short shared cache: one lookup per host serves parallel page
+ * fetches (serverless resolvers answer EBUSY under bursts), with one retry on a
+ * transient error. Every answer is still screened by guardedLookup on each use.
+ */
+const systemResolver: Resolver = async (hostname) => {
+  const key = hostname.toLowerCase();
+  const hit = dnsCache.get(key);
+  if (hit && Date.now() - hit.at < DNS_TTL_MS) return hit.addresses;
+  const addresses = lookupOnce(key).catch(async (error: { code?: string }) => {
+    if (error?.code !== "EBUSY" && error?.code !== "EAI_AGAIN") throw error;
+    await new Promise((r) => setTimeout(r, 150));
+    return lookupOnce(key);
+  });
+  dnsCache.set(key, { at: Date.now(), addresses });
+  addresses.catch(() => dnsCache.delete(key));
+  if (dnsCache.size > 500) dnsCache.delete(dnsCache.keys().next().value as string);
+  return addresses;
 };
 
 /** A lookup for http(s).request that only ever hands back screened addresses. */
