@@ -9,7 +9,7 @@ import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
-import { EVIDENCE_LABEL, INTENTS, applicabilityOf, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
+import { EVIDENCE_LABEL, INTENTS, applicabilityOf, isAvailableNow, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
 
 /** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
@@ -524,7 +524,7 @@ function Home() {
     const timing = searchTiming.current;
     if (!timing || timing.done || timing.gen !== searchGen.current || !nearby?.length) return;
     const elapsed = performance.now() - timing.started;
-    const confirmed = nearby.filter((place) => (menuCache.current[place.id]?.orders ?? []).some(isLocationConfirmed));
+    const confirmed = nearby.filter((place) => (menuCache.current[place.id]?.orders ?? []).some(isAvailableNow));
     if (!timing.useful && confirmed.length > 0) {
       timing.useful = true;
       const first = confirmed.find((place) => !coldIds.current.has(place.id)) ?? confirmed[0];
@@ -965,7 +965,7 @@ function NearList({
     });
   const withFood = ranked.filter((row) => {
     // Only meals confirmed for this location count as "with meals" (DEC-025).
-    const orders = (menus[row.place.id]?.orders ?? []).filter(isLocationConfirmed);
+    const orders = (menus[row.place.id]?.orders ?? []).filter(isAvailableNow);
     if (orders.length === 0) return false;
     if (!limited) return true;
     return orders.some((order) => fitsProfile(order, profile));
@@ -1363,12 +1363,13 @@ function PlaceView({
         ) : null}
         {shown.length === 0 ? (
           <p className="text-sm text-fg">
-            {orders.some(isLocationConfirmed) ? "Nothing here fits the goals, price, or time you set." : "No meal is confirmed for this location yet."}
+            {orders.some(isAvailableNow) ? "Nothing here fits the goals, price, or time you set." : orders.some(isLocationConfirmed) ? "Nothing on this menu is being served right now." : "No meal is confirmed for this location yet."}
           </p>
         ) : null}
         {shown.map((order) => (
           <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
         ))}
+        <OtherTimesMenu orders={orders} />
         <UnconfirmedChainMenu orders={orders} />
       </div>
       {phone ? (
@@ -1385,6 +1386,33 @@ function PlaceView({
 }
 
 /**
+ * Confirmed items whose daypart is not being served now (e.g. breakfast after
+ * breakfast hours; DEC-029). Shown with their hours, never counted or matched.
+ */
+function OtherTimesMenu({ orders }: { orders: Order[] }) {
+  const items = orders.filter((order) => isLocationConfirmed(order) && order.servedNow === false);
+  if (items.length === 0) return null;
+  return (
+    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="other-times">
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">Served at other times ({items.length})</summary>
+      <ul className="mt-2 flex flex-col gap-1">
+        {items.map((order) => {
+          const plate = sum(order.lines);
+          const facts = [plate.known.p ? `${plate.p}g protein` : "", plate.known.cal ? `${plate.cal} cal` : ""].filter(Boolean).join(" · ");
+          return (
+            <li key={order.id} className="text-sm text-fg">
+              {order.title}
+              {facts ? <span className="text-muted"> · {facts}</span> : null}
+              {order.timeNote ? <span className="block text-xs text-muted">{order.timeNote}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/**
  * Chain items not confirmed for this location (O-DEC-17, DEC-025): kept visible
  * for transparency, collapsed, labeled, and never counted, ranked or scored.
  */
@@ -1397,7 +1425,7 @@ function UnconfirmedChainMenu({ orders }: { orders: Order[] }) {
         Chain menu, not confirmed for this location ({items.length})
       </summary>
       <p className="mt-2 text-xs leading-relaxed text-muted">
-        These items come from a listing of the chain&apos;s menu. This location may not sell them, so they are not counted, ranked or matched to your limits. Even confirmed menus do not tell us what is in stock right now.
+        These items are on the chain&apos;s menu, but nothing yet confirms this location sells them, so they are not counted, ranked or matched to your limits. Even confirmed menus do not tell us what is in stock right now.
       </p>
       <ul className="mt-2 flex flex-col gap-1">
         {items.map((order) => {
@@ -1407,6 +1435,7 @@ function UnconfirmedChainMenu({ orders }: { orders: Order[] }) {
             <li key={order.id} className="text-sm text-fg">
               {order.title}
               {facts ? <span className="text-muted"> · {facts}</span> : null}
+              {order.locationNote ? <span className="block text-xs text-muted">{order.locationNote}</span> : null}
               {order.sourceUrl ? (
                 <a className="ml-1 text-xs text-accent" href={order.sourceUrl} target="_blank" rel="noreferrer">
                   source
@@ -1544,6 +1573,9 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
       ) : null}
       {order.evidence && isServableEvidence(order.evidence) ? (
         <p className="mt-2 text-xs font-semibold text-muted">{EVIDENCE_LABEL[order.evidence]}{order.scope ? `. ${order.scope}` : ""}</p>
+      ) : null}
+      {order.timeNote || order.priceNote ? (
+        <p className="mt-1 text-xs text-muted">{[order.timeNote, order.priceNote].filter(Boolean).join(". ")}.</p>
       ) : null}
       <p className="mt-1 text-xs text-muted">{order.nutritionStatus === "published" ? (known.c && known.f ? COPY.published : `${COPY.published} Values shown as — were not listed.`) : order.nutritionStatus === "unavailable" ? "Nutrition was not printed with this item." : order.nutritionLabel ?? COPY.estimated}</p>
       <details className="mt-2">

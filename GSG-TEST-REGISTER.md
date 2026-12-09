@@ -196,6 +196,27 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-03 | Restricted ("participating locations") items, expired scope, per-location official menu | CHN-04, CHN-08 | PASS 2026-12-08 |
 | TST-CHN-04 | 2,000 locations: one scope check, identity checks only where missing, zero menu researches | CHN-06 | PASS 2026-12-08 |
 | TST-CHN-05 | Browser, 390 px: place with only a chain listing shows "Chain menu found, not confirmed here", no "Fits", not counted "with meals"; detail says "No meal is confirmed for this location yet" with a collapsed labeled section; no errors | CHN-04, UX | PASS 2026-12-08 (dev build, headless browser) |
+| TST-CHN-06 | National item confirmed only with identity, the chain's own coverage and a fresh version | CHN-04 | PASS 2026-12-09 |
+| TST-CHN-07 | Regional and state-specific items; coverage limited to states; unknown state never guessed | CHN-02 | PASS 2026-12-09 |
+| TST-CHN-08 | Location-specific items and recorded location exceptions | CHN-02, CHN-08 | PASS 2026-12-09 |
+| TST-CHN-09 | The location's own official menu settles each item; exact prices only there | CHN-04 | PASS 2026-12-09 |
+| TST-CHN-10 | Franchise ("participating") and limited-time items unconfirmed; dated seasons applied | CHN-03, CHN-08 | PASS 2026-12-09 |
+| TST-CHN-11 | Breakfast and other dayparts: confirmed, "served now" follows local time | CHN-02 | PASS 2026-12-09 |
+| TST-CHN-12 | Discontinued items never offered | CHN-03 | PASS 2026-12-09 |
+| TST-CHN-13 | Convenience-store preparation capabilities | CHN-08 | PASS 2026-12-09 |
+| TST-CHN-14 | Restrictions read conservatively from the chain's own text | CHN-04 | PASS 2026-12-09 |
+| TST-CHN-15 | One version distributed to 5,000 locations in memory, under 2 s, no research | CHN-06 | PASS 2026-12-09 |
+| TST-CHN-16 | States and time zones from facts, never guessed | CHN-02 | PASS 2026-12-09 |
+| TST-CHN-17 | Database refuses chain versions, rules, coverage, capabilities and exceptions without their evidence | CHN-04, EVD-03 | PASS 2026-12-09 (PGLite; migration also applied and re-applied on Postgres 16) |
+| TST-CHN-18 | Revalidation vs new version, atomic swap, change history, coverage carried forward | CHN-03 | PASS 2026-12-09 |
+| TST-CHN-19 | One stored version serves many locations, each decided for itself; capabilities and exceptions from records | CHN-02, CHN-06, CHN-08 | PASS 2026-12-09 |
+| TST-CHN-20 | Missing state looked up in the background, not on the request path; result reused | CHN-02, PERF | PASS 2026-12-09 |
+| TST-CHN-21 | Per-location chain decisions never stored in the per-menu item store | EVD-03 | PASS 2026-12-09 |
+| TST-CHN-22 | Official page (fixture) read into items, nutrition, restrictions and labelled sources; missing nutrients unknown | CHN-04, NUT-03 | PASS 2026-12-09 (fixture HTML) |
+| TST-CHN-23 | Coverage only from an explicit, unqualified statement | CHN-04 | PASS 2026-12-09 |
+| TST-CHN-24 | Research reads only the chain's own domain; coverage never invented | CHN-04, SEC | PASS 2026-12-09 (fixture fetcher) |
+| TST-CHN-25 | Items not served now, and unconfirmed items, never fit, count or rank | CHN-04, FLT | PASS 2026-12-09 |
+| TST-CHN-26 | Live: read a real chain's official menu and serve it at real locations | CHN-04 | NOT RUN (session network blocks chain sites) |
 
 ## 11. Durable research queue and honest research status (OC-4 §4–§5; DEC-026)
 

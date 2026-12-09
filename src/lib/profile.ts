@@ -1,4 +1,4 @@
-import { isLocationConfirmed, isServableEvidence, type Order } from "./order.ts";
+import { isAvailableNow, isServableEvidence, type Order } from "./order.ts";
 import type { GoalId } from "./goals.ts";
 
 export type FuelProfile = {
@@ -34,7 +34,7 @@ function totals(order: Order) {
  * location can fit: unconfirmed chain listings never satisfy a filter (DEC-025).
  */
 export function fitsProfile(order: Order, profile: FuelProfile) {
-  if (!isLocationConfirmed(order)) return false;
+  if (!isAvailableNow(order)) return false;
   const food = totals(order);
   if (food.p <= 0 || food.cal <= 0) return false;
   if (profile.minProtein != null && food.p < profile.minProtein) return false;
@@ -65,7 +65,7 @@ export function smartAsk(order: Order, _lane: "lunch" | "quick" = "lunch") {
 
 export function fuelCombos(orders: Order[], profile: FuelProfile) {
   const pieces = orders.filter((order) => {
-    if (!isLocationConfirmed(order)) return false;
+    if (!isAvailableNow(order)) return false;
     const food = totals(order);
     const name = order.title.toLowerCase();
     return food.p >= 8 && food.p <= 40 && /shake|yogurt|tuna|jerky|cheese|egg|stick|nuts/.test(name);
@@ -92,7 +92,7 @@ export type PlaceFit = "matching" | "looking" | "outside" | "unknown";
 
 export function qualifyPlace(orders: Order[] | undefined, pending: boolean, profile: FuelProfile): PlaceFit {
   if (!orders) return pending ? "looking" : "unknown";
-  const confirmed = orders.filter(isLocationConfirmed);
+  const confirmed = orders.filter(isAvailableNow);
   const matches = confirmed.filter((order) => fitsProfile(order, profile));
   if (matches.length > 0) return "matching";
   if (pending) return "looking";

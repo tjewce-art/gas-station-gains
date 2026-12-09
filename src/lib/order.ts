@@ -27,7 +27,9 @@ export type Intent = "hungry" | "tighter" | "with-them";
 /**
  * Evidence classes (register EVD-01, research spec §3).
  * - OFFICIAL_ESTABLISHMENT: menu on the establishment's verified own domain or its own ordering system.
- * - OFFICIAL_CHAIN_APPLICABLE: the chain's own published menu, with scope covering this location.
+ * - OFFICIAL_CHAIN_APPLICABLE: the chain's own published menu. Whether it applies to THIS
+ *   location is the order's `locationCheck` (chain-serve.ts, DEC-029); an item without
+ *   one was stored with recorded scope covering the location (DEC-028).
  * - SECONDARY_SOURCED: a third-party listing (never "official").
  * - INDEPENDENT_EVIDENCE: another recorded source naming the establishment and the item.
  * - INSUFFICIENT: not enough evidence; never served as a meal.
@@ -62,7 +64,8 @@ export function isServableEvidence(value: unknown): value is Evidence {
  */
 export type Applicability = "establishment" | "chain_verified" | "chain_unconfirmed";
 
-export function applicabilityOf(order: Pick<Order, "identity" | "evidence">): Applicability {
+export function applicabilityOf(order: Pick<Order, "identity" | "evidence" | "locationCheck">): Applicability {
+  if (order.locationCheck === "unconfirmed") return "chain_unconfirmed";
   if (order.evidence === "OFFICIAL_CHAIN_APPLICABLE") return "chain_verified";
   if (order.identity === "chain-listing") return "chain_unconfirmed";
   return "establishment";
@@ -71,6 +74,15 @@ export function applicabilityOf(order: Pick<Order, "identity" | "evidence">): Ap
 /** A servable, sourced meal confirmed for this location: the only kind that may qualify, count or rank. */
 export function isLocationConfirmed(order: Order) {
   return isServableEvidence(order.evidence) && Boolean(order.sourceUrl) && applicabilityOf(order) !== "chain_unconfirmed";
+}
+
+/**
+ * Confirmed for this location AND served at this moment. A breakfast-only item
+ * after breakfast hours stays on the menu (with its time note) but does not fit,
+ * count or rank until it is served again (DEC-029). Unknown hours count as served.
+ */
+export function isAvailableNow(order: Order) {
+  return isLocationConfirmed(order) && order.servedNow !== false;
 }
 
 /** How the source was tied to this establishment (INT-18). */
@@ -102,6 +114,22 @@ export type Order = {
   nutritionLabel?: "Published nutrition" | "Calculated nutrition" | "Estimated nutrition" | "Limited-confidence estimate" | "Nutrition unavailable";
   tags?: { id: string; label: string; why: string }[];
   priceStatus?: PriceStatus;
+  /**
+   * Chain items served from a shared chain menu version (DEC-029): whether the
+   * chain's own evidence covers this location. "unconfirmed" items are chain
+   * intelligence only: shown separately, never counted, ranked or used for a filter.
+   */
+  locationCheck?: "confirmed" | "unconfirmed";
+  /** Why a chain item is not confirmed here (customer wording). */
+  locationNote?: string;
+  /** False when the item's daypart (e.g. breakfast) is not being served at this moment. */
+  servedNow?: boolean | null;
+  /** e.g. "Breakfast, until 10:30 AM local time". */
+  timeNote?: string;
+  /** e.g. "Prices vary by location". */
+  priceNote?: string;
+  /** Every source that supports this item, strongest first (EVD, OC-5). */
+  sources?: { name: string; url: string; role: "menu" | "nutrition" | "applicability"; retrievedAt?: string }[];
 };
 
 export const INTENTS: { id: Intent; label: string; hint: string }[] = [

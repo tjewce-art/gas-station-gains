@@ -1119,3 +1119,94 @@ Received after the Phase 1 report. Preserved verbatim below. Implemented by DEC-
 > Accuracy. Speed. Simplicity. Reliability. Scalability.
 >
 > Our next milestone must be a secure, accurate, fast and genuinely usable hosted beta.
+
+## OC-5 (2026-12-08). Owner review: research infrastructure and evidence enforcement
+
+Received after DEC-028. Preserved verbatim below. Implementation sequence and decisions: DEC-029 onward; requirements reconciled into `GSG-REQUIREMENTS-REGISTER.md` (CHN, EVD, PERF, INF, SEC rows); worker infrastructure options in `GSG-ARCHITECTURE.md` §4a. Phase 1 stays pending full verification.
+
+> OWNER REVIEW — RESEARCH INFRASTRUCTURE AND EVIDENCE ENFORCEMENT
+>
+> The shared research queue, global concurrency controls, worker recovery, performance instrumentation and database-level evidence enforcement are accepted as development milestones, subject to live verification.
+>
+> Continue the current implementation sequence.
+>
+> Chain intelligence
+>
+> Complete verified chain menu applicability.
+>
+> The objective is to research a chain's applicable menu once and efficiently distribute that verified intelligence across its covered establishments.
+>
+> Account for:
+>
+> - National menus.
+> - Regional menus.
+> - State-specific menus.
+> - Location-specific exceptions.
+> - Franchise variations.
+> - Seasonal offerings.
+> - Breakfast and other time-dependent menus.
+> - Menu version changes.
+> - Discontinued products.
+> - Different convenience-store food preparation capabilities.
+>
+> Do not confuse verified menu applicability with guaranteed real-time inventory.
+>
+> Avoid unnecessary location-by-location research when legitimate shared chain evidence exists.
+>
+> Evidence improvements
+>
+> Preserve and implement the remaining evidence requirements:
+>
+> - Source name.
+> - Source fingerprint.
+> - Extraction engine version.
+> - Multiple supporting sources where available.
+> - Evidence expiration.
+> - Revalidation history.
+> - Conflicting source resolution.
+> - Menu version history.
+>
+> Do not unnecessarily require multiple sources when one authoritative source provides sufficient evidence.
+>
+> Database constraints must complement, not replace, actual source verification.
+>
+> Background research
+>
+> The shared queue is an important milestone.
+>
+> The eventual research infrastructure must operate independently of customer traffic.
+>
+> Research must be capable of continuing when no customers are using the application.
+>
+> Prepare infrastructure options for persistent, always-on research workers, including estimated costs, limitations, scaling capabilities and free alternatives.
+>
+> Do not activate paid infrastructure without approval.
+>
+> Performance
+>
+> Maintain all existing menu loading performance targets.
+>
+> Ensure evidence enforcement, database queries, queue coordination and timing instrumentation do not introduce unnecessary customer-facing latency.
+>
+> Keep administrative timing reports appropriately access-controlled and protect telemetry endpoints against abuse.
+>
+> The current global concurrency limit of eight is provisional. Determine appropriate worker concurrency through measured testing rather than assumptions.
+>
+> Remaining implementation
+>
+> Continue with:
+>
+> 1. Verified chain menu applicability.
+> 2. Remaining evidence improvements.
+> 3. Remaining Grok dependency removal.
+> 4. Light-theme verification.
+> 5. Hosted beta readiness.
+> 6. Live research and performance verification.
+>
+> Continue independent authorized engineering work without unnecessary interruptions.
+>
+> Do not merge into main, modify production, purchase services or perform destructive database operations without approval.
+>
+> Preserve all previously approved requirements and the expanded development roadmap.
+>
+> Phase 1 must remain pending full verification until the application has been tested against real establishments, real infrastructure and actual mobile devices.

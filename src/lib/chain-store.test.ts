@@ -1,0 +1,269 @@
+/**
+ * Chain menu store, serving and official research (TST-CHN-17…24; OC-5, DEC-029).
+ * PGLite fallback, same SQL as Neon. Fixture HTML only: no network.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { getSql } from "./db.ts";
+import { CHAIN_EXTRACTOR_VERSION, detectCoverage, parseChainMenu, researchChainOfficial } from "./chain-research.ts";
+import { serveChainMenu } from "./chain-serve.ts";
+import { chainChanges, clearChainCache, currentChainMenu, recordCapabilities, recordCoverage, recordException, saveChainVersion, storedLocation, type ChainItem } from "./chain-store.ts";
+import { storeItems } from "./evidence-store.ts";
+import { applicabilityOf, isLocationConfirmed, type Order } from "./order.ts";
+
+const NOW = Date.UTC(2026, 11, 9, 17, 0); // noon in New York
+const DAY = 86_400_000;
+
+function order(title: string, cal = 500, p = 32): Order {
+  return {
+    id: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    intent: "hungry",
+    title,
+    minutes: "",
+    lines: [{ name: title, cal, p, c: 40, f: 18, fiber: 3, basis: "menu" }],
+    price: null,
+    note: "",
+    evidence: "OFFICIAL_CHAIN_APPLICABLE",
+    identity: "official-domain",
+    sourceUrl: "https://www.wawa.com/menu",
+    retrievedAt: new Date(NOW).toISOString(),
+    nutritionStatus: "published",
+  };
+}
+
+function item(title: string, rule: Partial<ChainItem["rule"]> = {}, cal?: number): ChainItem {
+  const o = order(title, cal);
+  return { rule: { itemKey: o.id, scope: { kind: "national" }, ...rule }, order: o };
+}
+
+const COVERAGE = { kind: "all_us" as const, statement: "Our full menu is available at all U.S. stores.", sourceUrl: "https://www.wawa.com/about", recordedBy: "test" };
+
+async function reset(slug: string) {
+  const sql = await getSql();
+  await sql.query("delete from gsg_chain_menu_version where chain_slug = $1", [slug]);
+  await sql.query("delete from gsg_chain_item_change where chain_slug = $1", [slug]);
+  await sql.query("delete from gsg_chain_location where chain_slug = $1", [slug]);
+  await sql.query("delete from gsg_chain_location_exception where chain_slug = $1", [slug]);
+  clearChainCache();
+}
+
+test("TST-CHN-17 the database refuses chain versions and rules without their evidence", async () => {
+  const sql = await getSql();
+  await reset("wawa");
+  const insert = (fields: Record<string, unknown>) => {
+    const row = { chain_slug: "wawa", version_id: `v-${Math.random()}`, status: "pending", source_url: "https://www.wawa.com/menu", source_name: "wawa.com", fingerprint: "a".repeat(64), extractor_version: "x", retrieved_at: new Date(NOW).toISOString(), expires_at: new Date(NOW + DAY).toISOString(), ...fields };
+    const keys = Object.keys(row);
+    return sql.query(`insert into gsg_chain_menu_version (${keys.join(",")}) values (${keys.map((_, i) => `$${i + 1}`).join(",")})`, Object.values(row));
+  };
+  await insert({});
+  await assert.rejects(insert({ source_url: "/menu" }), "relative source");
+  await assert.rejects(insert({ fingerprint: "abc" }), "fingerprint must be sha-256 hex");
+  await assert.rejects(insert({ source_name: " " }), "source name required");
+  await assert.rejects(insert({ coverage_kind: "all_us" }), "coverage must quote the chain's statement");
+  await assert.rejects(insert({ coverage_kind: "all_us", coverage_statement: "Available at all stores.", coverage_source_url: "nope" }), "coverage needs a source URL");
+  await assert.rejects(insert({ coverage_kind: "all_us", coverage_statement: "Available at all stores." }), "coverage source URL cannot be missing");
+  await assert.rejects(insert({ coverage_kind: "states", coverage_statement: "Available in these states only.", coverage_source_url: "https://wawa.com/x" }), "states coverage needs states");
+  await insert({ coverage_kind: "all_us", coverage_statement: "Available at all U.S. stores.", coverage_source_url: "https://www.wawa.com/about" });
+  await assert.rejects(insert({ status: "live" }));
+  await assert.rejects(insert({ expires_at: new Date(NOW - DAY).toISOString() }));
+
+  const [{ version_id }] = await sql.query<{ version_id: string }>("select version_id from gsg_chain_menu_version where chain_slug = 'wawa' limit 1");
+  const rule = (fields: Record<string, unknown>) => {
+    const row = { chain_slug: "wawa", version_id, item_key: `k-${Math.random()}`, title: "Sizzli", scope_kind: "national", order_json: "{}", ...fields };
+    const keys = Object.keys(row);
+    return sql.query(`insert into gsg_chain_item_rule (${keys.join(",")}) values (${keys.map((_, i) => `$${i + 1}`).join(",")})`, Object.values(row));
+  };
+  await rule({});
+  await assert.rejects(rule({ scope_kind: "regional" }), "regional needs states");
+  await assert.rejects(rule({ scope_kind: "locations" }), "location scope needs places");
+  await assert.rejects(rule({ requires: ["teleporter"] }), "unknown capability");
+  await assert.rejects(rule({ season_from: "2026-12-01" }), "season needs both ends");
+  await assert.rejects(rule({ daypart_start: "05:00" }), "hours need a daypart");
+  await assert.rejects(rule({ daypart_label: "breakfast", daypart_end: "25:00" }));
+  await assert.rejects(rule({ version_id: "missing" }), "rule must belong to a stored version");
+  await assert.rejects(sql.query("insert into gsg_chain_location (place_id, chain_slug, status, capabilities) values ('p', 'wawa', 'unconfirmed', array['pizza'])"), "capabilities need a source");
+  await assert.rejects(sql.query("insert into gsg_chain_location_exception (place_id, chain_slug, item_key, kind, source_url, checked_at) values ('p', 'wawa', 'x', 'maybe', 'https://w.com', now())"));
+});
+
+test("TST-CHN-18 one version per chain: revalidation, new versions, atomic swap and change history", async () => {
+  await reset("wawa");
+  const v1 = await saveChainVersion({ slug: "wawa", sourceUrl: "https://www.wawa.com/menu", sourceName: "wawa.com", extractorVersion: "t/1", retrievedAt: new Date(NOW - 10 * DAY).toISOString(), coverage: COVERAGE, items: [item("Turkey Hoagie"), item("Chicken Bowl"), item("Sizzli")] }, NOW);
+  assert.equal(v1.outcome, "new_version");
+  const again = await saveChainVersion({ slug: "wawa", sourceUrl: "https://www.wawa.com/menu", sourceName: "wawa.com", extractorVersion: "t/1", retrievedAt: new Date(NOW - DAY).toISOString(), items: [item("Turkey Hoagie"), item("Chicken Bowl"), item("Sizzli")] }, NOW);
+  assert.deepEqual(again, { outcome: "revalidated", versionId: v1.versionId }, "same content = revalidation, not a new version");
+  let menu = await currentChainMenu("wawa", NOW);
+  assert.equal(menu?.version.retrievedAt, new Date(NOW - DAY).toISOString(), "freshness runs from the latest read");
+  assert.equal(menu?.version.coverageStatement, COVERAGE.statement);
+
+  const v2 = await saveChainVersion({ slug: "wawa", sourceUrl: "https://www.wawa.com/menu", sourceName: "wawa.com", extractorVersion: "t/1", retrievedAt: new Date(NOW).toISOString(), items: [item("Turkey Hoagie"), item("Chicken Bowl", {}, 610), item("Steak Quesadilla")] }, NOW + 1);
+  assert.equal(v2.outcome, "new_version");
+  assert.deepEqual(v2.outcome === "new_version" && [v2.added, v2.removed, v2.changed], [1, 1, 1]);
+  const sql = await getSql();
+  const statuses = await sql.query<{ status: string }>("select status from gsg_chain_menu_version where chain_slug = 'wawa' order by retrieved_at");
+  assert.deepEqual(statuses.map((s) => s.status), ["superseded", "current"], "exactly one current version");
+  menu = await currentChainMenu("wawa", NOW + 2);
+  assert.deepEqual(menu?.items.map((i) => i.order.title), ["Turkey Hoagie", "Chicken Bowl", "Steak Quesadilla"], "discontinued item gone from the current menu");
+  assert.equal(menu?.version.coverage?.kind, "all_us", "recorded coverage carries to the new version");
+  const changes = await chainChanges("wawa");
+  assert.deepEqual(changes.map((c) => `${c.change}:${c.title}`).sort(), ["added:Steak Quesadilla", "changed:Chicken Bowl", "removed:Sizzli"]);
+});
+
+test("TST-CHN-19 one stored version serves many locations, each decided for itself", async () => {
+  await reset("wawa");
+  await saveChainVersion(
+    {
+      slug: "wawa",
+      sourceUrl: "https://www.wawa.com/menu",
+      sourceName: "wawa.com",
+      extractorVersion: "t/1",
+      retrievedAt: new Date(NOW - DAY).toISOString(),
+      coverage: COVERAGE,
+      items: [
+        item("Turkey Hoagie"),
+        item("Breakfast Sizzli", { daypart: { label: "breakfast", start: "05:00", end: "10:30" } }),
+        item("Philly Cheesesteak", { scope: { kind: "regional", region: "Mid-Atlantic", states: ["PA", "NJ"] } }),
+        item("Holiday Gobbler", { participating: true }),
+        item("Built-to-order Bowl", { requires: ["made_to_order"] }),
+      ],
+    },
+    NOW,
+  );
+  const nj = await serveChainMenu({ id: "osm:node/10", name: "Wawa", website: "https://www.wawa.com/stores/10", detail: "1 Main St, Cherry Hill, NJ 08002" }, { now: NOW, lookupState: async () => null });
+  assert.ok(nj);
+  const byTitle = Object.fromEntries(nj.orders.map((o) => [o.title, o]));
+  assert.equal(byTitle["Turkey Hoagie"].locationCheck, "confirmed");
+  assert.equal(applicabilityOf(byTitle["Turkey Hoagie"]), "chain_verified");
+  assert.equal(byTitle["Turkey Hoagie"].priceNote, "Prices vary by location");
+  assert.equal(byTitle["Philly Cheesesteak"].locationCheck, "confirmed", "regional item confirmed in its region");
+  assert.equal(byTitle["Breakfast Sizzli"].servedNow, false, "noon in NJ: breakfast is over");
+  assert.match(byTitle["Breakfast Sizzli"].timeNote ?? "", /Breakfast, 5:00 AM–10:30 AM/);
+  assert.equal(byTitle["Holiday Gobbler"].locationCheck, "unconfirmed");
+  assert.equal(isLocationConfirmed(byTitle["Holiday Gobbler"]), false, "participating items never count");
+  assert.equal(byTitle["Built-to-order Bowl"].locationCheck, "unconfirmed", "capability unknown");
+
+  const ny = await serveChainMenu({ id: "osm:node/11", name: "Wawa", website: "https://www.wawa.com/stores/11", detail: "5 Elm St, Albany, NY 12207" }, { now: NOW, lookupState: async () => null });
+  assert.equal(ny?.orders.some((o) => o.title === "Philly Cheesesteak"), false, "regional item hidden outside its region");
+
+  const nameOnly = await serveChainMenu({ id: "osm:node/12", name: "Wawa", detail: "9 Oak Rd, Media, PA 19063" }, { now: NOW, lookupState: async () => null });
+  assert.equal(nameOnly?.confirmed, 0, "a name match alone confirms nothing");
+  assert.ok(nameOnly?.orders.every((o) => o.locationCheck === "unconfirmed" && !isLocationConfirmed(o)));
+
+  await recordCapabilities("osm:node/10", "wawa", ["made_to_order", "hot_food"], "https://www.wawa.com/stores/10");
+  await recordException("osm:node/10", "wawa", "turkey-hoagie", "not_offered", "https://www.wawa.com/stores/10", "test", new Date(NOW).toISOString());
+  const again = await serveChainMenu({ id: "osm:node/10", name: "Wawa", website: "https://www.wawa.com/stores/10", detail: "1 Main St, Cherry Hill, NJ 08002" }, { now: NOW, lookupState: async () => null });
+  const titles = again?.orders.filter((o) => o.locationCheck === "confirmed").map((o) => o.title) ?? [];
+  assert.ok(titles.includes("Built-to-order Bowl"), "recorded capability confirms a made-to-order item");
+  assert.ok(!again?.orders.some((o) => o.title === "Turkey Hoagie"), "recorded not-offered exception hides the item");
+  const stored = await storedLocation("osm:node/10", "wawa");
+  assert.equal(stored?.state, "NJ");
+  assert.equal(stored?.identity, "official_domain");
+});
+
+test("TST-CHN-20 a missing state is looked up in the background, never on the request path", async () => {
+  await reset("wawa");
+  await saveChainVersion({ slug: "wawa", sourceUrl: "https://www.wawa.com/menu", sourceName: "wawa.com", extractorVersion: "t/1", retrievedAt: new Date(NOW).toISOString(), coverage: COVERAGE, items: [item("Philly Cheesesteak", { scope: { kind: "regional", region: "Mid-Atlantic", states: ["PA"] } }), item("Turkey Hoagie")] }, NOW);
+  let release: (v: string) => void = () => {};
+  const pending = new Promise<string>((resolve) => (release = resolve));
+  const started = Date.now();
+  const first = await serveChainMenu({ id: "osm:node/20", name: "Wawa", website: "https://www.wawa.com/s/20", detail: "Somewhere" }, { now: NOW, lookupState: () => pending });
+  assert.ok(Date.now() - started < 1000, "the request did not wait for the lookup");
+  assert.equal(first?.orders.find((o) => o.title === "Philly Cheesesteak")?.locationCheck, "unconfirmed");
+  release("PA");
+  await new Promise((r) => setTimeout(r, 50));
+  const second = await serveChainMenu({ id: "osm:node/20", name: "Wawa", website: "https://www.wawa.com/s/20", detail: "Somewhere" }, { now: NOW, lookupState: async () => null });
+  assert.equal(second?.orders.find((o) => o.title === "Philly Cheesesteak")?.locationCheck, "confirmed", "the looked-up state is reused");
+});
+
+test("TST-CHN-21 per-location chain decisions are never frozen into the per-menu item store", async () => {
+  const sql = await getSql();
+  await sql.query("insert into gsg_place (id, name) values ('chn-21', 'x') on conflict (id) do nothing");
+  await sql.query("insert into gsg_menu (place_id, evidence, note, orders_json, expires_at) values ('chn-21', 'OFFICIAL_CHAIN_APPLICABLE', '', '[]', now() + interval '1 day') on conflict (place_id) do nothing");
+  const res = await storeItems("chn-21", 1, [{ ...order("Turkey Hoagie"), scope: "All US", locationCheck: "unconfirmed" }]);
+  assert.deepEqual(res, { stored: 0, rejected: [{ title: "Turkey Hoagie", rule: "chain_served_not_stored" }] });
+});
+
+const FIXTURE = `<!doctype html><html><head>
+<script type="application/ld+json">${JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Menu",
+  hasMenuSection: [
+    { "@type": "MenuSection", name: "Breakfast", description: "Served until 10:30 a.m.", hasMenuItem: [{ "@type": "MenuItem", name: "Egg White Sizzli", nutrition: { calories: "390 calories", proteinContent: "28 g" } }] },
+    {
+      "@type": "MenuSection",
+      name: "Hoagies",
+      hasMenuItem: [
+        { "@type": "MenuItem", name: "Turkey Hoagie", nutrition: { calories: "520", proteinContent: "34 g", carbohydrateContent: "48 g", fatContent: "16 g" }, offers: { price: "7.49" } },
+        { "@type": "MenuItem", name: "Gobbler", description: "For a limited time at participating stores." },
+        { "@type": "MenuItem", name: "Chicken Caesar Wrap" },
+      ],
+    },
+    { "@type": "MenuSection", name: "Drinks", hasMenuItem: [{ "@type": "MenuItem", name: "Iced Coffee" }] },
+  ],
+})}</script></head><body><h1>Menu</h1><p>Prices and participation may vary.</p></body></html>`;
+
+test("TST-CHN-22 the official page is read once into items, nutrition, restrictions and sources", () => {
+  const listing = [{ ...order("Chicken Caesar Wrap", 480, 30), sourceUrl: "https://healthyfastfood.org/api/v1/menus/wawa", identity: "chain-listing" as const, evidence: "SECONDARY_SOURCED" as const }];
+  const parsed = parseChainMenu(FIXTURE, "https://www.wawa.com/menu", "wawa", { retrievedAt: new Date(NOW).toISOString(), listing });
+  const by = Object.fromEntries(parsed.items.map((i) => [i.order.title, i]));
+  assert.deepEqual(Object.keys(by).sort(), ["Chicken Caesar Wrap", "Egg White Sizzli", "Gobbler", "Turkey Hoagie"], "drinks skipped");
+  assert.equal(by["Egg White Sizzli"].rule.daypart?.label, "breakfast");
+  assert.equal(by["Egg White Sizzli"].rule.daypart?.end, "10:30");
+  assert.equal(by["Gobbler"].rule.participating, true);
+  assert.equal(by["Gobbler"].rule.limitedTime, true);
+  assert.equal(by["Turkey Hoagie"].order.lines[0].p, 34);
+  assert.equal(by["Turkey Hoagie"].order.nutritionStatus, "published");
+  assert.equal(by["Turkey Hoagie"].order.price, 7.49);
+  assert.deepEqual(by["Egg White Sizzli"].order.lines[0].unknown?.sort(), ["c", "f", "fiber"], "missing nutrients stay unknown, never zero");
+  const wrap = by["Chicken Caesar Wrap"].order;
+  assert.equal(wrap.lines[0].p, 30, "gap filled from the third-party listing");
+  assert.deepEqual(wrap.sources?.map((s) => s.role), ["menu", "nutrition"], "each source recorded with its role");
+  assert.equal(parsed.coverage, null, "\"participation may vary\" is not a coverage statement");
+});
+
+test("TST-CHN-23 coverage is recorded only from an explicit, unqualified statement", () => {
+  assert.equal(detectCoverage("Our menu is available at all U.S. locations.", "https://x.com/m")?.kind, "all_us");
+  assert.equal(detectCoverage("Available at all US restaurants except airports.", "https://x.com/m"), null);
+  assert.equal(detectCoverage("Available at participating locations.", "https://x.com/m"), null);
+  assert.equal(detectCoverage("Offered at all U.S. participating restaurants.", "https://x.com/m"), null);
+  assert.equal(detectCoverage("Great food everywhere!", "https://x.com/m"), null);
+});
+
+test("TST-CHN-24 research reads only the chain's own domain and saves one version", async () => {
+  await reset("wawa");
+  const fetched: string[] = [];
+  const offDomain = await researchChainOfficial("wawa", {
+    now: NOW,
+    fetcher: async (url) => {
+      fetched.push(url);
+      return { url: "https://evil.example/menu", status: 200, text: FIXTURE };
+    },
+  });
+  assert.equal(offDomain.status, "no_menu_found", "a redirect off the official domain is refused");
+  assert.ok(fetched.every((u) => new URL(u).hostname.endsWith("wawa.com")));
+  const ok = await researchChainOfficial("wawa", { now: NOW, fetcher: async (url) => ({ url, status: 200, text: FIXTURE }) });
+  assert.equal(ok.status, "saved");
+  const menu = await currentChainMenu("wawa", NOW);
+  assert.equal(menu?.version.extractorVersion, CHAIN_EXTRACTOR_VERSION);
+  assert.match(menu?.version.fingerprint ?? "", /^[0-9a-f]{64}$/);
+  assert.equal(menu?.version.coverage, null, "no coverage stated, none invented");
+  const served = await serveChainMenu({ id: "osm:node/30", name: "Wawa", website: "https://www.wawa.com/s/30", detail: "1 A St, Media, PA 19063" }, { now: NOW, lookupState: async () => null });
+  assert.equal(served?.confirmed, 0, "without coverage every national item stays unconfirmed");
+  await recordCoverage("wawa", COVERAGE);
+  const covered = await serveChainMenu({ id: "osm:node/30", name: "Wawa", website: "https://www.wawa.com/s/30", detail: "1 A St, Media, PA 19063" }, { now: NOW, lookupState: async () => null });
+  assert.deepEqual(covered?.orders.filter((o) => o.locationCheck === "confirmed").map((o) => o.title).sort(), ["Chicken Caesar Wrap", "Egg White Sizzli", "Turkey Hoagie"]);
+  assert.equal(await researchChainOfficial("handy-pantry").then((r) => r.status), "no_official_domain");
+});
+
+test("TST-CHN-25 items not served now (e.g. breakfast at noon) never fit, count or rank; unconfirmed never do", async () => {
+  const { fitsProfile, qualifyPlace, EMPTY_PROFILE } = await import("./profile.ts");
+  const breakfast: Order = { ...order("Egg Sizzli"), scope: "All US", locationCheck: "confirmed", servedNow: false, timeNote: "Breakfast, until 10:30 AM local time" };
+  const lunch: Order = { ...order("Turkey Hoagie"), scope: "All US", locationCheck: "confirmed", servedNow: true };
+  const unknownHours: Order = { ...order("Chicken Bowl"), scope: "All US", locationCheck: "confirmed", servedNow: null };
+  const unconfirmed: Order = { ...order("Gobbler"), locationCheck: "unconfirmed" };
+  assert.equal(fitsProfile(breakfast, EMPTY_PROFILE), false);
+  assert.equal(fitsProfile(lunch, EMPTY_PROFILE), true);
+  assert.equal(fitsProfile(unknownHours, EMPTY_PROFILE), true, "unknown hours are not treated as closed");
+  assert.equal(fitsProfile(unconfirmed, EMPTY_PROFILE), false);
+  assert.equal(qualifyPlace([breakfast, unconfirmed], false, EMPTY_PROFILE), "unknown", "nothing servable now");
+  assert.equal(qualifyPlace([breakfast, lunch], false, EMPTY_PROFILE), "matching");
+});

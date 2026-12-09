@@ -55,7 +55,7 @@ export type ApplicabilityDecision =
 /** Scope statements are re-checked at least this often (menu changes also invalidate them, RES-I08). */
 export const SCOPE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
-const ACCEPTED_IDENTITY: readonly LocationIdentity[] = ["official_locator", "official_domain", "provider_brand_and_domain"];
+export const ACCEPTED_IDENTITY: readonly LocationIdentity[] = ["official_locator", "official_domain", "provider_brand_and_domain"];
 
 export function decideApplicability(input: ApplicabilityInput): ApplicabilityDecision {
   if (input.perLocationOfficialMenu && input.identity && ACCEPTED_IDENTITY.includes(input.identity)) {

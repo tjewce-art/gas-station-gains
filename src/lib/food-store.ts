@@ -14,12 +14,16 @@
  * - The local research index (index-store, data/gsg-index.sqlite) is not read
  *   or written here: that file is quarantined (INT-14).
  */
+import { researchChainOfficial, menuCandidates } from "./chain-research";
+import { serveChainMenu } from "./chain-serve";
+import { currentChainMenu } from "./chain-store";
+import { franchiseKey, officialDomains } from "./chains";
 import { publicNote } from "./copy";
 import { getSql } from "./db";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dailyBudgetUsd, dayKey, globalResearchPerMinute, hitWindow, spentToday, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
-import { researchPlace, type MenuResearch } from "./menu-intel";
+import { chainMenu, researchPlace, type MenuResearch } from "./menu-intel";
 import { isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
 import { claim, complete, enqueue, fail, heartbeat, queueSettings, queueSnapshot, status, workerId, type Job, type JobMode } from "./research-queue";
@@ -104,11 +108,62 @@ async function recordSpend(usd: number) {
 export type ResearchState = "active" | "queued" | "done" | "failed" | "none";
 export type MenuAnswer = MenuResearch & { pending: boolean; research: ResearchState };
 
+export const CHAIN_JOB_PREFIX = "chain-official:";
+
+/** A chain's official menu is re-read when its version is within this long of expiring. */
+const CHAIN_REVALIDATE_BEFORE_MS = 7 * 24 * 60 * 60 * 1000;
+/** After a chain job finishes (found or not), it is not queued again for this long. */
+const CHAIN_RETRY_AFTER_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Queues a background read of the chain's official menu when it has none, or when
+ * the current version is close to expiring. Never waits for the read.
+ */
+export async function scheduleChainResearch(slug: string, place: Pick<DiscoveredPlace, "lat" | "lng" | "menuSlug" | "lane">, mode: JobMode = "prefetch", now = Date.now()) {
+  if (officialDomains(slug).length === 0) return "no_official_domain" as const;
+  const menu = await currentChainMenu(slug, now);
+  if (menu && Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS) return "fresh" as const;
+  const key = `${CHAIN_JOB_PREFIX}${slug}`;
+  const sql = await getSql();
+  const rows = await sql.query<{ status: string; finished_at: string | null }>("select status, finished_at from gsg_research_queue where key = $1", [key]);
+  const row = rows[0];
+  if (row && (row.status === "queued" || row.status === "active")) return "queued" as const;
+  if (row?.finished_at && now - new Date(row.finished_at).getTime() < CHAIN_RETRY_AFTER_MS) return "recent" as const;
+  const job: DiscoveredPlace = {
+    id: key,
+    name: slug,
+    miles: 0,
+    lane: place.lane,
+    detail: "",
+    lat: place.lat,
+    lng: place.lng,
+    website: menuCandidates(slug)[0],
+    kinds: [],
+    foodService: "kitchen",
+    listingSlug: place.menuSlug,
+    mapsUrl: "",
+  };
+  const queued = await enqueue(key, job, mode);
+  return queued === "backpressure" ? ("backpressure" as const) : ("queued" as const);
+}
+
+/** Background job: read the chain's official menu once and save it as a version. */
+async function runChainJob(job: Job): Promise<MenuResearch> {
+  const slug = job.key.slice(CHAIN_JOB_PREFIX.length);
+  const started = Date.now();
+  const listing = job.place.listingSlug ? ((await chainMenu(job.place.listingSlug).catch(() => null))?.orders ?? []) : [];
+  const outcome = await researchChainOfficial(slug, { listing });
+  recordMetric("chain_official_ms", Date.now() - started, { outcome: outcome.status === "saved" ? outcome.result.outcome : outcome.status });
+  await complete(job);
+  return { evidence: outcome.status === "saved" ? "OFFICIAL_CHAIN_APPLICABLE" : "INSUFFICIENT", orders: [], note: "" };
+}
+
 /** Runs one claimed job, keeping its lease alive, writing partial and final results to shared storage. */
 async function runJob(job: Job): Promise<MenuResearch> {
   const { key, place } = job;
   const beat = setInterval(() => void heartbeat(job).catch(() => undefined), Math.max(5, queueSettings().leaseSeconds / 3) * 1000);
   try {
+    if (key.startsWith(CHAIN_JOB_PREFIX)) return await runChainJob(job);
     // No blanket budget check here: free research continues when the paid cap is
     // reached. Each paid call reserves its own cost first (durable-limits.ts, FIN-07).
     const started = Date.now();
@@ -170,6 +225,23 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
   const started = Date.now();
   const key = researchKey(place);
   const mode = options.mode ?? "open";
+
+  // Chains: the chain's official menu, researched once and decided for this
+  // location in memory (DEC-029). No per-location research.
+  const chainSlug = franchiseKey(place.name);
+  if (chainSlug && officialDomains(chainSlug).length > 0) {
+    void scheduleChainResearch(chainSlug, place).catch(() => undefined);
+    const served = await serveChainMenu(place).catch(() => null);
+    if (served && served.orders.length > 0) {
+      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, unconfirmed: served.unconfirmed });
+      const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
+      const note = served.confirmed
+        ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`
+        : `From ${host}, the chain's own menu. Not yet confirmed for this store.`;
+      return answer({ evidence: "OFFICIAL_CHAIN_APPLICABLE", orders: served.orders, note, sourceUrl: served.sourceUrl }, false, "done", note);
+    }
+  }
+
   const fresh = await readMenu(key, false);
   if (fresh) {
     recordMetric("menu_cached_ms", Date.now() - started, { hit: true, chain: key.startsWith("chain:") });

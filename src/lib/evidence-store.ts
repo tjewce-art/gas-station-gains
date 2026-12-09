@@ -44,6 +44,12 @@ export async function storeItems(menuKey: string, version: number, orders: Order
   const sql = await getSql();
   const result: StoreResult = { stored: 0, rejected: [] };
   for (const [position, order] of orders.entries()) {
+    if (order.locationCheck) {
+      // Per-location chain items are derived from the chain menu store (migration 0010)
+      // at serve time; storing them per menu would freeze a time- and place-specific decision.
+      result.rejected.push({ title: String(order.title ?? "").slice(0, 80), rule: "chain_served_not_stored" });
+      continue;
+    }
     const retrieved = order.retrievedAt ? new Date(order.retrievedAt) : null;
     const retrievedIso = retrieved && Number.isFinite(retrieved.getTime()) ? retrieved.toISOString() : null;
     // Expiry runs from when the source was read, so re-storing an old item never extends its life.

@@ -19,6 +19,8 @@ export type DiscoveredPlace = {
   kinds: string[];
   foodService: FoodService;
   menuSlug?: string;
+  /** Background chain research jobs only: the third-party listing slug used to fill nutrition gaps. */
+  listingSlug?: string;
   mapsUrl: string;
 };
 

@@ -7,47 +7,57 @@
 /** Customer note for chain menus read from a third-party national listing (CHN-08). */
 export const CHAIN_SCOPE_NOTE = "National chain menu from a third-party listing. Not confirmed for this store.";
 
-const BRANDS: { slug: string; test: RegExp }[] = [
-  { slug: "bolla", test: /\bbolla\b/ },
-  { slug: "quickchek", test: /quick\s*chek/ },
-  { slug: "seven", test: /7[\s-]*eleven|seven[\s-]*eleven/ },
-  { slug: "speedway", test: /\bspeedway\b/ },
-  { slug: "mcdonalds", test: /mc\s*donald/ },
-  { slug: "wendys", test: /\bwendy/ },
-  { slug: "chickfila", test: /chick[\s-]*fil[\s-]*a/ },
-  { slug: "cumberland", test: /cumberland/ },
-  { slug: "dunkin", test: /\bdunkin/ },
-  { slug: "burger-king", test: /burger\s*king/ },
-  { slug: "handy-pantry", test: /handy\s*pantry/ },
-  { slug: "taco-bell", test: /taco\s*bell/ },
-  { slug: "subway", test: /\bsubway\b/ },
-  { slug: "popeyes", test: /popeyes/ },
-  { slug: "wawa", test: /\bwawa\b/ },
-  { slug: "sheetz", test: /\bsheetz\b/ },
-  { slug: "chipotle", test: /chipotle/ },
-  { slug: "jersey-mikes", test: /jersey\s*mike/ },
-  { slug: "five-guys", test: /five\s*guys/ },
-  { slug: "arbys", test: /\barby/ },
-  { slug: "kfc", test: /\bkfc\b|kentucky fried/ },
-  { slug: "panera", test: /\bpanera\b/ },
-  { slug: "starbucks", test: /starbucks/ },
-  { slug: "dominos", test: /domino/ },
-  { slug: "pizza-hut", test: /pizza\s*hut/ },
-  { slug: "papa-johns", test: /papa\s*john/ },
-  { slug: "wingstop", test: /wingstop/ },
-  { slug: "sonic", test: /\bsonic\b/ },
-  { slug: "whataburger", test: /whataburger/ },
-  { slug: "raising-canes", test: /raising\s*cane|cane'?s/ },
-  { slug: "shake-shack", test: /shake\s*shack/ },
-  { slug: "panda-express", test: /panda\s*express/ },
-  { slug: "in-n-out", test: /in[\s-]*n[\s-]*out/ },
-  { slug: "white-castle", test: /white\s*castle/ },
-  { slug: "jack-in-the-box", test: /jack\s*in\s*the\s*box/ },
-  { slug: "qdoba", test: /qdoba/ },
-  { slug: "circle-k", test: /circle\s*k/ },
-  { slug: "quiktrip", test: /quik\s*trip|quiktrip/ },
-  { slug: "racetrac", test: /race\s*trac|racetrac/ },
-  { slug: "caseys", test: /casey'?s/ },
+export type ChainKind = "restaurant" | "convenience";
+
+/**
+ * Brand recognition plus, where known, the chain's official web domains and kind.
+ * Domains are used only to tie a location to its chain (identity): a location
+ * whose own provider-listed website is on one of these domains is a location of
+ * the chain. A wrong or missing domain can only make a location unconfirmed,
+ * never confirm one. Entered by engineering from public knowledge; to be
+ * re-checked on the beta (CHN-01).
+ */
+const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind }[] = [
+  { slug: "bolla", test: /\bbolla\b/, kind: "convenience" },
+  { slug: "quickchek", test: /quick\s*chek/, domains: ["quickchek.com"], kind: "convenience" },
+  { slug: "seven", test: /7[\s-]*eleven|seven[\s-]*eleven/, domains: ["7-eleven.com"], kind: "convenience" },
+  { slug: "speedway", test: /\bspeedway\b/, domains: ["speedway.com"], kind: "convenience" },
+  { slug: "mcdonalds", test: /mc\s*donald/, domains: ["mcdonalds.com"], kind: "restaurant" },
+  { slug: "wendys", test: /\bwendy/, domains: ["wendys.com"], kind: "restaurant" },
+  { slug: "chickfila", test: /chick[\s-]*fil[\s-]*a/, domains: ["chick-fil-a.com"], kind: "restaurant" },
+  { slug: "cumberland", test: /cumberland/, domains: ["cumberlandfarms.com"], kind: "convenience" },
+  { slug: "dunkin", test: /\bdunkin/, domains: ["dunkindonuts.com"], kind: "restaurant" },
+  { slug: "burger-king", test: /burger\s*king/, domains: ["bk.com"], kind: "restaurant" },
+  { slug: "handy-pantry", test: /handy\s*pantry/, kind: "convenience" },
+  { slug: "taco-bell", test: /taco\s*bell/, domains: ["tacobell.com"], kind: "restaurant" },
+  { slug: "subway", test: /\bsubway\b/, domains: ["subway.com"], kind: "restaurant" },
+  { slug: "popeyes", test: /popeyes/, domains: ["popeyes.com"], kind: "restaurant" },
+  { slug: "wawa", test: /\bwawa\b/, domains: ["wawa.com"], kind: "convenience" },
+  { slug: "sheetz", test: /\bsheetz\b/, domains: ["sheetz.com"], kind: "convenience" },
+  { slug: "chipotle", test: /chipotle/, domains: ["chipotle.com"], kind: "restaurant" },
+  { slug: "jersey-mikes", test: /jersey\s*mike/, domains: ["jerseymikes.com"], kind: "restaurant" },
+  { slug: "five-guys", test: /five\s*guys/, domains: ["fiveguys.com"], kind: "restaurant" },
+  { slug: "arbys", test: /\barby/, domains: ["arbys.com"], kind: "restaurant" },
+  { slug: "kfc", test: /\bkfc\b|kentucky fried/, domains: ["kfc.com"], kind: "restaurant" },
+  { slug: "panera", test: /\bpanera\b/, domains: ["panerabread.com"], kind: "restaurant" },
+  { slug: "starbucks", test: /starbucks/, domains: ["starbucks.com"], kind: "restaurant" },
+  { slug: "dominos", test: /domino/, domains: ["dominos.com"], kind: "restaurant" },
+  { slug: "pizza-hut", test: /pizza\s*hut/, domains: ["pizzahut.com"], kind: "restaurant" },
+  { slug: "papa-johns", test: /papa\s*john/, domains: ["papajohns.com"], kind: "restaurant" },
+  { slug: "wingstop", test: /wingstop/, domains: ["wingstop.com"], kind: "restaurant" },
+  { slug: "sonic", test: /\bsonic\b/, domains: ["sonicdrivein.com"], kind: "restaurant" },
+  { slug: "whataburger", test: /whataburger/, domains: ["whataburger.com"], kind: "restaurant" },
+  { slug: "raising-canes", test: /raising\s*cane|cane'?s/, domains: ["raisingcanes.com"], kind: "restaurant" },
+  { slug: "shake-shack", test: /shake\s*shack/, domains: ["shakeshack.com"], kind: "restaurant" },
+  { slug: "panda-express", test: /panda\s*express/, domains: ["pandaexpress.com"], kind: "restaurant" },
+  { slug: "in-n-out", test: /in[\s-]*n[\s-]*out/, domains: ["in-n-out.com"], kind: "restaurant" },
+  { slug: "white-castle", test: /white\s*castle/, domains: ["whitecastle.com"], kind: "restaurant" },
+  { slug: "jack-in-the-box", test: /jack\s*in\s*the\s*box/, domains: ["jackinthebox.com"], kind: "restaurant" },
+  { slug: "qdoba", test: /qdoba/, domains: ["qdoba.com"], kind: "restaurant" },
+  { slug: "circle-k", test: /circle\s*k/, domains: ["circlek.com"], kind: "convenience" },
+  { slug: "quiktrip", test: /quik\s*trip|quiktrip/, domains: ["quiktrip.com"], kind: "convenience" },
+  { slug: "racetrac", test: /race\s*trac|racetrac/, domains: ["racetrac.com"], kind: "convenience" },
+  { slug: "caseys", test: /casey'?s/, domains: ["caseys.com"], kind: "convenience" },
 ];
 
 export function franchiseKey(name: string, brand = ""): string | null {
@@ -56,4 +66,28 @@ export function franchiseKey(name: string, brand = ""): string | null {
     if (row.test.test(text)) return row.slug;
   }
   return null;
+}
+
+const BY_SLUG = new Map(BRANDS.map((row) => [row.slug, row]));
+
+export function chainKind(slug: string): ChainKind {
+  return BY_SLUG.get(slug)?.kind ?? "restaurant";
+}
+
+export function officialDomains(slug: string): string[] {
+  return BY_SLUG.get(slug)?.domains ?? [];
+}
+
+/** True when the URL's host is one of the chain's official domains or a subdomain of one. */
+export function onOfficialDomain(slug: string, url: string | undefined | null): boolean {
+  if (!url) return false;
+  let host = "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  return officialDomains(slug).some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
