@@ -51,10 +51,12 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
  */
 export function fitsProfile(order: Order, profile: FuelProfile) {
   if (!isAvailableNow(order)) return false;
-  const nutritional = profile.minProtein != null || profile.maxCalories != null;
-  if (nutritional) {
+  // A meal is shown and counted only with known protein and calories, as before (NUT-03).
+  const shown = plateTotals(order.lines);
+  if (!shown.known.p || !shown.known.cal || shown.p <= 0 || shown.cal <= 0) return false;
+  if (profile.minProtein != null || profile.maxCalories != null) {
     const food = strictPlate(order);
-    if (!food || !food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return false;
+    if (!food) return false;
     if (profile.minProtein != null && food.p < profile.minProtein) return false;
     if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
   }

@@ -17,7 +17,7 @@ import {
   smartAsk,
   type FuelProfile,
 } from "@/lib/profile";
-import { scoreBreakdown } from "@/lib/rank";
+import { gsgScore, scoreBreakdown } from "@/lib/rank";
 import {
   EVIDENCE_LABEL,
   INTENTS,
@@ -1449,10 +1449,15 @@ function PlaceView({
       if (focus === "carb") return carbs(a) - carbs(b);
       if (focus === "fiber") return fiber(b) - fiber(a);
       if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
+      // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
       const ar = ratioOf(a);
       const br = ratioOf(b);
-      if (ar == null) return 1;
-      if (br == null) return -1;
+      if (ar == null || br == null)
+        return ar == null && br == null
+          ? gsgScore(b, lane) - gsgScore(a, lane)
+          : ar == null
+            ? 1
+            : -1;
       return ar - br;
     });
     return rows;
@@ -2132,7 +2137,7 @@ function ScoreRing({ score }: { score: number }) {
 
 function ratioOf(order: Order): number | null {
   const totals = sum(order.lines);
-  if (totals.p <= 0) return null;
+  if (!totals.known.p || !totals.known.cal || totals.p <= 0) return null;
   return totals.cal / totals.p;
 }
 

@@ -168,10 +168,10 @@ test("TST-NUT-20 strict limits: published as printed, credible estimates with a 
   assert.equal(
     fitsProfile(
       { ...at(40, 0), nutritionStatus: "unavailable" },
-      { maxPrice: 10, minProtein: null, maxCalories: null, maxMinutes: null },
+      { maxPrice: null, minProtein: null, maxCalories: null, maxMinutes: null },
     ),
-    true,
-    "a price-only limit does not need nutrition",
+    false,
+    "a meal without known protein and calories is not shown as a fit",
   );
   assert.equal(
     meetsGoals(est(at(60, 600), "Limited-confidence estimate"), ["protein"], "lunch"),
