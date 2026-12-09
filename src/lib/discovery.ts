@@ -228,36 +228,43 @@ async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ el
     return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
   };
   // Hedged: the next mirror starts only when the previous one fails or stalls, not all at once.
+  // A second pass retries after a short pause: public instances often fail for a few seconds at a time.
+  const plan = [...mirrors, ...mirrors.slice(0, 2)];
   return new Promise((resolve) => {
-    let pending = mirrors.length;
+    let pending = plan.length;
     let done = false;
     let next = 0;
     const launch = () => {
-      if (done || next >= mirrors.length) return;
-      const mirror = mirrors[next++];
+      if (done || next >= plan.length) return;
+      const index = next++;
+      const mirror = plan[index];
       const stall = setTimeout(launch, HEDGE_MS);
-      ask(mirror)
-        .then((r) => {
-          clearTimeout(stall);
-          if (!done) {
-            done = true;
-            resolve(r);
-          }
-        })
-        .catch(() => {
-          clearTimeout(stall);
-          pending -= 1;
-          if (next < mirrors.length) launch();
-          else if (pending <= 0 && !done) {
-            done = true;
-            resolve({ elements: [], answered: false });
-          }
-        });
+      const go = () =>
+        ask(mirror)
+          .then((r) => {
+            clearTimeout(stall);
+            if (!done) {
+              done = true;
+              resolve(r);
+            }
+          })
+          .catch(() => {
+            clearTimeout(stall);
+            pending -= 1;
+            if (next < plan.length) launch();
+            else if (pending <= 0 && !done) {
+              done = true;
+              resolve({ elements: [], answered: false });
+            }
+          });
+      if (index >= mirrors.length) setTimeout(go, RETRY_PAUSE_MS);
+      else void go();
     };
     launch();
   });
 }
 
+const RETRY_PAUSE_MS = 1500;
 const HEDGE_MS = 4000;
 
 /** Diagnostics: each mirror asked a minimal query and the discovery query, one at a time. */
