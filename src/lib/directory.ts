@@ -89,8 +89,7 @@ export async function upsertDirectoryBatch(
   );
 }
 
-const SAME_NAME = (a: string, b: string) =>
-  `lower(regexp_replace(${a}, '[^A-Za-z0-9]', '', 'g')) = lower(regexp_replace(${b}, '[^A-Za-z0-9]', '', 'g'))`;
+const NAME_KEY = "lower(regexp_replace(name, '[^A-Za-z0-9]', '', 'g'))";
 const WITHIN = (meters: number, a: string, b: string) =>
   `abs(${a}.lat - ${b}.lat) * 110540 < ${meters} and abs(${a}.lng - ${b}.lng) * 111320 * cos(radians(${a}.lat)) < ${meters}`;
 
@@ -104,13 +103,18 @@ export async function finishDirectoryRelease(sql: Sql, region: string, release: 
     [region, release],
   );
   // A record first seen in this release replaces an unlisted one: same name within 50 m, one-to-one.
+  // Hash join on a normalized name key over the two small candidate sets (never table x table).
   await sql.query(
-    `with pairs as (
-       select n.id as new_id, o.id as old_id
-         from gsg_directory n join gsg_directory o
-           on o.region = n.region and not o.listed and o.superseded_by is null
-          and ${SAME_NAME("o.name", "n.name")} and ${WITHIN(50, "o", "n")}
-        where n.region = $1 and n.first_release = $2 and n.listed
+    `with olds as materialized (
+       select id, lat, lng, ${NAME_KEY} as k from gsg_directory
+        where region = $1 and not listed and superseded_by is null
+     ), news as materialized (
+       select id, lat, lng, ${NAME_KEY} as k from gsg_directory
+        where region = $1 and first_release = $2 and listed
+          and exists (select 1 from olds)
+     ), pairs as (
+       select n.id as new_id, o.id as old_id from news n join olds o on o.k = n.k
+        where ${WITHIN(50, "o", "n")}
      ), unique_pairs as (
        select new_id, old_id from pairs p
         where (select count(*) from pairs q where q.new_id = p.new_id) = 1
@@ -125,12 +129,16 @@ export async function finishDirectoryRelease(sql: Sql, region: string, release: 
   );
   // Earlier map records with saved menus: link when exactly one directory record has the same name within 100 m.
   await sql.query(
-    `with pairs as (
-       select d.id as dir_id, p.id as map_id
+    `with maps as materialized (
+       select p.id, p.lat, p.lng, ${NAME_KEY.replace("name", "p.name")} as k
          from gsg_place p join gsg_menu m on m.place_id = p.id
-         join gsg_directory d on d.region = $1 and d.listed and d.open
-          and ${SAME_NAME("d.name", "p.name")} and ${WITHIN(100, "d", "p")}
         where p.id not like 'ov-%' and p.lat is not null
+     ), pairs as (
+       select d.id as dir_id, x.id as map_id
+         from maps x join gsg_directory d
+           on d.region = $1 and d.listed and d.open and ${NAME_KEY.replace("name", "d.name")} = x.k
+          and d.lat between x.lat - 0.002 and x.lat + 0.002
+        where ${WITHIN(100, "d", "x")}
      ), unique_pairs as (
        select dir_id, map_id from pairs x
         where (select count(*) from pairs y where y.map_id = x.map_id) = 1

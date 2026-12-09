@@ -1064,7 +1064,11 @@ function Home() {
           >
             OpenStreetMap contributors
           </a>
-          , ODbL.
+          , ODbL (outside New York). New York places:{" "}
+          <a className="underline" href="/attribution.html" target="_blank" rel="noreferrer">
+            Overture Maps Foundation and its sources
+          </a>
+          .
         </p>
       </footer>
       <p className="mt-4 text-center text-xs text-muted" data-testid="build-id">

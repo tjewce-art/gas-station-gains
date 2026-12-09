@@ -136,7 +136,8 @@ for (const r of extracted) {
 }
 const started = Date.now();
 const BATCH = 1000;
-for (let i = 0; i < rows.length; i += BATCH) {
+// --finish-only: the batches are already loaded (an interrupted run); only close the release.
+for (let i = process.argv.includes("--finish-only") ? rows.length : 0; i < rows.length; i += BATCH) {
   await upsertDirectoryBatch(sql, rows.slice(i, i + BATCH), region, release);
   if ((i / BATCH) % 20 === 0) console.log(`  ${Math.min(i + BATCH, rows.length)}/${rows.length}`);
 }
