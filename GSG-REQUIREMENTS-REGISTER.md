@@ -138,7 +138,7 @@
 
 | ID | Requirement | Appr | Impl | Ph | Deps | Acceptance criteria | Source files | Evidence | Legacy |
 |---|---|---|---|---|---|---|---|---|---|
-| DISC-01 | Support all 50 states | A | PT | 3 | DISC-12 | TST-NAT-100 passes across all states | `discovery.ts`, `us-zips.json` | 41,487 ZIPs offline; live discovery untested | P2-01 |
+| DISC-01 | Support all 50 states | A | PT | 3 | DISC-12 | TST-NAT-100 passes across all states | `discovery.ts`, `us-zips.json` | 41,487 ZIPs offline; live discovery untested DEC-042: discovery check across 12 places in 11 states on the beta; public map provider outages remain (O-DEC-OC9-1). | P2-01 |
 | DISC-02 | GPS discovery | A | IU | 3 | — | Location on device returns places within 6 miles | `index.tsx`, `nearby.ts` | Not verified live (network blocked) | P2-01 |
 | DISC-03 | Manual town search | A | IU | 3 | DISC-12 | Town names in 50 states resolve correctly | `discovery.ts:78` (Nominatim) | Not verified live | P2-01 |
 | DISC-04 | ZIP search with leading-zero support | A | TS | 3 | — | `00501` and `501` resolve to Holtsville | `discovery.ts` | `geo-zip.test.ts` passed (audit §11) | P2-01 |
@@ -147,9 +147,9 @@
 | DISC-07 | Manual location override | A | IU | 3 | — | Override replaces GPS until cleared | `index.tsx` (town search) | Code review | — |
 | DISC-08 | Default six-mile straight-line radius, labeled as straight-line | A | IU | 3 | — | All results ≤ 6.0 mi haversine; label shown | `discovery.ts` (`RADIUS_METERS=9656`) | Code; worker scout uses 8 km (conflict C-09) | P2-02 |
 | DISC-09 | Never silently substitute Long Island, Babylon, Manorville or any default location | A | TS | 1 | — | No hard-coded coordinates or town strings in runtime paths; test scans source | `index-store.ts`, `gsg-index.ts`, `index.tsx` | Phase 1 (`056e912`, `76c1682`, `988ab21`): fallback removed, worker needs explicit coordinates, no default state; TST-INT-14 PASS | P2-03 |
-| DISC-10 | Live geographic discovery mandatory; cached menus and preloaded chains supplement, never replace | A | IU | 3 | — | Discovery always queries live provider (cache ≤ 30 min allowed per policy) | `discovery.ts` (`discover`) | Code; honest failure verified | P2-05 |
+| DISC-10 | Live geographic discovery mandatory; cached menus and preloaded chains supplement, never replace | A | IU | 3 | — | Discovery always queries live provider (cache ≤ 30 min allowed per policy) | `discovery.ts` (`discover`) | Code; honest failure verified DEC-042: shared 30-min cache; labelled fallback to places already found at the same point when the live search fails. | P2-05 |
 | DISC-11 | Both lanes refresh on a new location | A | IU | 3 | — | New search replaces both lanes | `index.tsx` (`runSearch`) | Code | P2-04 |
-| DISC-12 | Discovery and geocoding use providers whose terms permit commercial scale | O | NS | 3 | FIN-01 | Provider decision logged; terms reviewed | `discovery.ts` | Audit S6 (public Overpass/Nominatim) | — |
+| DISC-12 | Discovery and geocoding use providers whose terms permit commercial scale | O | NS | 3 | FIN-01 | Provider decision logged; terms reviewed | `discovery.ts` | Audit S6 (public Overpass/Nominatim) O-DEC-OC9-1 (dependable provider) open. | — |
 
 ### CLS — Establishment classification (§10)
 
