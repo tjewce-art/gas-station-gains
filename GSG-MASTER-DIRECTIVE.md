@@ -1279,3 +1279,886 @@ Owner message, preserved verbatim. Engineering response: DEC-030 (evidence prove
 > Continue committing and pushing completed milestones to the development branch.
 >
 > No paid service activation, production database changes, destructive operations or merging into main without explicit owner authorization.
+
+## OC-7 (2026-12-09)
+
+Owner message, preserved verbatim. Engineering response: DEC-033 (positioning), DEC-034 (direct vs inferred applicability), DEC-035 (private beta path); product specification §0; register v2.6 rows POS-*, CTX-*, HRS-*, FBK-*, MET-*, BEN-*.
+
+> OC-7 — MASTER PRODUCT VISION, MARKET POSITIONING, PRIVATE BETA AND CONTINUED V1.0 DEVELOPMENT DIRECTIVE
+>
+> 1. Authority and continuity
+>
+> This directive establishes the owner's updated product positioning, customer philosophy, immediate engineering priorities and continued development requirements.
+>
+> It supplements all previously approved GSG master directives, owner clarifications, specifications, requirements and development decisions.
+>
+> It does not replace the existing master requirements register or authorize removal of previously approved functionality.
+>
+> Where previous documentation identifies tradespeople, truck drivers or on-the-road workers as the exclusive or primary audience, update that positioning according to this directive.
+>
+> M17 is accepted as an implemented and locally tested engineering milestone, pending live verification.
+>
+> Our immediate objective is a genuinely useful private beta.
+>
+> Our ultimate objective remains a complete, polished, commercially viable GSG V1.0.
+>
+> 2. Fundamental product identity
+>
+> Gas Station Gains is a personalized food discovery, nutritional intelligence and healthy-lifestyle platform.
+>
+> It is not exclusively:
+>
+> - A gas station food application.
+> - A truck driver application.
+> - A tradesperson application.
+> - A bodybuilding application.
+> - A weight-loss application.
+> - A meal-preparation application.
+> - A food diary.
+> - A restaurant directory.
+>
+> The gas station concept represents the ability to make better food choices even in environments traditionally associated with poor nutritional options.
+>
+> It is part of the brand identity, not a limitation on the product's capabilities, customer audience or commercial market.
+>
+> GSG should help customers discover enjoyable, convenient, nutritious food that aligns with their personal goals wherever they are.
+>
+> 3. Primary customer audience
+>
+> The primary audience is anyone pursuing a healthier lifestyle, improved nutrition, physical fitness or better everyday food choices.
+>
+> This includes:
+>
+> - Men and women.
+> - Fitness enthusiasts.
+> - Gym members.
+> - Athletes.
+> - People building muscle.
+> - People trying to lose weight.
+> - People maintaining their weight.
+> - People trying to gain weight.
+> - People seeking improved general nutrition.
+> - Beginners developing healthier habits.
+> - Busy professionals.
+> - Parents and families.
+> - College students.
+> - Tradespeople.
+> - Field service professionals.
+> - Truck drivers.
+> - Travelers.
+> - People ordering takeout.
+> - People dining at restaurants.
+> - People socializing with friends.
+> - People relaxing at home.
+> - Anyone who wants to eat better without sacrificing enjoyment or convenience.
+>
+> Do not restrict product positioning to an occupation, transportation method, gender, athletic ability or specific fitness identity.
+>
+> Tradespeople and drivers remain valuable customer segments, but they are not the exclusive or defining audience.
+>
+> Design the application for broad consumer adoption.
+>
+> 4. Customer philosophy
+>
+> GSG should promote sustainable healthy living rather than excessive dietary restriction.
+>
+> Customers should be able to:
+>
+> - Enjoy the foods they love.
+> - Eat at restaurants.
+> - Order takeout.
+> - Socialize with friends.
+> - Travel freely.
+> - Visit convenience stores.
+> - Eat with their families.
+> - Make practical nutritional compromises.
+> - Stay reasonably aligned with their goals.
+>
+> Customers should not feel that healthy living requires perfect nutrition, constant meal preparation or avoidance of enjoyable foods.
+>
+> GSG should provide information and recommendations without unnecessarily moralizing food choices.
+>
+> Do not describe ordinary foods as inherently bad, forbidden or unacceptable.
+>
+> Explain nutritional strengths, weaknesses and trade-offs objectively.
+>
+> The customer's personal goals and preferences should determine what constitutes a suitable recommendation.
+>
+> 5. Competitive positioning
+>
+> Traditional food discovery and delivery platforms primarily organize restaurants and meals around location, cuisine, popularity, convenience and price.
+>
+> GSG should differentiate itself by organizing actual food choices around:
+>
+> - Personal goals.
+> - Nutritional composition.
+> - Protein content.
+> - Protein efficiency.
+> - Calorie requirements.
+> - Dietary preferences.
+> - Food quality.
+> - Nutritional balance.
+> - Budget.
+> - Convenience.
+> - Time.
+> - Personal taste.
+> - Establishment accessibility.
+> - Verified menu availability.
+>
+> GSG should help customers determine what to eat before deciding where or how to order it.
+>
+> The application should support both restaurant-first browsing and meal-first discovery.
+>
+> A customer should be able to open GSG instead of a conventional food discovery application when deciding what to eat.
+>
+> Do not assume that the customer is traveling, working, driving or physically visiting an establishment.
+>
+> Support customers who are at home, at another person's home, at work, at the gym or elsewhere.
+>
+> Preserve future opportunities for legitimate ordering integrations, affiliate relationships, restaurant partnerships and delivery-platform referrals.
+>
+> Do not activate commercial partnerships or paid integrations without owner approval.
+>
+> 6. Core product question
+>
+> GSG should answer:
+>
+> What can I eat right now that I will enjoy and that fits my personal goals, preferences, budget and circumstances?
+>
+> The application should answer this question with minimal customer effort.
+>
+> Prioritize:
+>
+> - Fast discovery.
+> - Accurate information.
+> - Personalized recommendations.
+> - Convenient food selection.
+> - Enjoyable meal options.
+> - Transparent nutritional information.
+> - Practical ordering instructions.
+> - Clear comparison of alternatives.
+> - Simple navigation.
+>
+> 7. Expanded usage contexts
+>
+> Preserve Quick Stops and Lunch as existing discovery categories.
+>
+> However, do not allow these categories to artificially restrict the broader application.
+>
+> Evaluate and document how GSG should support:
+>
+> - Breakfast.
+> - Lunch.
+> - Dinner.
+> - Snacks.
+> - Takeout.
+> - Restaurant dining.
+> - Convenience stores.
+> - Fast food.
+> - Grocery-store prepared foods.
+> - Coffee shops.
+> - Smoothie and protein-shake establishments.
+> - Delis.
+> - Diners.
+> - Pizzerias.
+> - Casual restaurants.
+> - Chain restaurants.
+> - Independent restaurants.
+> - Delivery-compatible meals.
+> - Post-workout meals.
+> - Pre-workout meals.
+> - Family meals.
+> - Social dining.
+> - Late-night food.
+>
+> Consider whether additional discovery categories or a universal meal-discovery mode would improve the experience.
+>
+> Do not unnecessarily complicate the current interface or replace existing navigation without evaluating usability.
+>
+> Preserve these expansion requirements in the product specification and register.
+>
+> Do not delay private beta activation for a complete navigation redesign.
+>
+> 8. Personalization and customer missions
+>
+> Preserve all previously approved customer missions and nutritional goals.
+>
+> The system must recognize that different customers have different definitions of an optimal meal.
+>
+> Examples include:
+>
+> - Build Muscle.
+> - Bulk Up.
+> - Lose Weight.
+> - Eat Healthier.
+> - Maintain Weight.
+> - High Protein.
+> - Low Carb.
+> - High Fiber.
+> - Balanced Nutrition.
+> - Nutrient Dense.
+> - Healthy Fats.
+> - Budget Gains.
+> - Maximum Protein.
+> - Quick Pick.
+> - Custom Goals.
+>
+> Preserve all previously approved meal modes and advanced features.
+>
+> Protein efficiency remains an important GSG differentiator, but it must not automatically override a customer's personal mission.
+>
+> For example:
+>
+> - A bulking customer may benefit from additional calories and carbohydrates.
+> - A weight-loss customer may prioritize calorie efficiency and satiety.
+> - A muscle-building customer may prioritize total protein and protein quality.
+> - A general wellness customer may prioritize fiber, vegetables, nutrient diversity and balanced nutrition.
+> - A budget-conscious customer may prioritize nutritional value per dollar.
+> - A customer socializing with friends may prioritize enjoyable food within reasonable nutritional constraints.
+>
+> Distinguish strict customer constraints from flexible preferences.
+>
+> Never silently relax strict constraints.
+>
+> 9. Nutritional intelligence
+>
+> Preserve and continue developing the complete approved nutritional intelligence specification.
+>
+> Include, where supported:
+>
+> - Calories.
+> - Protein.
+> - Carbohydrates.
+> - Fat.
+> - Fiber.
+> - Sugar.
+> - Sodium.
+> - Protein-to-calorie efficiency.
+> - Protein per dollar.
+> - Protein quality.
+> - Nutrient density.
+> - Healthy fats.
+> - Omega-3 content.
+> - Vegetable content.
+> - Micronutrients.
+> - Portion information.
+> - Preparation methods.
+> - Nutritional balance.
+> - Satiety-related characteristics.
+>
+> Clearly distinguish published nutritional information from estimated information.
+>
+> Unknown values must never be represented as zero.
+>
+> Do not fabricate precision.
+>
+> Provide understandable explanations of why a meal fits a customer's goals.
+>
+> Preserve the universal GSG score and personalized recommendation ranking as separate concepts where specified.
+>
+> Do not allow a single nutritional metric to incorrectly dominate every customer mission.
+>
+> 10. Flexible food recommendations
+>
+> GSG should help customers make better choices within the foods and cuisines they actually enjoy.
+>
+> Do not automatically exclude burgers, pizza, sandwiches, burritos, pasta or other popular foods solely because of their food category.
+>
+> Evaluate actual meals based on available nutritional evidence and customer preferences.
+>
+> Preserve Smart Order and meal optimization functionality.
+>
+> Where legitimate, verified modifications are available, help customers improve a meal without unnecessarily eliminating its enjoyment.
+>
+> Show relevant nutritional trade-offs and practical ordering instructions.
+>
+> Never invent restaurant modifications, ingredients, portion sizes or ordering options.
+>
+> 11. Brand identity and messaging
+>
+> Preserve the established Gas Station Gains brand, logo, visual identity and approved design system.
+>
+> Maintain the existing GAINS ON THE MOVE tagline unless the owner approves a replacement.
+>
+> The visual identity should remain energetic, athletic, modern, approachable and commercially recognizable.
+>
+> However, the product must not appear exclusively designed for male bodybuilders, truck drivers or tradespeople.
+>
+> Evaluate broader marketing messaging, including concepts such as:
+>
+> - Eat what you love. Stay on track.
+> - Better food choices. Wherever life takes you.
+> - Your goals. Your food. Your lifestyle.
+> - Find your fuel.
+> - Healthy eating without unnecessary restrictions.
+>
+> These are proposed marketing concepts, not authorization to replace the existing brand identity.
+>
+> Preserve light and dark themes.
+>
+> Maintain accessible typography, clear visual hierarchy and mobile-first usability.
+>
+> 12. Immediate priority: functional private beta
+>
+> Prioritize establishing an isolated, persistent, functional private beta that the owner can access on an actual Android or iPhone device.
+>
+> Do not wait for completion of every V1.0 requirement before making the private beta available.
+>
+> The beta should support currently implemented core functionality wherever operationally possible:
+>
+> - GPS location discovery.
+> - Manual ZIP code and town searches.
+> - Quick Stops and Lunch.
+> - Actual restaurant discovery.
+> - Live menu research.
+> - Shared chain intelligence.
+> - Persistent menu storage.
+> - Published nutritional information.
+> - Clearly labeled nutritional estimates.
+> - GSG scoring.
+> - Meal filtering.
+> - Budget constraints.
+> - Time constraints.
+> - Progressive menu loading.
+> - Background research.
+> - Session restoration.
+> - Light and dark themes.
+> - Performance measurement.
+>
+> Complete any security, infrastructure and environment prerequisites necessary for safe testing.
+>
+> Do not misrepresent incomplete functionality as operational.
+>
+> Provide exact owner setup instructions and an accessible beta URL.
+>
+> 13. Beta infrastructure and isolation
+>
+> Establish or prepare:
+>
+> - An isolated hosted beta environment.
+> - A persistent beta database separate from production.
+> - Appropriate beta access controls.
+> - Secure environment configuration.
+> - Controlled database migrations.
+> - A reproducible deployment process.
+> - Build identification.
+> - Health monitoring.
+> - Access-controlled telemetry.
+> - Safe database recovery procedures.
+> - Mobile-accessible deployment.
+>
+> Verify database isolation before applying migrations or writing beta data.
+>
+> Preserve all existing production safety requirements.
+>
+> Identify infrastructure costs before activation.
+>
+> Prioritize appropriate legitimate free-tier infrastructure.
+>
+> Do not activate paid services without explicit approval.
+>
+> Do not merge into main or modify production data without explicit authorization.
+>
+> 14. Real-world research validation
+>
+> The project must now validate its engineering against actual restaurants, convenience stores and food sources.
+>
+> Create a benchmark covering approximately 30 highly relevant national and regional chains.
+>
+> Select chains based on broad consumer relevance, geographic coverage, customer demand and nutritional discovery opportunities, not exclusively highway or truck-stop usage.
+>
+> Include representative:
+>
+> - Fast-food chains.
+> - Fast-casual restaurants.
+> - Convenience stores.
+> - Gas station food establishments.
+> - Coffee chains.
+> - Sandwich chains.
+> - Pizza chains.
+> - Other relevant restaurant chains.
+>
+> Measure:
+>
+> - Official menu accessibility.
+> - Location-specific menu accessibility.
+> - Published nutritional information.
+> - Structured data availability.
+> - PDF availability.
+> - JavaScript rendering requirements.
+> - Geographic variation.
+> - Franchise variation.
+> - Menu completeness.
+> - Source accessibility restrictions.
+> - Research latency.
+> - Research success rates.
+> - Evidence quality.
+> - Confirmed meal coverage.
+> - Source rights and permitted usage.
+>
+> Create a separate benchmark for independent restaurants, diners, delis and other establishments.
+>
+> Synthetic tests do not establish real-world nationwide functionality.
+>
+> Record actual failures and limitations.
+>
+> The owner will initially test approximately 5–10 actual establishments and provide real-world feedback.
+>
+> 15. Expand legitimate research capabilities
+>
+> Prioritize legitimate and scalable methods for obtaining actual menus and nutritional information.
+>
+> Evaluate and implement appropriate capabilities for:
+>
+> - Official restaurant websites.
+> - Official chain websites.
+> - Official location-specific menus.
+> - Official ordering pages.
+> - Official nutrition pages.
+> - Official nutrition PDFs.
+> - Structured website data.
+> - Embedded menu data.
+> - Browser-rendered public pages where permitted.
+> - PDF extraction.
+> - OCR where appropriate and permitted.
+> - USDA nutritional datasets.
+> - Legitimate attributable secondary sources.
+> - Restaurant-provided information.
+> - Moderated customer-provided information.
+>
+> Research methods should adapt to source characteristics.
+>
+> Do not depend exclusively on basic HTML extraction.
+>
+> Preserve the approved adaptive research architecture, shared intelligence, durable queues and autonomous background indexing.
+>
+> Do not bypass authentication, access controls or prohibited access restrictions.
+>
+> Do not purchase commercial menu databases.
+>
+> Any proposed paid data source, infrastructure service or research provider requires separate owner approval.
+>
+> 16. Chain verification refinement
+>
+> The current three-store statewide and five-store nationwide corroboration thresholds are provisional engineering decisions.
+>
+> Sampled availability does not establish universal availability.
+>
+> Distinguish directly verified applicability from inferred applicability.
+>
+> Evaluate:
+>
+> - Geographic diversity.
+> - Franchise variation.
+> - Store-specific menus.
+> - Location capabilities.
+> - Source completeness.
+> - Conflicting evidence.
+> - Published restrictions.
+> - Seasonal availability.
+> - Limited-time availability.
+> - Regional differences.
+> - Time-of-day restrictions.
+>
+> Do not present inferred or unconfirmed meals as verified customer recommendations.
+>
+> Preserve unconfirmed information internally for further research.
+>
+> Do not make the owner responsible for routine chain or menu approval.
+>
+> Reserve manual review for genuine exceptions and conflicts.
+>
+> Improve autonomous verification without weakening evidence standards.
+>
+> Do not unnecessarily delay beta activation for nonessential refinement, but resolve any verification flaw that could cause unsupported meals to appear as confirmed.
+>
+> 17. Customer experience priorities
+>
+> Prioritize an exceptionally simple mobile experience.
+>
+> The customer should not need to perform extensive manual filtering or nutritional calculations to discover a suitable meal.
+>
+> Preserve:
+>
+> - One-tap personalized recommendations.
+> - Quick Pick.
+> - Clear customer missions.
+> - Saved preferences.
+> - Large, readable controls.
+> - Fast results.
+> - Practical nutritional explanations.
+> - Prominent ordering instructions.
+> - Meal comparison.
+> - Clear establishment information.
+> - Minimal unnecessary interaction.
+> - Session restoration.
+> - Weak-connectivity support.
+> - Accessible light and dark themes.
+>
+> Preserve advanced filters for customers who want greater control.
+>
+> Do not force advanced configuration on ordinary customers.
+>
+> Support both immediate recommendations and exploratory browsing.
+>
+> Customers must be able to use GSG while safely stopped or in other appropriate environments, not while actively driving.
+>
+> 18. Opening hours and practical availability
+>
+> Preserve and prioritize:
+>
+> - Establishment opening hours.
+> - Open-now filtering.
+> - Kitchen-specific hours where available.
+> - Breakfast and dinner availability.
+> - Late-night food discovery.
+> - Time-zone accuracy.
+> - Holiday-hour uncertainty.
+> - Clearly identified unknown hours.
+> - Ordering and preparation time where supported.
+>
+> Do not recommend a closed establishment as an immediately available option.
+>
+> Distinguish establishment hours from kitchen hours and actual inventory availability.
+>
+> Do not invent operating hours.
+>
+> 19. Location, home and ordering flexibility
+>
+> Preserve nationwide GPS and manual location discovery.
+>
+> Customers should be able to search their current location or another location.
+>
+> Do not assume they are traveling.
+>
+> Evaluate future support for:
+>
+> - Saved home locations.
+> - Saved favorite locations.
+> - Search around another address.
+> - Destination-based discovery.
+> - Delivery-compatible discovery.
+> - Takeout recommendations.
+> - Dine-in recommendations.
+> - Route-aware discovery.
+> - Ordering referrals.
+> - Restaurant ordering integrations.
+>
+> Route-aware discovery remains valuable for travelers but must not dominate the general customer experience.
+>
+> Paid mapping, routing and ordering integrations require separate approval.
+>
+> 20. Customer feedback and corrections
+>
+> Develop and preserve mechanisms for customers to report:
+>
+> - Unavailable menu items.
+> - Incorrect prices.
+> - Incorrect nutritional information.
+> - Incorrect restaurant information.
+> - Incorrect operating hours.
+> - Missing menu items.
+> - Incorrect location applicability.
+> - Closed establishments.
+> - Other relevant discrepancies.
+>
+> Customer reports should provide valuable signals for research and revalidation.
+>
+> Do not automatically overwrite verified information based solely on an unverified customer report.
+>
+> Use moderated correction workflows, evidence validation and appropriate abuse prevention.
+>
+> Provide a simple feedback method for the owner's private beta testing.
+>
+> 21. Performance and product success metrics
+>
+> Establish a primary product success metric:
+>
+> Percentage of valid customer searches returning at least one confirmed meal satisfying the customer's active constraints within five seconds.
+>
+> Also track eventual search success independently of initial latency.
+>
+> Distinguish:
+>
+> - No matching meal.
+> - Insufficient evidence.
+> - Research pending.
+> - Research failure.
+> - Discovery failure.
+> - Closed establishments.
+> - Unknown availability.
+> - Connectivity failure.
+>
+> Measure:
+>
+> - First useful recommendation latency.
+> - Cached menu latency.
+> - Cold research latency.
+> - Search success rates.
+> - Confirmed meal coverage.
+> - Chain research success.
+> - Independent restaurant research success.
+> - Customer-reported inaccuracies.
+> - Research cost.
+> - Cache reuse.
+> - Queue performance.
+> - Worker performance.
+> - Customer abandonment.
+> - Session restoration performance.
+>
+> Preserve all previously approved performance targets.
+>
+> A mature-product search success target of 95% or greater is an aspirational target, not an established capability.
+>
+> Never fabricate results or silently relax constraints to improve performance metrics.
+>
+> Report measured results separately from targets.
+>
+> 22. Engineering efficiency and scalability
+>
+> Preserve the approved engineering architecture and continue developing:
+>
+> - Shared persistent food intelligence.
+> - Autonomous nationwide indexing.
+> - Adaptive research.
+> - Durable background queues.
+> - Distributed worker capabilities.
+> - Deduplication.
+> - Lease recovery.
+> - Backpressure.
+> - Rate limiting.
+> - Cache reuse.
+> - Source versioning.
+> - Evidence revalidation.
+> - Infrastructure monitoring.
+> - Cost controls.
+> - Security controls.
+> - Disaster recovery.
+> - Independent infrastructure scaling.
+>
+> The current eight-worker concurrency setting remains provisional.
+>
+> Measure appropriate concurrency using comparable workloads.
+>
+> Shared research should minimize unnecessary repeated work and reduce marginal research costs.
+>
+> Do not assume that infrastructure costs remain constant as customer traffic grows.
+>
+> Preserve the approved scalability objectives and distinguish registered users, active users and simultaneous users.
+>
+> Do not claim commercial-scale performance without appropriate testing.
+>
+> 23. Documentation efficiency
+>
+> Maintain the permanent requirements register, authoritative specifications, decision log, development status and test register.
+>
+> Use concise milestone-based updates.
+>
+> Avoid repeatedly rewriting entire documents when targeted changes are sufficient.
+>
+> Cross-reference existing requirements instead of creating unnecessary duplicates.
+>
+> Preserve all previously approved requirements and historical decisions.
+>
+> Update conflicting audience-positioning language according to this directive.
+>
+> Do not sacrifice development continuity, requirement traceability, testing evidence or safety controls.
+>
+> 24. Commercial strategy and growth
+>
+> Preserve the complete approved commercial strategy.
+>
+> The expanded customer audience increases the potential relevance of:
+>
+> - Premium customer subscriptions.
+> - Personalized nutritional intelligence.
+> - Advanced meal discovery.
+> - Restaurant partnerships.
+> - Exclusive GSG meals.
+> - Ordering referrals.
+> - Affiliate relationships.
+> - Fitness-industry partnerships.
+> - Gym partnerships.
+> - Corporate wellness.
+> - Fleet and employer programs.
+> - Consumer food intelligence.
+> - Privacy-preserving aggregate market intelligence.
+> - Restaurant analytics.
+> - Food manufacturer insights.
+> - API opportunities.
+> - White-label opportunities.
+> - Approved brand partnerships.
+> - Branded products.
+>
+> Preserve all existing privacy, consent, commercial activation and owner approval requirements.
+>
+> Paid placement must not silently manipulate nutritional rankings or recommendations.
+>
+> Do not sell or disclose identifiable customer information.
+>
+> Do not activate commercial arrangements without appropriate authorization.
+>
+> 25. Public-launch legal and safety requirements
+>
+> Preserve and prioritize:
+>
+> - Privacy policy.
+> - Terms of use.
+> - Nutrition disclaimers.
+> - Allergy disclaimers.
+> - Data-source rights review.
+> - Menu and image usage rights.
+> - Customer data protection.
+> - Consent controls.
+> - Data retention controls.
+> - Account deletion and export requirements.
+> - App store compliance.
+> - Appropriate protections for younger users.
+> - Transparent nutritional estimates.
+> - Appropriate commercial disclosures.
+>
+> Do not represent legal requirements as completed without appropriate review.
+>
+> GSG provides food discovery and nutritional information, not medical diagnosis or treatment.
+>
+> Avoid unsupported health claims and harmful or extreme dietary recommendations.
+>
+> 26. Complete V1.0 development
+>
+> The private beta is an intermediate testing milestone, not a reduction in project scope.
+>
+> All previously approved V1.0 requirements remain active.
+>
+> Preserve and continue all outstanding work, including:
+>
+> - Telemetry access control.
+> - Worker optimization.
+> - Always-on research infrastructure.
+> - Grok removal.
+> - Light-theme verification.
+> - Nationwide food intelligence.
+> - Advanced research methods.
+> - Customer accounts.
+> - Customer personalization.
+> - All approved meal modes.
+> - Smart Order.
+> - Build My Meal.
+> - Get My Usual.
+> - My Gains.
+> - Family functionality.
+> - Advanced nutritional intelligence.
+> - Owner administration.
+> - Customer analytics.
+> - CRM.
+> - Restaurant administration.
+> - Commercial functionality.
+> - Security.
+> - Infrastructure automation.
+> - Disaster recovery.
+> - Scalability.
+> - Legal compliance.
+> - App store readiness.
+>
+> Preserve previously approved future ideas and roadmap capabilities according to their existing approval status.
+>
+> Do not automatically promote every future idea into a mandatory V1.0 launch requirement.
+>
+> Do not silently remove or downgrade approved requirements.
+>
+> Real-world testing may influence implementation priorities and design decisions.
+>
+> Material changes to approved scope require an explicit owner decision.
+>
+> 27. Development and release lifecycle
+>
+> Maintain a deliberate progression through:
+>
+> 1. Internal engineering.
+> 2. Private alpha and owner testing.
+> 3. Private beta.
+> 4. Real-world validation.
+> 5. Continued feature development.
+> 6. Complete approved V1.0 functionality.
+> 7. Commercial readiness.
+> 8. Public launch.
+> 9. Ongoing improvements and future versions.
+>
+> Do not confuse a working beta with completion of V1.0.
+>
+> Do not confuse implementation with verification.
+>
+> Track requirements through appropriate documented, planned, implemented, tested, deployed and verified states.
+>
+> 28. Immediate execution order
+>
+> Proceed in the following order:
+>
+> 1. Record this owner directive.
+> 2. Update the permanent product positioning and affected requirements.
+> 3. Complete essential beta security and infrastructure prerequisites.
+> 4. Establish an isolated, persistent private beta.
+> 5. Provide the owner with access and exact setup instructions.
+> 6. Begin real-world research validation.
+> 7. Identify and correct actual discovery, menu extraction, nutritional and performance failures.
+> 8. Expand legitimate research capabilities based on observed failures.
+> 9. Continue all outstanding engineering and approved V1.0 development.
+>
+> Do not spend excessive time rewriting documentation before establishing the beta.
+>
+> Do not delay beta activation for nonessential feature development.
+>
+> 29. Completion report
+>
+> Provide:
+>
+> 1. Accessible private beta URL, if available.
+> 2. Exact owner configuration instructions.
+> 3. Operational functionality.
+> 4. Incomplete functionality.
+> 5. Known defects and limitations.
+> 6. Database isolation verification.
+> 7. Deployment evidence.
+> 8. Actual live test results.
+> 9. Infrastructure costs requiring approval.
+> 10. Recommended owner testing procedure.
+> 11. Outstanding real-world research limitations.
+> 12. Next engineering milestones.
+> 13. Latest development commit and remote branch verification.
+>
+> Clearly distinguish implemented, locally tested, deployed and live-verified functionality.
+>
+> 30. Permanent owner controls
+>
+> Continue committing and pushing completed milestones to the development branch.
+>
+> Do not merge into main without explicit authorization.
+>
+> Do not modify production data without explicit authorization.
+>
+> Do not perform destructive operations without explicit authorization.
+>
+> Do not activate paid services without explicit authorization.
+>
+> Do not purchase commercial menu databases.
+>
+> Do not introduce customer-facing dependence on Grok or external AI services.
+>
+> Preserve all approved security, privacy, evidence and data integrity requirements.
+>
+> Proceed with routine engineering decisions without unnecessary pauses.
+>
+> Escalate genuine owner-only decisions.
+>
+> Final product vision
+>
+> Gas Station Gains exists to make healthier eating easier, more enjoyable, more accessible and more compatible with everyday life.
+>
+> Whether someone is at home, at the gym, at work, traveling, dining with friends or stopping at a gas station, GSG should help that person discover real food that fits their individual goals.
+>
+> The application should empower customers to make informed choices without unnecessary restrictions.
+>
+> We are building a broad consumer healthy-lifestyle platform supported by powerful food discovery, nutritional intelligence, personalized recommendations and scalable research infrastructure.
+>
+> Our immediate priority is getting a functional private beta into the owner's hands.
+>
+> Our ultimate objective remains the complete, commercially viable Gas Station Gains V1.0.
