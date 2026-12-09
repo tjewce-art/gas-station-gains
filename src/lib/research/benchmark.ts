@@ -195,3 +195,60 @@ export async function probeWithDeadline(slug: string, fetcher: BenchFetcher, ms:
     clearTimeout(timer);
   }
 }
+
+/** Engine benchmark record per chain (OC-8 §4): each stage reported separately; nothing counts as success by itself. */
+export type EngineBenchmark = {
+  chain: string;
+  engine: string;
+  stages: {
+    reachable: boolean;
+    sourceDiscovered: boolean;
+    extracted: boolean;
+    validated: boolean;
+    nutritionPublished: boolean;
+    nutritionEstimable: number;
+    saved: boolean;
+    locationApplicability: "all_us_statement" | "needs_store_evidence" | "not_applicable";
+    customerVisible: "now_everywhere" | "after_store_confirmation" | "no";
+  };
+  failure: string | null;
+  items: number;
+  withNutrition: number;
+  bestMethod: string | null;
+  menuSources: string[];
+  nutritionSources: string[];
+  ms: number;
+  attempts: { url: string; outcome: string; status: number | null; ms: number; methods: Record<string, number>; valid: number }[];
+  candidates: { url: string; kind: string; from: string; score: number }[];
+  sample: { name: string; nutrition: boolean; price: boolean; via: string }[];
+  diagnostics: unknown;
+};
+
+export const STAGES = ["reachable", "sourceDiscovered", "extracted", "validated", "nutritionPublished", "saved"] as const;
+
+export function summarizeEngine(results: EngineBenchmark[]) {
+  const stages: Record<string, number> = {};
+  for (const s of STAGES) stages[s] = results.filter((r) => r.stages[s]).length;
+  const failures: Record<string, number> = {};
+  for (const r of results) if (r.failure) failures[r.failure] = (failures[r.failure] ?? 0) + 1;
+  const methods: Record<string, number> = {};
+  for (const r of results) if (r.bestMethod && r.stages.validated) methods[r.bestMethod] = (methods[r.bestMethod] ?? 0) + 1;
+  const ms = results.map((r) => r.ms).sort((a, b) => a - b);
+  return {
+    chains: results.length,
+    stages,
+    failures,
+    methods,
+    items: results.reduce((n, r) => n + r.items, 0),
+    withNutrition: results.reduce((n, r) => n + r.withNutrition, 0),
+    customerVisibleNow: results.filter((r) => r.stages.customerVisible === "now_everywhere").length,
+    medianResearchMs: ms.length ? ms[Math.floor(ms.length / 2)] : null,
+  };
+}
+
+/** Size-capped JSON for storage (diagnostics must not bloat the beta database). */
+export function capJson(value: unknown, maxChars = 8000): unknown {
+  const text = JSON.stringify(value);
+  if (!text || text.length <= maxChars) return value;
+  return { truncated: true, preview: text.slice(0, maxChars) };
+}

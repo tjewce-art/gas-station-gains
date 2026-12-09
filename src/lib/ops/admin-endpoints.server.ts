@@ -117,7 +117,8 @@ export async function adminStatusResponse(request: Request) {
 
 const RUN_ID = /^(chains|independent)-\d{12}-[0-9a-f]{4}$/;
 const CHAIN_BATCH = 5;
-const CHAIN_DEADLINE_MS = 30_000;
+const CHAIN_DEADLINE_MS = 40_000;
+const ENGINE_BATCH = 4;
 const INDEPENDENT_BATCH = 2;
 
 async function storeResult(runId: string, subject: string, kind: "chain" | "independent", result: unknown) {
@@ -155,9 +156,11 @@ export async function adminBenchmarkResponse(request: Request) {
       [run],
     );
     const results = rows.map((r) => ({ subject: r.subject, kind: r.kind, build: r.build, measuredAt: r.measured_at, result: parseResult(r.result_json) }));
-    const { summarize, BENCHMARK_CHAINS } = await import("../research/benchmark");
-    const chains = results.filter((r) => r.kind === "chain").map((r) => r.result as Parameters<typeof summarize>[0][number]);
-    return json({ ok: true, run, results, summary: chains.length ? summarize(chains) : null, total: run.startsWith("chains") ? BENCHMARK_CHAINS.length : null });
+    const { summarize, summarizeEngine, BENCHMARK_CHAINS } = await import("../research/benchmark");
+    const chains = results.filter((r) => r.kind === "chain").map((r) => r.result as Record<string, unknown>);
+    const engine = chains.length > 0 && chains.every((c) => c && typeof c === "object" && "stages" in c);
+    const summary = !chains.length ? null : engine ? summarizeEngine(chains as never) : summarize(chains as never);
+    return json({ ok: true, run, results, summary, engine, total: run.startsWith("chains") ? BENCHMARK_CHAINS.length : null });
   }
   const runs = await sql.query(
     `select run_id, kind, count(*)::int as subjects, min(measured_at) as started_at, max(measured_at) as finished_at, max(build) as build
@@ -218,21 +221,60 @@ export async function adminBenchmarkRunResponse(request: Request) {
   }
 
   const { safeFetch } = await import("../safe-fetch");
+  const { researchChainOfficial } = await import("../chain-research");
   const fetcher = async (target: string) => {
-    const started = Date.now();
     try {
-      const res = await safeFetch(target, { timeoutMs: 8_000 });
-      return { url: res.url, status: res.status, text: res.text, contentType: res.contentType, ms: Date.now() - started };
-    } catch (error) {
-      const code = (error as { code?: string }).code ?? "network";
-      return { url: target, status: code === "timeout" ? 599 : 598, text: "", ms: Date.now() - started };
+      const res = await safeFetch(target, { timeoutMs: 8_000, maxBytes: 4_000_000 });
+      return { url: res.url, status: res.status, text: res.text, contentType: res.contentType };
+    } catch {
+      return null;
     }
   };
-  const todo = bench.pendingChains(bench.BENCHMARK_CHAINS, stored, CHAIN_BATCH);
-  const results = await Promise.all(todo.map((slug) => bench.probeWithDeadline(slug, fetcher, CHAIN_DEADLINE_MS)));
+  const todo = bench.pendingChains(bench.BENCHMARK_CHAINS, stored, ENGINE_BATCH);
+  const measure = async (slug: string): Promise<import("../research/benchmark").EngineBenchmark> => {
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CHAIN_DEADLINE_MS);
+    });
+    const outcome = await Promise.race([researchChainOfficial(slug, { fetcher }).catch((e) => ({ status: "error" as const, error: String(e).slice(0, 160) })), late]);
+    clearTimeout(timer);
+    const research = outcome && "research" in outcome ? outcome.research : undefined;
+    const saved = outcome?.status === "saved";
+    const coverage = saved && "coverage" in outcome && outcome.coverage;
+    const items = research?.items ?? [];
+    return {
+      chain: slug,
+      engine: research?.engine ?? "engine/1",
+      stages: {
+        reachable: research?.stages.reachable ?? false,
+        sourceDiscovered: research?.stages.sourceDiscovered ?? false,
+        extracted: research?.stages.extracted ?? false,
+        validated: research?.stages.validated ?? false,
+        nutritionPublished: research?.stages.nutritionPublished ?? false,
+        // Items without published nutrition that an estimate could later cover (never shown as published).
+        nutritionEstimable: items.filter((i) => !i.nutrition).length,
+        saved,
+        locationApplicability: !saved ? "not_applicable" : coverage ? "all_us_statement" : "needs_store_evidence",
+        customerVisible: !saved ? "no" : coverage ? "now_everywhere" : "after_store_confirmation",
+      },
+      failure: outcome === null ? "deadline" : outcome.status === "error" ? `error: ${outcome.error}` : (research?.failure ?? (saved ? null : "not_saved")),
+      items: items.length,
+      withNutrition: items.filter((i) => i.nutrition).length,
+      bestMethod: research?.bestMethod ?? null,
+      menuSources: research?.menuSources.slice(0, 4) ?? [],
+      nutritionSources: research?.nutritionSources.slice(0, 4) ?? [],
+      ms: Date.now() - started,
+      attempts: (research?.attempts ?? []).slice(0, 16).map((a) => ({ url: a.finalUrl ?? a.url, outcome: a.outcome, status: a.status, ms: a.ms, methods: a.methods as Record<string, number>, valid: a.valid })),
+      candidates: research?.candidates.slice(0, 10) ?? [],
+      sample: items.slice(0, 10).map((i) => ({ name: i.name, nutrition: Boolean(i.nutrition), price: i.price != null, via: i.via })),
+      diagnostics: bench.capJson(research?.diagnostics ?? null, 6000),
+    };
+  };
+  const results = await Promise.all(todo.map(measure));
   for (const r of results) {
     await storeResult(runId, `chain:${r.chain}`, "chain", r);
-    log(`chain:${r.chain}`, r.verdict, r.menu?.ms ?? 0);
+    log(`chain:${r.chain}`, r.stages.saved ? "saved" : r.stages.validated ? "validated" : (r.failure ?? "none"), r.ms);
   }
   const measured = stored.filter((s) => s.startsWith("chain:")).length + results.length;
   return json({ ok: true, run: runId, kind, total: bench.BENCHMARK_CHAINS.length, measured, done: measured >= bench.BENCHMARK_CHAINS.length, results });

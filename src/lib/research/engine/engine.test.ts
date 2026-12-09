@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { deflateSync } from "node:zlib";
+import { classify, linkCandidates, rankCandidates, robotsSitemaps, sitemapCandidates, sitemapLocs } from "./discover.ts";
+import { headerColumns, nutritionRows, pdfLines } from "./pdf.ts";
+import { researchSite, type Fetched } from "./pipeline.ts";
+import { embeddedBlocks, itemsFromData, nutrientsOf, structuredItems } from "./structured.ts";
+import { validateItems } from "./validate.ts";
+
+const next = (data: unknown) => `<html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></body></html>`;
+
+test("TST-ENG-01 JSON-LD menu with nutrition and prices", () => {
+  const ld = { "@context": "https://schema.org", "@type": "Restaurant", hasMenu: { "@type": "Menu", hasMenuSection: [{ "@type": "MenuSection", name: "Bowls", hasMenuItem: [
+    { "@type": "MenuItem", name: "Chicken Bowl", offers: { price: "10.95" }, nutrition: { "@type": "NutritionInformation", calories: "650 calories", proteinContent: "45 g" } },
+    { "@type": "MenuItem", name: "Steak Bowl", offers: { price: 12.5 }, nutrition: { calories: "700 calories", proteinContent: "42g" } },
+    { "@type": "MenuItem", name: "Veggie Bowl", offers: { price: 9 } },
+  ] }] } };
+  const { items } = structuredItems(`<script type="application/ld+json">${JSON.stringify(ld)}</script>`);
+  const bowl = items.find((i) => i.name === "Chicken Bowl");
+  assert.equal(bowl?.price, 10.95);
+  assert.equal(bowl?.nutrition?.cal, 650);
+  assert.equal(bowl?.nutrition?.p, 45);
+  assert.equal(items.length, 3);
+});
+
+test("TST-ENG-02 Next.js data: nested categories, nutrient fact lists, price in cents", () => {
+  const data = { props: { pageProps: { menu: { categories: [
+    { name: "Burgers", products: [
+      { id: 1, displayName: "Double Cheeseburger", priceCents: 549, nutritionFacts: [{ name: "Calories", value: 450 }, { name: "Protein", value: "25g" }, { name: "Total Fat", value: 24 }] },
+      { id: 2, displayName: "Grilled Chicken Sandwich", priceCents: 699, nutritionFacts: [{ name: "Calories", value: 390 }, { name: "Protein", value: 37 }] },
+      { id: 3, displayName: "Bacon Burger", priceCents: 649, nutritionFacts: [{ name: "Calories", value: 610 }, { name: "Protein", value: 31 }] },
+    ] },
+  ] } } } };
+  const { items, blocks } = structuredItems(next(data));
+  assert.equal(blocks[0].method, "next_data");
+  const chicken = items.find((i) => i.name === "Grilled Chicken Sandwich");
+  assert.equal(chicken?.price, 6.99);
+  assert.deepEqual([chicken?.nutrition?.cal, chicken?.nutrition?.p], [390, 37]);
+  assert.equal(chicken?.category, "Burgers");
+});
+
+test("TST-ENG-03 state assignments, normalized caches and app-router fragments", () => {
+  const cache = { "Product:1": { __typename: "Product", name: "Turkey Club", calories: 520, protein: 33, price: 8.49 }, "Product:2": { __typename: "Product", name: "Italian Sub", calories: 640, protein: 29, price: 8.99 }, "Product:3": { __typename: "Product", name: "Tuna Melt", calories: 580, protein: 30, price: 7.99 } };
+  const html = `<script>window.__APOLLO_STATE__ = ${JSON.stringify(cache)};</script>`;
+  const blocks = embeddedBlocks(html);
+  assert.equal(blocks[0].method, "state_assignment");
+  assert.equal(itemsFromData(blocks[0].data, "state_assignment").length, 3);
+  const frag = JSON.stringify(`9:${JSON.stringify({ items: [{ name: "Egg Bites", calories: 170, protein: 12, description: "x".repeat(50) }, { name: "Oatmeal", calories: 160, protein: 5, description: "y".repeat(50) }, { name: "Turkey Bacon Sandwich", calories: 230, protein: 17, description: "z".repeat(50) }] })}`);
+  const rsc = `<script>self.__next_f.push([1,${frag}])</script>`;
+  assert.equal(structuredItems(rsc).items.length, 3);
+});
+
+test("TST-ENG-04 navigation-like data is not a menu; validation rejects junk", () => {
+  const nav = { links: [{ title: "Menu", url: "/menu" }, { title: "Locations", url: "/locations" }, { title: "Careers", url: "/careers" }, { title: "Gift Cards", url: "/gift" }] };
+  assert.equal(itemsFromData(nav, "next_data").length, 0);
+  const v = validateItems([
+    { name: "Sign In", price: null, nutrition: null, category: null, description: null, via: "html" },
+    { name: "undefined", price: null, nutrition: null, category: null, description: null, via: "html" },
+    { name: "Small", price: null, nutrition: null, category: null, description: null, via: "html" },
+  ]);
+  assert.equal(v.valid.length, 0);
+  const ok = validateItems(["Iced Latte", "Glazed Donut", "Bacon Egg Cheese Croissant"].map((name) => ({ name, price: null, nutrition: null, category: null, description: null, via: "next_data" as const })));
+  assert.equal(ok.valid.length, 3, "drinks and bakery are menu items");
+  assert.equal(nutrientsOf({ nutrition: { calories: { value: 300 }, protein: "20 g" } }).cal, 300);
+});
+
+test("TST-ENG-05 discovery: links by text and path, sitemaps, ranking with intelligence; no fixed /menu", () => {
+  const html = `<a href="/food-and-drink">Our Food</a><a href="/careers">Careers</a><a href="https://other.example/menu">Menu</a><a href="/docs/Nutrition-Guide.pdf">Nutrition (PDF)</a><a href="/store-locator">Find us</a>`;
+  const c = linkCandidates(html, "https://www.diner.example/");
+  assert.deepEqual(c.map((x) => x.kind).sort(), ["location", "menu", "pdf"]);
+  assert.equal(c.some((x) => x.url.includes("other.example")), false, "other sites are not followed");
+  assert.equal(classify("https://x.example/en-us/full-menu.html")?.kind, "menu");
+  assert.equal(classify("https://x.example/privacy"), null);
+  assert.deepEqual(robotsSitemaps("User-agent: *\nSitemap: https://x.example/sm.xml\n", "https://x.example"), ["https://x.example/sm.xml"]);
+  const idx = sitemapLocs("<sitemapindex><sitemap><loc>https://x.example/a.xml</loc></sitemap></sitemapindex>");
+  assert.deepEqual(idx.sitemaps, ["https://x.example/a.xml"]);
+  const sc = sitemapCandidates(["https://x.example/menu/burgers", "https://x.example/blog/x", "https://x.example/nutrition"], "https://x.example");
+  assert.deepEqual(sc.map((s) => s.kind).sort(), ["menu", "nutrition"]);
+  const ranked = rankCandidates([{ url: "https://x.example/a", kind: "menu", score: 0.5, from: "link" }, { url: "https://x.example/b", kind: "menu", score: 0.5, from: "link" }], new Map([["https://x.example/b", { successes: 3, failures: 0 }]]));
+  assert.equal(ranked[0].url, "https://x.example/b", "previous success ranks first");
+});
+
+function pdfWith(content: string) {
+  const stream = deflateSync(Buffer.from(content, "latin1")).toString("latin1");
+  return `%PDF-1.4\n1 0 obj\n<< /Length ${stream.length} /Filter /FlateDecode >>\nstream\n${stream}\nendstream\nendobj\n%%EOF`;
+}
+
+test("TST-ENG-06 PDF: compressed text streams and nutrition tables", () => {
+  const content = [
+    "BT /F1 9 Tf 50 700 Td (Item) Tj 200 0 Td (Calories  Total Fat \\(g\\)  Sodium \\(mg\\)  Total Carbs \\(g\\)  Protein \\(g\\)) Tj ET",
+    "BT 50 680 Td (Grilled Chicken Wrap   420  15  980  38  32) Tj ET",
+    "BT 50 660 Td [(Turkey ) -300 (Club)] TJ ( 510  22  1200  41  35) Tj ET",
+  ].join("\n");
+  const lines = pdfLines(pdfWith(content));
+  assert.ok(lines.some((l) => l.includes("Grilled Chicken Wrap")));
+  assert.ok(headerColumns("Calories  Total Fat (g)  Sodium (mg)  Total Carbs (g)  Protein (g)"));
+  const rows = nutritionRows(lines);
+  const wrap = rows.find((r) => r.name === "Grilled Chicken Wrap");
+  assert.deepEqual([wrap?.nutrition?.cal, wrap?.nutrition?.f, wrap?.nutrition?.sodium, wrap?.nutrition?.c, wrap?.nutrition?.p], [420, 15, 980, 38, 32]);
+});
+
+function site(pages: Record<string, { status?: number; text: string; type?: string }>) {
+  const calls: string[] = [];
+  const fetcher = async (url: string): Promise<Fetched> => {
+    calls.push(url);
+    const page = pages[url];
+    if (!page) return { url, status: 404, text: "", ms: 5 };
+    return { url, status: page.status ?? 200, text: page.text, contentType: page.type ?? "text/html", ms: 5 };
+  };
+  return { fetcher, calls };
+}
+
+test("TST-ENG-07 pipeline: menu found through the site's own link and nutrition merged from a separate page", async () => {
+  const menu = next({ props: { pageProps: { items: ["Chicken Burrito", "Steak Burrito", "Carnitas Tacos", "Chicken Salad"].map((name) => ({ name, description: `${name} with rice`, price: 9.5 })) } } });
+  const nutrition = `<script type="application/ld+json">${JSON.stringify({ "@type": "Menu", hasMenuItem: ["Chicken Burrito", "Steak Burrito", "Carnitas Tacos", "Chicken Salad"].map((name, i) => ({ "@type": "MenuItem", name, nutrition: { calories: 600 + i * 10, proteinContent: 40 - i } })) })}</script>`;
+  const { fetcher, calls } = site({
+    "https://www.grill.example/robots.txt": { text: "User-agent: *\nDisallow: /admin\n", type: "text/plain" },
+    "https://www.grill.example/": { text: `<a href="/order/eat-here">Eat</a><a href="/nutrition-facts">Nutrition</a>` },
+    "https://www.grill.example/order/eat-here": { text: menu },
+    "https://www.grill.example/nutrition-facts": { text: nutrition },
+  });
+  const r = await researchSite("https://www.grill.example/", { fetcher });
+  assert.equal(r.stages.validated, true);
+  assert.equal(r.stages.nutritionPublished, true);
+  assert.equal(r.items.find((i) => i.name === "Steak Burrito")?.nutrition?.cal, 610);
+  assert.equal(r.items.find((i) => i.name === "Steak Burrito")?.price, 9.5);
+  assert.equal(calls.includes("https://www.grill.example/menu") && calls.indexOf("https://www.grill.example/menu") < calls.indexOf("https://www.grill.example/order/eat-here"), false, "the guessed /menu is never tried before the site's own link");
+});
+
+test("TST-ENG-08 pipeline: robots.txt, blocked sites and JS shells are classified, not bypassed", async () => {
+  const disallowAll = site({ "https://a.example/robots.txt": { text: "User-agent: *\nDisallow: /\n", type: "text/plain" }, "https://a.example/": { text: "<a href='/menu'>Menu</a>" } });
+  const r1 = await researchSite("https://a.example/", { fetcher: disallowAll.fetcher });
+  assert.equal(r1.failure, "robots_disallowed");
+  assert.deepEqual(disallowAll.calls, ["https://a.example/robots.txt"], "nothing else is fetched");
+  const forbidden = site({ "https://b.example/robots.txt": { status: 403, text: "" }, "https://b.example/": { text: "hi" } });
+  assert.equal((await researchSite("https://b.example/", { fetcher: forbidden.fetcher })).failure, "robots_disallowed", "403 on robots.txt = disallow all");
+  const bot = site({ "https://c.example/": { status: 403, text: "Just a moment..." } });
+  assert.equal((await researchSite("https://c.example/", { fetcher: bot.fetcher })).failure, "blocked");
+  const shell = site({ "https://d.example/": { text: `<div id="root"></div>${"<script src=x.js></script>".repeat(8)}` } });
+  const r4 = await researchSite("https://d.example/", { fetcher: shell.fetcher });
+  assert.equal(r4.stages.validated, false);
+  assert.ok(["javascript_only", "no_items"].includes(String(r4.failure)));
+});

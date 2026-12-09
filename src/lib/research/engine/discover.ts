@@ -1,0 +1,135 @@
+/**
+ * Source discovery for any food establishment's website (OC-8 §2; DEC-037).
+ *
+ * Never assumes a fixed path: candidates come from the site's own links (anchor
+ * text and URL), its sitemaps (robots.txt `Sitemap:` lines, /sitemap.xml and one
+ * level of sitemap indexes) and previously verified intelligence. Common paths
+ * are only a last, low-scored fallback. Only the establishment's own site (same
+ * registrable domain) is followed here; third-party sources are separate.
+ */
+export type SourceKind = "menu" | "nutrition" | "pdf" | "location" | "order" | "home";
+export type Candidate = { url: string; kind: SourceKind; score: number; from: "intel" | "link" | "sitemap" | "fallback" | "home"; text?: string };
+
+const MENU_TEXT = /\b(menus?|our menu|food|eat|full menu|view menu|see menu|order online|dine|lunch|dinner|breakfast|specials|catering menu|drinks?)\b/i;
+const MENU_PATH = /(^|[/_-])(menus?|food|our-menu|full-menu|eats?|dining|order|ordering|products?|items?)([/_.-]|$)/i;
+const NUTRITION = /nutrition|nutritional|allergen|calorie|ingredients/i;
+const LOCATION = /\/(locations?|stores?|restaurants?|find-a|store-locator|locator)(\/|$)/i;
+const SKIP_PATH = /\/(careers?|jobs|privacy|terms|legal|accessibility|cookie|press|news|blog|investors?|franchis\w*|gift-?cards?|login|sign-?in|account|cart|checkout|contact|about|faq|help|rewards?|app)(\/|$)|\.(jpg|jpeg|png|gif|svg|webp|css|js|ico|mp4|zip)(\?|$)/i;
+
+/** Registrable-domain approximation: the last two labels (three for common SLDs like co.uk). */
+export function siteKey(host: string) {
+  const labels = host.toLowerCase().replace(/^www\./, "").split(".");
+  const n = labels.length >= 3 && /^(co|com|org|net)$/.test(labels[labels.length - 2]) && labels[labels.length - 1].length === 2 ? 3 : 2;
+  return labels.slice(-n).join(".");
+}
+
+export function sameSite(a: string, b: string) {
+  try {
+    return siteKey(new URL(a).hostname) === siteKey(new URL(b).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function absolute(href: string, base: string) {
+  try {
+    const url = new URL(href.replace(/&amp;/g, "&"), base);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function textOf(fragment: string) {
+  return fragment.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+/** Classifies one same-site URL (with optional anchor text) into a source kind and score. */
+export function classify(url: string, text = ""): { kind: SourceKind; score: number } | null {
+  let path = "";
+  try {
+    path = decodeURIComponent(new URL(url).pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (SKIP_PATH.test(path)) return null;
+  const isPdf = /\.pdf$/i.test(path);
+  const nutrition = NUTRITION.test(path) || NUTRITION.test(text);
+  if (isPdf) return { kind: "pdf", score: nutrition || MENU_PATH.test(path) || MENU_TEXT.test(text) ? 0.85 : 0.4 };
+  if (nutrition) return { kind: "nutrition", score: 0.8 };
+  const menuText = MENU_TEXT.test(text);
+  const menuPath = MENU_PATH.test(path);
+  if (menuText || menuPath) {
+    // Deeper menu paths (a category or item list) are slightly less central than the menu root.
+    const depth = path.split("/").filter(Boolean).length;
+    return { kind: /order/.test(path) && !/menu/.test(path) ? "order" : "menu", score: (menuText ? 0.5 : 0) + (menuPath ? 0.4 : 0) - Math.max(0, depth - 2) * 0.05 };
+  }
+  if (LOCATION.test(path)) return { kind: "location", score: 0.3 };
+  return null;
+}
+
+/** Candidates from a page's own links. */
+export function linkCandidates(html: string, pageUrl: string): Candidate[] {
+  const out = new Map<string, Candidate>();
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    const url = absolute(m[1], pageUrl);
+    if (!url || !sameSite(url, pageUrl)) continue;
+    const text = textOf(m[2]) || (m[0].match(/aria-label=["']([^"']+)["']/i)?.[1] ?? "");
+    const c = classify(url, text);
+    if (!c) continue;
+    const prior = out.get(url);
+    if (!prior || prior.score < c.score) out.set(url, { url, kind: c.kind, score: c.score, from: "link", text });
+  }
+  // Links inside embedded data (JS-rendered navigation often lists them as strings).
+  for (const m of html.matchAll(/"(?:href|url|path|link|slug)"\s*:\s*"(\/[a-z0-9/_.-]{2,120}|https?:\/\/[^"\s]{4,200})"/gi)) {
+    const url = absolute(m[1].replace(/\\\//g, "/"), pageUrl);
+    if (!url || !sameSite(url, pageUrl) || out.has(url)) continue;
+    const c = classify(url);
+    if (c) out.set(url, { url, kind: c.kind, score: c.score - 0.1, from: "link" });
+  }
+  return [...out.values()];
+}
+
+/** `Sitemap:` lines from robots.txt. */
+export function robotsSitemaps(robots: string, base: string) {
+  return [...robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => absolute(m[1], base)).filter((u): u is string => Boolean(u)).slice(0, 5);
+}
+
+/** `<loc>` entries of a sitemap or sitemap index. */
+export function sitemapLocs(xml: string): { urls: string[]; sitemaps: string[] } {
+  const isIndex = /<sitemapindex/i.test(xml);
+  const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&"));
+  return isIndex ? { urls: [], sitemaps: locs } : { urls: locs, sitemaps: [] };
+}
+
+/** Candidates from sitemap URLs (menu, nutrition and PDF entries only; capped). */
+export function sitemapCandidates(urls: string[], site: string): Candidate[] {
+  const out: Candidate[] = [];
+  for (const url of urls) {
+    if (!sameSite(url, site)) continue;
+    const c = classify(url);
+    if (c && c.kind !== "location") out.push({ url, kind: c.kind, score: c.score - 0.05, from: "sitemap" });
+  }
+  // Prefer short menu roots over thousands of item pages.
+  return out.sort((a, b) => b.score - a.score || a.url.length - b.url.length).slice(0, 25);
+}
+
+/** Last-resort guesses, scored below anything the site itself points to. */
+export function fallbackCandidates(origin: string): Candidate[] {
+  return ["/menu", "/menus", "/our-menu", "/food", "/nutrition"].map((p, i) => ({ url: new URL(p, origin).toString(), kind: p === "/nutrition" ? "nutrition" : "menu", score: 0.2 - i * 0.01, from: "fallback" }) as Candidate);
+}
+
+/** Merge and rank candidates; intelligence about past outcomes adjusts the score. */
+export function rankCandidates(all: Candidate[], intel: Map<string, { successes: number; failures: number }> = new Map(), limit = 12): Candidate[] {
+  const best = new Map<string, Candidate>();
+  for (const c of all) {
+    const key = c.url.replace(/\/+$/, "").replace(/^https?:\/\/www\./, "https://");
+    const record = intel.get(c.url);
+    const adjusted = record ? c.score + Math.min(record.successes, 5) * 0.2 - Math.min(record.failures, 5) * 0.15 : c.score;
+    const prior = best.get(key);
+    if (!prior || prior.score < adjusted) best.set(key, { ...c, score: adjusted });
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+}

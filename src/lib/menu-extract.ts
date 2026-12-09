@@ -31,7 +31,7 @@ export function looksLikeCode(text: string) {
   return CODE.test(text);
 }
 
-function decodeEntities(text: string) {
+export function decodeEntities(text: string) {
   return text
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
     .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))

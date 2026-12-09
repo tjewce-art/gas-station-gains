@@ -23,10 +23,12 @@ type Status = {
   counts: { feedbackNew: number | null; reviewOpen: number | null; benchmarkRuns: number | null };
 };
 type Run = { run_id: string; kind: string; subjects: number; started_at: string; finished_at: string; build: string };
+type EngineSummary = { chains: number; stages: Record<string, number>; failures: Record<string, number>; methods: Record<string, number>; items: number; withNutrition: number; customerVisibleNow: number; medianResearchMs: number | null };
 type RunDetail = {
   run: string;
   total: number | null;
-  summary: { chains: number; verdicts: Record<string, number>; readable: number; robotsRestricted: number; medianMenuMs: number | null } | null;
+  engine?: boolean;
+  summary: ({ chains: number; verdicts: Record<string, number>; readable: number; robotsRestricted: number; medianMenuMs: number | null } & Partial<EngineSummary>) | null;
   results: { subject: string; kind: string; result: Record<string, unknown> | null }[];
 };
 type Feedback = { id: number; kind: string; place_name: string | null; item_title: string | null; message: string | null; build: string; status: string; created_at: string };
@@ -277,7 +279,51 @@ function BenchmarkCard({ onChange }: { onChange: () => void }) {
   );
 }
 
+const STAGE_LABEL: Record<string, string> = {
+  reachable: "Website reachable",
+  sourceDiscovered: "Menu source found",
+  extracted: "Menu data extracted",
+  validated: "Real food items validated",
+  nutritionPublished: "Published nutrition read",
+  saved: "Menu saved",
+};
+
 function RunView({ detail }: { detail: RunDetail }) {
+  if (detail.engine && detail.summary?.stages) {
+    const s = detail.summary as EngineSummary;
+    return (
+      <div className="mt-4 border-t border-line pt-3" data-testid="admin-run">
+        <ul className="text-sm">
+          {Object.entries(STAGE_LABEL).map(([key, label]) => (
+            <li key={key}>
+              {label}: <span className="font-semibold">{s.stages[key] ?? 0}</span> of {s.chains}
+            </li>
+          ))}
+          <li>
+            Shown to customers everywhere now: <span className="font-semibold">{s.customerVisibleNow}</span> (others after each store is confirmed)
+          </li>
+        </ul>
+        <p className="mt-1 text-xs text-muted">
+          {s.items} items, {s.withNutrition} with published nutrition{s.medianResearchMs != null ? ` · median research ${Math.round(s.medianResearchMs / 100) / 10} s` : ""}
+        </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <tbody>
+              {detail.results.map((row) => {
+                const r = (row.result ?? {}) as { chain?: string; stages?: Record<string, unknown>; items?: number; withNutrition?: number; failure?: string | null; bestMethod?: string | null };
+                return (
+                  <tr key={row.subject} className="border-t border-line align-top">
+                    <td className="py-1 pr-2 font-semibold">{r.chain}</td>
+                    <td className="py-1 pr-2">{r.stages?.saved ? `Saved: ${r.items} items, ${r.withNutrition} with nutrition (${r.bestMethod})` : r.stages?.validated ? `Validated ${r.items} items` : `Not yet: ${r.failure ?? "unknown"}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mt-4 border-t border-line pt-3" data-testid="admin-run">
       {detail.summary ? (

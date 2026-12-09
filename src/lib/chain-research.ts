@@ -23,10 +23,12 @@ import { currentChainMenu, locationSamples, openReview, recordCapabilities, reco
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
 import { robotsAllow } from "./robots.ts";
+import { loadIntel, recordResearch, scopeFor } from "./research/engine/intel-store.ts";
+import { researchSite, type SiteResearch } from "./research/engine/pipeline.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
-export const CHAIN_EXTRACTOR_VERSION = "chain-extract/1";
+export const CHAIN_EXTRACTOR_VERSION = "chain-extract/2+engine/1";
 export const STORE_EXTRACTOR_VERSION = "store-extract/1";
 
 const PRIMARY = /breakfast|sandwich|burger|wrap|bowl|salad|chicken|taco|burrito|sub\b|pizza|egg|platter|meal|combo|biscuit|bagel|quesadilla|nugget|tender|steak|grill|melt|hot dog|roller/i;
@@ -168,6 +170,22 @@ function orderFor(raw: RawItem, pageUrl: string, sourceName: string, retrievedAt
   };
 }
 
+/** Raw items into chain items with rules: meal-relevant items only, restrictions read from each item's own text. */
+function chainItemsFromRaws(raws: RawItem[], pageUrl: string, sourceName: string, retrievedAt: string, listing: Map<string, Order>, kind: ReturnType<typeof chainKind>, sourceFor?: (raw: RawItem) => string): ChainItem[] {
+  const items: ChainItem[] = [];
+  const keys = new Set<string>();
+  for (const raw of raws) {
+    if (SKIP.test(raw.name) && !PRIMARY.test(raw.name)) continue;
+    const itemKey = keyOf(raw.name);
+    if (!itemKey || keys.has(itemKey)) continue;
+    keys.add(itemKey);
+    const restrictions = restrictionsFromText(raw.context, kind);
+    const rule: ItemRule = { itemKey, scope: { kind: "national" }, ...restrictions };
+    items.push({ rule, order: orderFor(raw, sourceFor?.(raw) ?? pageUrl, sourceName, retrievedAt, listing) });
+  }
+  return items;
+}
+
 export type ParsedChainMenu = { items: ChainItem[]; coverage: ChainCoverage | null };
 
 /** Pure: a chain's official menu page into items with rules. */
@@ -186,27 +204,18 @@ export function parseChainMenu(html: string, pageUrl: string, slug: string, opti
     raws.push({ name: dish.name, price: dish.price, context: contextFor(text, dish.name), nutrition: null, structured: false });
   }
 
-  const items: ChainItem[] = [];
-  const keys = new Set<string>();
-  for (const raw of raws) {
-    if (SKIP.test(raw.name) && !PRIMARY.test(raw.name)) continue;
-    const itemKey = keyOf(raw.name);
-    if (!itemKey || keys.has(itemKey)) continue;
-    keys.add(itemKey);
-    const restrictions = restrictionsFromText(raw.context, kind);
-    const rule: ItemRule = { itemKey, scope: { kind: "national" }, ...restrictions };
-    items.push({ rule, order: orderFor(raw, pageUrl, sourceName, retrievedAt, listing) });
-  }
+  const items = chainItemsFromRaws(raws, pageUrl, sourceName, retrievedAt, listing, kind);
   return { items, coverage: detectCoverage(text, pageUrl) };
 }
 
-export type Fetcher = (url: string) => Promise<{ url: string; status: number; text: string } | null>;
+export type Fetcher = (url: string) => Promise<{ url: string; status: number; text: string; contentType?: string } | null>;
 
 async function defaultFetcher(url: string) {
   const { safeFetch } = await import("./safe-fetch.ts");
   try {
-    const res = await safeFetch(url, { timeoutMs: 10_000 });
-    return { url: res.url, status: res.status, text: res.text };
+    // Application data pages (e.g. Next.js) can be several MB; PDFs need their content type.
+    const res = await safeFetch(url, { timeoutMs: 8_000, maxBytes: 4_000_000 });
+    return { url: res.url, status: res.status, text: res.text, contentType: res.contentType };
   } catch {
     return null;
   }
@@ -218,45 +227,83 @@ export function menuCandidates(slug: string) {
 }
 
 export type ChainResearchResult =
-  | { status: "saved"; result: SaveVersionResult; sourceUrl: string; items: number; coverage: boolean }
-  | { status: "no_official_domain" | "no_menu_found" };
+  | { status: "saved"; result: SaveVersionResult; sourceUrl: string; items: number; coverage: boolean; research?: SiteResearch }
+  | { status: "no_official_domain" }
+  | { status: "no_menu_found"; research?: SiteResearch };
 
-/** Reads the chain's official menu and saves it as a version (or revalidates the current one). */
+/** Engine items (any extraction method) into the chain's raw items, each with the text around it. */
+function rawsFromEngine(research: SiteResearch): { raws: RawItem[]; sourceOf: Map<RawItem, string> } {
+  const texts = (research.pages ?? []).map((p) => ({ url: p.url, text: pageText(p.text) }));
+  const sourceOf = new Map<RawItem, string>();
+  const raws: RawItem[] = [];
+  for (const item of research.items) {
+    const name = dishName(item.name) || item.name.trim();
+    if (!name) continue;
+    const page = texts.find((t) => t.text.toLowerCase().includes(item.name.toLowerCase()));
+    const n = item.nutrition;
+    const raw: RawItem = {
+      name,
+      price: item.price,
+      context: [item.name, item.description ?? "", item.category ?? "", page ? contextFor(page.text, item.name) : ""].join(" "),
+      nutrition: n && (n.cal != null || n.p != null) ? { cal: n.cal, p: n.p, c: n.c, f: n.f, fiber: n.fiber } : null,
+      structured: item.via !== "html",
+    };
+    raws.push(raw);
+    sourceOf.set(raw, page?.url ?? research.menuSources[0] ?? research.site);
+  }
+  return { raws, sourceOf };
+}
+
+/**
+ * Researches the chain's official site with the universal engine (DEC-037) and
+ * saves the menu as a version (or revalidates the current one). Learned sources
+ * are reused for every later run and every location of the chain.
+ */
 export async function researchChainOfficial(slug: string, options: { fetcher?: Fetcher; listing?: Order[]; now?: number } = {}): Promise<ChainResearchResult> {
-  const candidates = menuCandidates(slug);
-  if (candidates.length === 0) return { status: "no_official_domain" };
+  const domains = officialDomains(slug);
+  if (domains.length === 0) return { status: "no_official_domain" };
   const fetcher = options.fetcher ?? defaultFetcher;
   const retrievedAt = new Date(options.now ?? Date.now()).toISOString();
-  for (const url of candidates) {
-    if (!(await robotsAllow(url, fetcher, options.now))) {
-      await recordSourceCheck(`chain:${slug}`, url, null, "failed", "disallowed by robots.txt").catch(() => undefined);
-      continue;
-    }
+  const scope = scopeFor({ chainSlug: slug });
+  const intel = await loadIntel(scope).catch(() => []);
+  const started = Date.now();
+  const engineFetcher = async (url: string) => {
+    const t = Date.now();
     const page = await fetcher(url);
-    if (!page || page.status >= 400 || !page.text) continue;
-    // The final URL after redirects must still be the chain's own domain.
-    if (!onOfficialDomain(slug, page.url)) continue;
-    const parsed = parseChainMenu(page.text, page.url, slug, { retrievedAt, listing: options.listing });
-    if (parsed.items.length < 3) continue;
-    const result = await saveChainVersion(
-      {
-        slug,
-        sourceUrl: page.url,
-        sourceName: new URL(page.url).hostname.replace(/^www\./, ""),
-        extractorVersion: CHAIN_EXTRACTOR_VERSION,
-        retrievedAt,
-        // An extracted statement may add coverage; its absence never removes a reviewed record.
-        ...(parsed.coverage ? { coverage: parsed.coverage } : {}),
-        items: parsed.items,
-      },
-      options.now,
-    );
-    const qualified = parsed.coverage ? null : qualifiedCoverage(pageText(page.text));
-    if (qualified) await openReview("qualified_coverage", { slug }, `Qualified coverage statement: "${qualified}"`, [page.url]);
-    return { status: "saved", result, sourceUrl: page.url, items: parsed.items.length, coverage: Boolean(parsed.coverage) };
+    return page ? { ...page, ms: Date.now() - t } : null;
+  };
+  const research = await researchSite(`https://www.${domains[0]}/`, { fetcher: engineFetcher, intel, keepText: true, now: () => Date.now() });
+  research.ms = Date.now() - started;
+  await recordResearch(scope, research, options.now).catch(() => undefined);
+  const sources = research.menuSources.filter((url) => onOfficialDomain(slug, url));
+  if (!research.stages.validated || sources.length === 0) {
+    await recordSourceCheck(`chain:${slug}`, research.site, null, "failed", `engine: ${research.failure ?? "no official menu found"}`).catch(() => undefined);
+    return { status: "no_menu_found", research };
   }
-  for (const url of candidates.slice(0, 1)) await recordSourceCheck(`chain:${slug}`, url, null, "failed", "no official menu page found").catch(() => undefined);
-  return { status: "no_menu_found" };
+  const { raws, sourceOf } = rawsFromEngine(research);
+  const listing = new Map((options.listing ?? []).map((o) => [o.title.toLowerCase(), o]));
+  const sourceUrl = sources[0];
+  const sourceName = new URL(sourceUrl).hostname.replace(/^www\./, "");
+  const items = chainItemsFromRaws(raws, sourceUrl, sourceName, retrievedAt, listing, chainKind(slug), (raw) => sourceOf.get(raw) ?? sourceUrl);
+  if (items.length < 3) return { status: "no_menu_found", research };
+  const allText = (research.pages ?? []).map((p) => ({ url: p.url, text: pageText(p.text) }));
+  const coverage = allText.map((p) => detectCoverage(p.text, p.url)).find(Boolean) ?? null;
+  const result = await saveChainVersion(
+    {
+      slug,
+      sourceUrl,
+      sourceName,
+      extractorVersion: CHAIN_EXTRACTOR_VERSION,
+      retrievedAt,
+      // An extracted statement may add coverage; its absence never removes a reviewed record.
+      ...(coverage ? { coverage } : {}),
+      items,
+    },
+    options.now,
+  );
+  const qualified = coverage ? null : allText.map((p) => qualifiedCoverage(p.text)).find(Boolean);
+  if (qualified) await openReview("qualified_coverage", { slug }, `Qualified coverage statement: "${qualified}"`, [sourceUrl]);
+  return { status: "saved", result, sourceUrl, items: items.length, coverage: Boolean(coverage), research };
 }
 
 // ---------------------------------------------------------------------------
