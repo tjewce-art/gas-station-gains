@@ -112,7 +112,7 @@ async function main() {
     for (const spot of rest) {
       const [lat, lng, label = ""] = spot.split(",");
       console.log(`independent ${label || spot}`);
-      const run = await drive(creds, { kind: "independent", lat: Number(lat), lng: Number(lng), n: 5 });
+      const run = await drive(creds, { kind: "independent", lat: Number(lat), lng: Number(lng), n: 5, fresh: true });
       console.log(`run ${run}`);
     }
   } else if (command === "probe") {

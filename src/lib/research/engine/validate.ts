@@ -32,7 +32,7 @@ const COMPONENT =
   /\b(ingredients?|components?|condiments?|toppings?|sauces? (and|&) dressings?|add-?ins?|build your own)\b/i;
 // Catering and group orders: not a meal for one traveller ("10 People", "Serves 8", "Half Pan").
 const CATERING =
-  /\b(serves|feeds)\s*(up to\s*)?\d|\b\d+\s*(-\s*\d+\s*)?(people|persons|guests|ppl)\b|^(people|persons|guests)$|\bcatering\b|\bparty (packs?|trays?|platters?)\b|\b(half|full) (pans?|trays?)\b|\bby the (gallon|dozen)\b/i;
+  /\b(serves|feeds)\s*(up to\s*)?\d|\b\d+\s*(-\s*\d+\s*)?(people|persons|guests|ppl)\b|^(people|persons|guests)$|\bcatering\b|\bparty (packs?|trays?|platters?)\b|\b(half|full) (pans?|trays?)\b|\bby the (gallon|dozen)\b|\bdozen\b/i;
 const SIZE_ONLY =
   /^(small|medium|large|regular|kids?|mini|x-?large|extra large|single|double)\b.*\b(cup|size|drink|fountain|\d+\s?(oz|fl oz|ml)\.?)$/i;
 

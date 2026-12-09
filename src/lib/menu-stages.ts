@@ -13,7 +13,7 @@ import { extractDishes, type FoundDish } from "./menu-extract.ts";
 import type { EngineItem } from "./research/engine/structured.ts";
 import { robotsAllow } from "./robots.ts";
 import { safeFetch, screenUrl } from "./safe-fetch.ts";
-import { deniedHost, findOwnSite, isMarketplace, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
+import { deniedHost, findOwnSite, isMarketplace, placeAddress, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
 
 export type StageLog = {
   stage: string;
@@ -288,7 +288,11 @@ export async function researchStaged(
   // No listed website: look for the establishment's own site (DEC-043; no search-engine scraping).
   if (!known) {
     const started = Date.now();
-    const found = await findOwnSite(place, async (url) => {
+    // The town and road come from the coordinates (cached per ~1 m); only used for the strict page check.
+    const spot = place.brandWikidata || place.phone || /^\d/.test(place.detail) ? null : await placeAddress(place.lat, place.lng);
+    const where = spot ? { town: spot.town } : await placeWhere(place.lat, place.lng, place.detail);
+    const road = spot?.road ?? undefined;
+    const found = await findOwnSite({ ...place, town: where.town, road }, async (url) => {
       const page = await fetchPage(url, false, log);
       return page?.html ? { url: page.url, html: page.html } : null;
     });

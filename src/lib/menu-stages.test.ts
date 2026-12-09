@@ -42,3 +42,13 @@ test("TST-IND-02 own-site finder: guessed domain needs name AND phone or street;
   const noAddress = await findOwnSite({ ...place, phone: undefined, detail: "Nearby" }, page("Adobo Mexican Grill 785-555-0142"));
   assert.deepEqual(noAddress.tried, [], "without a phone or street to check, nothing is guessed");
 });
+
+test("TST-IND-03 own-site finder without phone or street: name AND town AND road from the coordinates", async () => {
+  const { findOwnSite, roadWords } = await import("./source-discovery.ts");
+  assert.deepEqual(roadWords("North Main Street"), ["main"]);
+  const place = { name: "Taco Grande", detail: "Nearby", town: "Hays", road: "Vine Street" };
+  const page = (body: string) => async (url: string) => ({ url, html: `<p>${body}</p>` });
+  assert.equal((await findOwnSite(place, page("Taco Grande - Hays, Kansas"))).url, null, "town without road is refused");
+  assert.equal((await findOwnSite(place, page("Taco Grande on Vineyard Rd, Hays"))).url, null, "road words match whole words only");
+  assert.equal((await findOwnSite(place, page("Taco Grande, 2700 Vine St, Hays KS"))).url, "https://tacogrande.com/");
+});

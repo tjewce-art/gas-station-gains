@@ -218,6 +218,14 @@ export function guessedDomains(name: string): string[] {
   return [...new Set(labels)].slice(0, 3).map((label) => `https://${label}.com/`);
 }
 
+/** Distinctive words of a road name ("North Main Street" -> ["main"]). */
+export function roadWords(road: string | undefined) {
+  return (road ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !/^(street|st|avenue|ave|road|rd|boulevard|blvd|highway|hwy|lane|ln|drive|dr|place|pl|parkway|pkwy|way|north|south|east|west|the|route|court|ct|circle|terrace)$/.test(w));
+}
+
 export type SiteFinding = { url: string | null; how: "brand-wikidata" | "domain-check" | null; tried: string[] };
 
 /**
@@ -227,25 +235,31 @@ export type SiteFinding = { url: string | null; how: "brand-wikidata" | "domain-
  * its phone or street address. A town match alone is not enough for a guessed domain.
  */
 export async function findOwnSite(
-  place: PlaceIdentity & { brandWikidata?: string },
+  place: PlaceIdentity & { brandWikidata?: string; road?: string },
   fetchHtml: (url: string) => Promise<{ url: string; html: string } | null>,
 ): Promise<SiteFinding> {
   const tried: string[] = [];
   const brand = await brandSite(place.brandWikidata);
   if (brand) return { url: brand, how: "brand-wikidata", tried: [brand] };
-  if (!digits(place.phone) && !/^\d/.test(place.detail)) return { url: null, how: null, tried };
+  const road = roadWords(place.road);
+  const town = (place.town ?? "").trim().toLowerCase();
+  const townAndRoad = road.length > 0 && town.length >= 3;
+  if (!digits(place.phone) && !/^\d/.test(place.detail) && !townAndRoad) return { url: null, how: null, tried };
   const guesses = guessedDomains(place.name);
   tried.push(...guesses);
   const pages = await Promise.all(guesses.map((url) => fetchHtml(url).catch(() => null)));
   for (const page of pages) {
     if (!page || deniedHost(page.url)) continue;
     const text = pageText(page.html);
-    if (pageNamesBusiness(text, place.name) && pageShowsAddress(text, place)) return { url: page.url, how: "domain-check", tried };
+    if (!pageNamesBusiness(text, place.name)) continue;
+    const hay = text.toLowerCase();
+    const onRoad = townAndRoad && hay.includes(town) && road.every((word) => new RegExp(`\\b${word}\\b`).test(hay));
+    if (pageShowsAddress(text, place) || onRoad) return { url: page.url, how: "domain-check", tried };
   }
   return { url: null, how: null, tried };
 }
 
-const addresses = new Map<string, { town: string; state: string; street: string | null }>();
+const addresses = new Map<string, { town: string; state: string; street: string | null; road?: string | null }>();
 
 /**
  * Street address at exact coordinates (store matching only; never shown). Cached
@@ -256,7 +270,7 @@ export async function placeAddress(lat: number, lng: number) {
   const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
   const saved = addresses.get(key);
   if (saved) return saved;
-  let found = { town: "", state: "", street: null as string | null };
+  let found = { town: "", state: "", street: null as string | null, road: null as string | null };
   try {
     const { data } = await safeFetchJson<{
       address?: {
@@ -276,6 +290,7 @@ export async function placeAddress(lat: number, lng: number) {
       town: a?.city || a?.town || a?.village || a?.hamlet || "",
       state: a?.state || "",
       street: a?.house_number && a?.road ? `${a.house_number} ${a.road}` : null,
+      road: a?.road || null,
     };
   } catch {
     /* unknown */
