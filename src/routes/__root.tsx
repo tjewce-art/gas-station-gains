@@ -32,7 +32,8 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,700&family=Inter:wght@400;500;600;700&display=swap",
       },
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/manifest.webmanifest" },
+      // The beta sits behind Vercel Authentication: browsers fetch manifests without cookies unless asked.
+      { rel: "manifest", href: "/manifest.webmanifest", crossOrigin: "use-credentials" },
     ],
   }),
   component: () => (

@@ -10,6 +10,7 @@
  *   node scripts/beta/bench.mjs independent lat,lng[,label] ...
  *   node scripts/beta/bench.mjs site "Place name" ...   (page shapes of a recorded place's own site)
  *   node scripts/beta/bench.mjs results <run-id>
+ *   node scripts/beta/bench.mjs get /path ...                plain page fetch (status, type, size; status without login)
  *
  * Runs against the private beta without the owner. Two credentials are read at
  * run time from the Vercel API and kept in memory only (never printed, written
@@ -133,6 +134,14 @@ async function main() {
       const { status, json } = await beta(creds, "/api/admin/benchmark", { kind: "discovery", points: points.slice(i, i + 3) });
       if (status !== 200 || !json?.ok) throw new Error(`discovery failed: HTTP ${status}`);
       for (const r of json.results) console.log(JSON.stringify(r));
+    }
+  } else if (command === "get") {
+    // Plain GET of beta paths through Vercel Authentication (no admin header): page, manifest, icon checks.
+    for (const path of rest) {
+      const res = await fetch(`${BETA}${path}`, { headers: { "x-vercel-protection-bypass": creds.bypass } });
+      const body = await res.text();
+      const open = await fetch(`${BETA}${path}`, { redirect: "manual" });
+      console.log(JSON.stringify({ path, status: res.status, type: res.headers.get("content-type"), bytes: body.length, withoutLogin: open.status, sample: process.env.SAMPLE === "1" ? body.slice(0, 400) : undefined }));
     }
   } else if (command === "results") {
     const { json } = await beta(creds, `/api/admin/benchmark?run=${encodeURIComponent(rest[0] ?? "")}`);

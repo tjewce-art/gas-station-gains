@@ -123,6 +123,45 @@ export function franchiseKey(name: string, brand = ""): string | null {
   return null;
 }
 
+/** Words a chain location's own map name may add to the brand ("McDonald's #4411", "Dunkin' Donuts"). */
+const NAME_EXTRAS = new Set([
+  "s",
+  "store",
+  "restaurant",
+  "station",
+  "gas",
+  "express",
+  "the",
+  "donuts",
+  "coffee",
+  "and",
+  "no",
+]);
+
+/**
+ * Strict recognition for discovery (CHN-04, TST-INT-17): the map's brand tag names
+ * the chain, or the place name is the brand plus only store numbers and generic
+ * words. "Wendy's Diner" is not Wendy's unless the map's brand tag says so.
+ */
+export function recognizedChain(name: string, brand = ""): string | null {
+  if (brand) {
+    const byBrand = franchiseKey(brand);
+    if (byBrand) return byBrand;
+  }
+  const lower = name.toLowerCase();
+  for (const row of BRANDS) {
+    if (!row.test.test(lower)) continue;
+    const rest = lower
+      .replace(row.test, " ")
+      .replace(/[^a-z]+/g, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean);
+    return rest.every((word) => NAME_EXTRAS.has(word)) ? row.slug : null;
+  }
+  return null;
+}
+
 const BY_SLUG = new Map(BRANDS.map((row) => [row.slug, row]));
 
 export function chainKind(slug: string): ChainKind {

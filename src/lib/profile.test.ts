@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Order } from "./order.ts";
-import { budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk } from "./profile.ts";
+import { meetsGoals } from "./goals.ts";
+import {
+  budgetUnlock,
+  estimatedMatch,
+  fitsProfile,
+  fuelCombos,
+  qualifyPlace,
+  smartAsk,
+} from "./profile.ts";
 
 function plate(title: string, p: number, price: number | null, minutes = ""): Order {
   return {
@@ -9,9 +17,10 @@ function plate(title: string, p: number, price: number | null, minutes = ""): Or
     intent: "hungry",
     title,
     minutes,
-    lines: [{ name: title, cal: p * 12, p, c: 20, f: 8, fiber: 2, basis: "estimate" }],
+    lines: [{ name: title, cal: p * 12, p, c: 20, f: 8, fiber: 2, basis: "menu" }],
     price,
     note: "",
+    nutritionStatus: "published",
   };
 }
 
@@ -99,4 +108,80 @@ test("TST-CHN-01 unconfirmed chain listings never fit, qualify, count or combine
     null,
     "no budget suggestions from unconfirmed items",
   );
+});
+
+test("TST-NUT-20 strict limits: published as printed, credible estimates with a 15% margin, nothing else (DEC-044)", () => {
+  const minP = { maxPrice: null, minProtein: 30, maxCalories: null, maxMinutes: null };
+  const maxCal = { maxPrice: null, minProtein: null, maxCalories: 550, maxMinutes: null };
+  const est = (o: Order, label: Order["nutritionLabel"]): Order => ({
+    ...o,
+    nutritionStatus: "estimated",
+    nutritionLabel: label,
+    lines: o.lines.map((l) => ({ ...l, basis: "estimate" })),
+  });
+  const at = (p: number, cal: number) =>
+    sourced({
+      ...plate("Chicken plate", p, 9),
+      lines: [{ name: "Chicken plate", cal, p, c: 30, f: 10, fiber: 2, basis: "menu" }],
+    });
+  assert.equal(fitsProfile(at(30, 500), minP), true, "published 30 g meets a 30 g minimum");
+  assert.equal(
+    estimatedMatch(at(30, 500), minP),
+    false,
+    "published is a confirmed match, not an estimated one",
+  );
+  assert.equal(
+    fitsProfile(est(at(34, 500), "Estimated nutrition"), minP),
+    false,
+    "34 g estimated is 28.9 g after the margin",
+  );
+  assert.equal(
+    fitsProfile(est(at(36, 500), "Estimated nutrition"), minP),
+    true,
+    "36 g estimated is 30.6 g after the margin",
+  );
+  assert.equal(
+    estimatedMatch(est(at(36, 500), "Estimated nutrition"), minP),
+    true,
+    "shown as an estimated match",
+  );
+  assert.equal(
+    fitsProfile(est(at(60, 500), "Limited-confidence estimate"), minP),
+    false,
+    "a limited-confidence estimate never satisfies a strict limit",
+  );
+  assert.equal(
+    fitsProfile({ ...at(60, 500), nutritionStatus: "unavailable" }, minP),
+    false,
+    "unknown nutrition never satisfies a strict limit",
+  );
+  assert.equal(
+    fitsProfile(est(at(40, 500), "Estimated nutrition"), maxCal),
+    false,
+    "500 kcal estimated is 575 kcal after the margin",
+  );
+  assert.equal(
+    fitsProfile(est(at(40, 470), "Estimated nutrition"), maxCal),
+    true,
+    "470 kcal estimated is 540.5 kcal after the margin",
+  );
+  assert.equal(
+    fitsProfile(
+      { ...at(40, 0), nutritionStatus: "unavailable" },
+      { maxPrice: 10, minProtein: null, maxCalories: null, maxMinutes: null },
+    ),
+    true,
+    "a price-only limit does not need nutrition",
+  );
+  assert.equal(
+    meetsGoals(est(at(60, 600), "Limited-confidence estimate"), ["protein"], "lunch"),
+    false,
+    "strict goals follow the same rule",
+  );
+  assert.equal(meetsGoals(at(60, 600), ["protein"], "lunch"), true);
+});
+
+test("TST-TIME-01 a time limit is never met without a sourced time", () => {
+  const profile = { maxPrice: null, minProtein: null, maxCalories: null, maxMinutes: 15 };
+  assert.equal(fitsProfile(sourced(plate("Chicken plate", 40, 9)), profile), false);
 });

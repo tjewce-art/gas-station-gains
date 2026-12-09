@@ -9,7 +9,7 @@
  */
 import type { IdentityMethod } from "./order.ts";
 import { pageText } from "./menu-extract.ts";
-import { safeFetchJson, screenUrl } from "./safe-fetch.ts";
+import { nominatimTurn, safeFetchJson, screenUrl } from "./safe-fetch.ts";
 
 /** Directories, review sites, social networks and menu aggregators: never this business's own menu. */
 const DENIED =
@@ -138,13 +138,12 @@ export function verifyIdentity(
 ): IdentityMethod | null {
   if (!screenUrl(url)) return null;
   if (sameSite(url, place.website) && !deniedHost(url)) return "official-domain";
-  if (DENIED.test(hostOf(url)) && !MARKETPLACE.test(hostOf(url))) return null;
+  // Directories and marketplaces are never tied to an establishment automatically (DEC-044).
+  if (DENIED.test(hostOf(url)) || MARKETPLACE.test(hostOf(url))) return null;
   const text = pageText(html);
   if (!pageNamesBusiness(text, place.name)) return null;
-  if (linkedFromOfficial && (isOwnOrdering(url) || isMarketplace(url) || /\.pdf(\?|$)/i.test(url)))
+  if (linkedFromOfficial && (isOwnOrdering(url) || /\.pdf(\?|$)/i.test(url)))
     return "linked-from-official";
-  if (MARKETPLACE.test(hostOf(url)))
-    return pageShowsLocality(text, place) ? "name-and-locality" : null;
   return pageShowsLocality(text, place) ? "name-and-locality" : null;
 }
 
@@ -157,6 +156,7 @@ export async function placeWhere(lat: number, lng: number, detail: string) {
   const saved = towns.get(key);
   if (saved) return saved;
   try {
+    await nominatimTurn();
     const { data } = await safeFetchJson<{
       address?: { town?: string; village?: string; city?: string; hamlet?: string; state?: string };
     }>(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, {
@@ -294,6 +294,7 @@ export async function placeAddress(lat: number, lng: number) {
   if (saved) return saved;
   let found = { town: "", state: "", street: null as string | null, road: null as string | null };
   try {
+    await nominatimTurn();
     const { data } = await safeFetchJson<{
       address?: {
         town?: string;

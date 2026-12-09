@@ -10,8 +10,8 @@
  *   failure recovery. Repeated failures back off and stop after max attempts.
  * - Global concurrency: a job runs only while holding one of GSG_RESEARCH_SLOTS
  *   slot rows, so the cap holds across every server.
- * - Priority: a customer opening a place outranks prefetch, which outranks state
- *   preload; every new request for a queued job raises its priority (demand).
+ * - Priority: a customer opening a place outranks prefetch; every new request for
+ *   a queued job raises its priority (demand). (State preloading was retired, DEC-044.)
  * - Backpressure: when the queue is long, low-priority work is refused instead of
  *   queued; customer opens are always accepted.
  * - Per-source rate limits: a job whose source host is over its per-minute limit
@@ -23,11 +23,11 @@ import { hitWindow } from "./durable-limits.ts";
 import { getSql } from "./db.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
 
-export type JobMode = "open" | "prefetch" | "preload";
+export type JobMode = "open" | "prefetch";
 export type QueueStatus = "active" | "queued" | "done" | "failed" | "none";
 export type Job = { key: string; place: DiscoveredPlace; attempts: number; maxAttempts: number; slot: number; owner: string };
 
-const BASE_PRIORITY: Record<JobMode, number> = { open: 1000, prefetch: 100, preload: 10 };
+const BASE_PRIORITY: Record<JobMode, number> = { open: 1000, prefetch: 100 };
 
 function envInt(name: string, fallback: number, min = 1) {
   const raw = Number(process.env[name]);
@@ -47,7 +47,6 @@ export function workerId() {
 }
 
 function sourceHost(place: DiscoveredPlace) {
-  if (place.menuSlug) return "healthyfastfood.org";
   try {
     return place.website ? new URL(place.website).hostname.toLowerCase() : null;
   } catch {

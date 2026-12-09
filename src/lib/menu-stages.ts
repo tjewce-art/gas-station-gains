@@ -9,6 +9,7 @@ import type { Evidence, IdentityMethod, Order } from "./order.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
 import type { FoundDish } from "./menu-extract.ts";
 import type { EngineItem } from "./research/engine/structured.ts";
+import { isPrimaryMeal } from "./classify.ts";
 import { robotsAllow } from "./robots.ts";
 import { safeFetch, screenUrl } from "./safe-fetch.ts";
 import {
@@ -126,11 +127,9 @@ function linkedPages(html: string, base: string) {
     const safe = safeHttpUrl(absolute);
     if (!safe) continue;
     if (/\.pdf(\?|$)/i.test(safe)) pdf.push(safe);
-    else if (
-      isOwnOrdering(safe) ||
-      isMarketplace(safe) ||
-      /\/order(?:-online)?\b|online-order/i.test(safe)
-    )
+    // Marketplace listings (DoorDash, Uber Eats, ...) are never read automatically: no permission (DEC-044).
+    else if (isMarketplace(safe)) continue;
+    else if (isOwnOrdering(safe) || /\/order(?:-online)?\b|online-order/i.test(safe))
       order.push(safe);
   }
   return { order: [...new Set(order)].slice(0, 4), pdf: [...new Set(pdf)].slice(0, 3) };
@@ -261,18 +260,26 @@ export function ordersFromEngine(
 
 type Branch = "engine" | "linked";
 
+/** Meals a customer could order as a meal (not sides, drinks or sauces). */
+export function usefulMeals(orders: Order[]) {
+  return orders.filter((o) => isPrimaryMeal(o.title)).length;
+}
+
 /** The engine shares the customer-facing research window (about 15 s); later finds continue in the background. */
 const ENGINE_BUDGET_MS = 12_000;
 const OWN_SITE_GUESS_MS = 4_000;
-/** At most this many of the site's own ordering / PDF / marketplace links are read when the site itself has no menu. */
+/** At most this many of the site's own ordering / PDF links are read when the site itself gives too few meals. */
 const LINKED_PAGES = 3;
+/** Provisional research threshold (owner directive 2026-12-09): fewer useful meals than this → follow linked menus. Not a menu limit. */
+export const ENOUGH_MEALS = 5;
 
 /**
  * One research pass for an independent establishment (DEC-044):
  * 1. its own site: listed by the map, or found by findOwnSite (DEC-043);
  * 2. the universal engine on that site (structured data, markup, item pages, PDFs; robots respected);
- * 3. only if the site yields no menu: up to 3 ordering, PDF or marketplace pages the site itself links to,
- *    read from pages the engine already fetched (no second crawl of the site).
+ * 3. only if the site yields fewer than ENOUGH_MEALS useful meals: up to 3 of its own ordering or PDF
+ *    pages that it links to, read from pages the engine already fetched (no second crawl of the site).
+ *    Marketplace listings are never read.
  * `onFound` receives the verified result as soon as it exists.
  */
 export async function researchStaged(
@@ -364,6 +371,7 @@ export async function researchStaged(
   });
   const pages = research.pages ?? [];
 
+  let siteResult: StagedResult | null = null;
   if (research.stages.validated && research.items.length > 0) {
     // Pages reached from the establishment's own listed website are tied to it when one of them names it.
     const tied = pages
@@ -379,26 +387,26 @@ export async function researchStaged(
         sourceUrl,
         new Date().toISOString(),
       );
-      return deliver(
-        {
-          evidence,
-          orders,
-          note: `${orders.length} items read from ${sourceUrl}.`,
-          sourceUrl,
-          log,
-        },
-        "engine",
-      );
-    }
-    log.push({
-      stage: "identity",
-      ms: 0,
-      ok: false,
-      detail: `engine pages not tied to ${place.name}`,
-    });
+      siteResult = {
+        evidence,
+        orders,
+        note: `${orders.length} items read from ${sourceUrl}.`,
+        sourceUrl,
+        log,
+      };
+      if (usefulMeals(orders) >= ENOUGH_MEALS) return deliver(siteResult, "engine");
+      // Too few useful meals: deliver what the site has now, then look at its own linked menus.
+      await deliver(siteResult, "engine");
+    } else
+      log.push({
+        stage: "identity",
+        ms: 0,
+        ok: false,
+        detail: `engine pages not tied to ${place.name}`,
+      });
   }
 
-  // The site has no readable menu of its own: its own ordering, PDF and marketplace links.
+  // The site gave too few useful meals: its own ordering and PDF links.
   const linked = [
     ...new Set(
       pages.flatMap((p) => {
@@ -409,12 +417,12 @@ export async function researchStaged(
   ]
     .filter((url) => !pages.some((p) => p.url === url))
     .slice(0, LINKED_PAGES);
-  if (linked.length === 0) return none;
+  if (linked.length === 0) return siteResult ?? none;
   onStart?.("linked");
   const fetched = (await Promise.all(linked.map((url) => fetchPage(url, true, log)))).filter(
     (page): page is Page => Boolean(page?.html),
   );
-  let best: StagedResult | null = null;
+  let best: StagedResult | null = siteResult;
   for (const page of fetched) {
     const identity = verifyIdentity(page.url, page.html, identityPlace, true);
     if (!identity) {
@@ -435,13 +443,13 @@ export async function researchStaged(
     });
     if (valid.length === 0) continue;
     const evidence = evidenceFor(page.url, identity);
+    const orders = ordersFromEngine(valid, evidence, identity, page.url, new Date().toISOString());
     if (
       best &&
       (RANK[best.evidence] > RANK[evidence] ||
-        (RANK[best.evidence] === RANK[evidence] && best.orders.length >= valid.length))
+        (RANK[best.evidence] === RANK[evidence] && usefulMeals(best.orders) >= usefulMeals(orders)))
     )
       continue;
-    const orders = ordersFromEngine(valid, evidence, identity, page.url, new Date().toISOString());
     best = {
       evidence,
       orders,
@@ -450,5 +458,6 @@ export async function researchStaged(
       log,
     };
   }
-  return best ? deliver(best, "linked") : none;
+  if (best && best !== siteResult) return deliver(best, "linked");
+  return best ?? none;
 }

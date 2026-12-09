@@ -2,13 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import {
-  findNearby,
-  findTown,
-  loadPlaceMenu,
-  preloadStateMenus,
-  type NearbyPlace,
-} from "@/lib/nearby";
+import { findNearby, findTown, loadPlaceMenu, type NearbyPlace } from "@/lib/nearby";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
@@ -16,6 +10,7 @@ import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import {
   EMPTY_PROFILE,
   budgetUnlock,
+  estimatedMatch,
   fitsProfile,
   fuelCombos,
   qualifyPlace,
@@ -65,11 +60,12 @@ const POLL_EVERY_MS = 4000;
 const POLL_PER_TICK = 4;
 /** After this long a menu stops showing as "searching". The research itself is shared and may still finish later. */
 const POLL_GIVE_UP_MS = 120_000;
-/** Maximum blocking wait on a detail screen before it says research continues in the background. */
+/** Maximum blocking wait on a detail screen before it says the menu is taking longer. */
 const MAX_BLOCKING_MS = 15_000;
 const CHECKING = "Checking this restaurant's menu.";
+// Research runs during requests only (no always-on worker in the beta): the page keeps asking while it is open (DEC-044).
 const STILL_CHECKING =
-  "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
+  "This menu is taking longer than usual. GSG keeps checking while this page is open. You can go back and pick another place, or come back later.";
 
 declare const __GSG_BUILD__: string;
 declare const __GSG_ENV__: string;
@@ -111,61 +107,6 @@ type SearchTiming = {
 
 export const Route = createFileRoute("/")({ component: Home });
 
-const STATE_KEY = "gsg-state";
-
-const STATES: { code: string; name: string }[] = [
-  ["AL", "Alabama"],
-  ["AK", "Alaska"],
-  ["AZ", "Arizona"],
-  ["AR", "Arkansas"],
-  ["CA", "California"],
-  ["CO", "Colorado"],
-  ["CT", "Connecticut"],
-  ["DE", "Delaware"],
-  ["FL", "Florida"],
-  ["GA", "Georgia"],
-  ["HI", "Hawaii"],
-  ["ID", "Idaho"],
-  ["IL", "Illinois"],
-  ["IN", "Indiana"],
-  ["IA", "Iowa"],
-  ["KS", "Kansas"],
-  ["KY", "Kentucky"],
-  ["LA", "Louisiana"],
-  ["ME", "Maine"],
-  ["MD", "Maryland"],
-  ["MA", "Massachusetts"],
-  ["MI", "Michigan"],
-  ["MN", "Minnesota"],
-  ["MS", "Mississippi"],
-  ["MO", "Missouri"],
-  ["MT", "Montana"],
-  ["NE", "Nebraska"],
-  ["NV", "Nevada"],
-  ["NH", "New Hampshire"],
-  ["NJ", "New Jersey"],
-  ["NM", "New Mexico"],
-  ["NY", "New York"],
-  ["NC", "North Carolina"],
-  ["ND", "North Dakota"],
-  ["OH", "Ohio"],
-  ["OK", "Oklahoma"],
-  ["OR", "Oregon"],
-  ["PA", "Pennsylvania"],
-  ["RI", "Rhode Island"],
-  ["SC", "South Carolina"],
-  ["SD", "South Dakota"],
-  ["TN", "Tennessee"],
-  ["TX", "Texas"],
-  ["UT", "Utah"],
-  ["VT", "Vermont"],
-  ["VA", "Virginia"],
-  ["WA", "Washington"],
-  ["WV", "West Virginia"],
-  ["WI", "Wisconsin"],
-  ["WY", "Wyoming"],
-].map(([code, name]) => ({ code, name }));
-
 function countPlaces(count: number) {
   return count === 1 ? "1 place" : `${count} places`;
 }
@@ -184,7 +125,6 @@ type MenuResult = {
 };
 
 function Home() {
-  const [stateCode, setStateCode] = useState("");
   const [lane, setLane] = useState<"quick" | "lunch">("quick");
   const [intent, setIntent] = useState<Intent>("hungry");
   const [nearby, setNearby] = useState<NearbyPlace[] | null>(null);
@@ -212,11 +152,6 @@ function Home() {
   const [emptyIds, setEmptyIds] = useState<string[]>([]);
   const [menuOrders, setMenuOrders] = useState<Order[] | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [chainStat, setChainStat] = useState<{
-    ready: number;
-    waiting: number;
-    total: number;
-  } | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   const searchGen = useRef(0);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string; held?: number }>>({});
@@ -235,37 +170,16 @@ function Home() {
   laneRef.current = lane;
 
   useEffect(() => {
-    if (!stateCode) {
-      setChainStat(null);
-      return;
-    }
-    let stop = false;
-    setChainStat(null);
-    preloadStateMenus({ data: { state: stateCode } })
-      .then((result) => {
-        if (!stop)
-          setChainStat({ ready: result.ready, waiting: result.waiting, total: result.total });
-      })
-      .catch(() => {
-        if (!stop) setChainStat({ ready: 0, waiting: 0, total: 0 });
-      });
-    return () => {
-      stop = true;
-    };
-  }, [stateCode]);
-
-  useEffect(() => {
     const saved = localStorage.getItem("gsg-theme");
     if (saved === "light" || saved === "dark") setTheme(saved);
-    const state = localStorage.getItem(STATE_KEY);
-    if (state && STATES.some((item) => item.code === state)) setStateCode(state);
     const savedGoal = localStorage.getItem("gsg-goal");
     if (savedGoal && FUEL_GOALS.some((item) => item.id === savedGoal)) setGoal(savedGoal as GoalId);
     const savedProfile = localStorage.getItem("gsg-profile");
     if (savedProfile) {
       try {
         const parsed = JSON.parse(savedProfile) as FuelProfile;
-        setProfile({ ...EMPTY_PROFILE, ...parsed });
+        // No sourced meal times exist yet, so a saved time limit is dropped rather than hiding every meal (DEC-044).
+        setProfile({ ...EMPTY_PROFILE, ...parsed, maxMinutes: null });
       } catch {
         setProfile(EMPTY_PROFILE);
       }
@@ -502,12 +416,6 @@ function Home() {
     );
   }
 
-  function pickState(code: string) {
-    setStateCode(code);
-    if (code) localStorage.setItem(STATE_KEY, code);
-    else localStorage.removeItem(STATE_KEY);
-  }
-
   function openPlace(place: string) {
     listScroll.current = window.scrollY;
     window.scrollTo(0, 0);
@@ -547,7 +455,9 @@ function Home() {
   const menuReady = Boolean(near && menuFor === near.id && menuOrders);
   const shownOrders = sourceOrders(menuReady ? (menuOrders ?? undefined) : undefined);
   const shownReality =
-    near && shownOrders.length > 0 ? `${near.name} is ${near.miles} miles away. ${menuNote}` : "";
+    near && shownOrders.length > 0
+      ? `${near.name} is about ${near.miles} mi away (straight line). ${menuNote}`
+      : "";
 
   /** One place for every answer from the server: prefetch, detail and polling. */
   function applyResult(place: NearbyPlace, result: MenuResult) {
@@ -677,7 +587,7 @@ function Home() {
     if (!opened || !near || opened.id !== near.id || shownOrders.length === 0) return;
     const ms = performance.now() - opened.at;
     const tags: BeaconTags = {
-      kind: near.menuSlug ? "chain" : "independent",
+      kind: near.chainSlug ? "chain" : "independent",
       lane: near.lane === "quick" ? "quick" : "lunch",
       cache: opened.cached || !coldIds.current.has(near.id) ? "warm" : "cold",
     };
@@ -700,7 +610,7 @@ function Home() {
       const first = confirmed.find((place) => !coldIds.current.has(place.id)) ?? confirmed[0];
       const tags: BeaconTags = {
         lane: timing.lane,
-        kind: first.menuSlug ? "chain" : "independent",
+        kind: first.chainSlug ? "chain" : "independent",
         cache: coldIds.current.has(first.id) ? "cold" : "warm",
         outcome: "ok",
       };
@@ -710,8 +620,8 @@ function Home() {
     if (working.length > 0 || (prefetchable && timing.results === 0)) return;
     timing.done = true;
     const researched = nearby.filter((place) => menuCache.current[place.id]);
-    const chains = researched.some((place) => place.menuSlug);
-    const independents = researched.some((place) => !place.menuSlug);
+    const chains = researched.some((place) => place.chainSlug);
+    const independents = researched.some((place) => !place.chainSlug);
     const tags: BeaconTags = {
       lane: timing.lane,
       kind: chains && independents ? "mixed" : chains ? "chain" : "independent",
@@ -869,29 +779,6 @@ function Home() {
           <p className="mt-3 text-sm leading-relaxed text-muted">
             Real food near you. Protein first. Then you get back on the road.
           </p>
-          <label className="mt-5 block text-sm font-semibold text-muted" htmlFor="state">
-            Your state
-          </label>
-          <select
-            id="state"
-            value={stateCode}
-            onChange={(event) => pickState(event.target.value)}
-            className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
-          >
-            <option value="">Choose a state (optional)</option>
-            {STATES.map((state) => (
-              <option key={state.code} value={state.code}>
-                {state.name}
-              </option>
-            ))}
-          </select>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            {!stateCode
-              ? "Optional. Picking a state saves its chain menus ahead of time so they open faster."
-              : chainStat
-                ? `${chainStat.ready} chain menus are saved for this state. ${chainStat.waiting ? `${chainStat.waiting} more are loading. ` : ""}Chain menus come from a third-party listing and are not confirmed for each store.`
-                : "Saving chain menus for this state. The area search still looks up every place near you."}
-          </p>
 
           <div className="mt-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -954,30 +841,6 @@ function Home() {
                 <option value="15">Under $15</option>
                 <option value="20">Under $20</option>
                 <option value="25">Under $25</option>
-              </select>
-            </label>
-            <label className="block text-sm font-semibold text-muted" htmlFor="time">
-              Available time
-              <select
-                id="time"
-                value={profile.maxMinutes ?? ""}
-                onChange={(event) => {
-                  const next = {
-                    ...profile,
-                    maxMinutes: event.target.value ? Number(event.target.value) : null,
-                  };
-                  setProfile(next);
-                  localStorage.setItem("gsg-profile", JSON.stringify(next));
-                }}
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
-              >
-                <option value="">Any time</option>
-                <option value="5">5 minutes</option>
-                <option value="10">10 minutes</option>
-                <option value="15">15 minutes</option>
-                <option value="20">20 minutes</option>
-                <option value="30">30 minutes</option>
-                <option value="45">45 minutes</option>
               </select>
             </label>
             <label className="block text-sm font-semibold text-muted" htmlFor="hours">
@@ -1176,6 +1039,23 @@ function Home() {
       <div className="mt-10">
         <ReportProblem />
       </div>
+      <footer className="mt-6 space-y-2 text-center text-xs leading-relaxed text-muted">
+        <p>{COPY.nutritionNote}</p>
+        <p>{COPY.allergyNote}</p>
+        <p>{COPY.distance}</p>
+        <p>
+          Place data ©{" "}
+          <a
+            className="underline"
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenStreetMap contributors
+          </a>
+          , ODbL.
+        </p>
+      </footer>
       <p className="mt-4 text-center text-xs text-muted" data-testid="build-id">
         Build {__GSG_BUILD__} · {__GSG_ENV__}
       </p>
@@ -1278,7 +1158,7 @@ function NearList({
             <li key={row.place.id}>
               <PickRow
                 title={row.place.name}
-                detail={[`${row.place.miles} mi`, status].filter(Boolean).join(" · ")}
+                detail={[`about ${row.place.miles} mi`, status].filter(Boolean).join(" · ")}
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
                 mark={false}
@@ -1541,9 +1421,7 @@ function PlaceView({
   savedMeals: string[];
   onSave: (id: string) => void;
 }) {
-  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value" | "fast">(
-    "ratio",
-  );
+  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value">("ratio");
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
     const rows = orders
@@ -1571,11 +1449,6 @@ function PlaceView({
       if (focus === "carb") return carbs(a) - carbs(b);
       if (focus === "fiber") return fiber(b) - fiber(a);
       if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
-      if (focus === "fast")
-        return (
-          (Number(a.minutes.replace(/\D/g, "")) || 99) -
-          (Number(b.minutes.replace(/\D/g, "")) || 99)
-        );
       const ar = ratioOf(a);
       const br = ratioOf(b);
       if (ar == null) return 1;
@@ -1664,7 +1537,6 @@ function PlaceView({
           ["carb", "Fewer carbs"],
           ["fiber", "More fiber"],
           ["value", "Best value"],
-          ["fast", "Fastest"],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -1682,11 +1554,9 @@ function PlaceView({
                     ? "border-[#facc15] bg-[#facc15] text-[#101411]"
                     : id === "value"
                       ? "border-[#32b768] bg-[#32b768] text-[#101411]"
-                      : id === "fast"
-                        ? "border-[#ffb547] bg-[#ffb547] text-[#101411]"
-                        : id === "lean"
-                          ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
-                          : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
+                      : id === "lean"
+                        ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
+                        : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
                 : "border-line bg-surface text-muted")
             }
           >
@@ -1739,6 +1609,7 @@ function PlaceView({
             goals={goals}
             saved={savedMeals.includes(order.id)}
             onSave={() => onSave(order.id)}
+            estimated={estimatedMatch(order, profile)}
           />
         ))}
         <OtherTimesMenu orders={orders} />
@@ -1963,6 +1834,7 @@ function OrderCard({
   goals,
   saved,
   onSave,
+  estimated,
 }: {
   order: Order;
   bestBuy: boolean;
@@ -1970,6 +1842,7 @@ function OrderCard({
   goals: GoalId[];
   saved: boolean;
   onSave: () => void;
+  estimated: boolean;
 }) {
   const unavailable = order.nutritionStatus === "unavailable";
   const totals = sum(order.lines);
@@ -2014,6 +1887,9 @@ function OrderCard({
             <p className="mt-1 text-sm font-semibold text-[#38bdf8]">
               Goal match {Math.round(match)}
             </p>
+          ) : null}
+          {estimated ? (
+            <p className="mt-1 text-xs font-semibold text-[#ffb547]">{COPY.estimatedMatch}</p>
           ) : null}
         </div>
         {card ? (

@@ -9,7 +9,6 @@ import {
   resolvePlace,
   type PlaceRef,
 } from "./place-registry";
-import { preloadState } from "./state-preload";
 
 export type NearbyPlace = DiscoveredPlace & {
   board: string;
@@ -25,7 +24,7 @@ function toNearby(place: DiscoveredPlace): NearbyPlace {
   return {
     ...place,
     board: place.cuisine ?? place.foodService,
-    guess: !place.menuSlug,
+    guess: !place.chainSlug,
   };
 }
 
@@ -84,17 +83,6 @@ export const findTown = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await guard("town");
     return geocodePlace(data.query);
-  });
-
-export const preloadStateMenus = createServerFn({ method: "POST" })
-  .validator((data: { state?: string }) => {
-    const state = (data?.state ?? "").trim().toUpperCase();
-    if (!/^[A-Z]{2}$/.test(state)) throw new Error("Need a state");
-    return { state };
-  })
-  .handler(async ({ data }) => {
-    await guard("preload");
-    return preloadState(data.state);
   });
 
 /**

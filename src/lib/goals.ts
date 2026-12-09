@@ -1,7 +1,8 @@
-import { plateTotals, type Order } from "./order.ts";
+import { plateTotals, strictPlate, type Order } from "./order.ts";
 import { gsgScore } from "./rank.ts";
 
-export const FUEL_GOALS = [
+/** Every goal GSG has defined. Some cannot be evaluated with the data GSG has yet (see FUEL_GOALS). */
+export const ALL_GOALS = [
   { id: "overall", label: "Best overall" },
   { id: "protein", label: "High protein" },
   { id: "efficiency", label: "Protein efficiency" },
@@ -17,7 +18,17 @@ export const FUEL_GOALS = [
   { id: "sugar", label: "Low sugar" },
 ] as const;
 
-export type GoalId = (typeof FUEL_GOALS)[number]["id"];
+export type GoalId = (typeof ALL_GOALS)[number]["id"];
+
+/**
+ * Deferred until GSG has data that supports them (owner directive 2026-12-09; future register):
+ * fastest fuel (no sourced prep or wait times), healthy fats and omega-3 (would be guessed
+ * from dish names), low sodium and low sugar (menus rarely publish them).
+ */
+export const DEFERRED_GOALS: readonly GoalId[] = ["fast", "fats", "omega", "sodium", "sugar"];
+
+/** Goals offered to customers: only those the available data can evaluate. */
+export const FUEL_GOALS = ALL_GOALS.filter((goal) => !DEFERRED_GOALS.includes(goal.id));
 
 function clamp(value: number) {
   return Math.max(0, Math.min(1, value));
@@ -71,9 +82,27 @@ export function goalMatch(
   return Math.round((primary * 0.7 + extra * 0.3) * 1000) / 10;
 }
 
+/**
+ * "Only meals that hit every goal" is a strict constraint: scored on strictPlate
+ * (published as printed, credible estimates with the margin, nothing else; DEC-044).
+ */
 export function meetsGoals(order: Order, goals: GoalId[], lane: "lunch" | "quick" = "lunch") {
+  const plate = strictPlate(order);
+  if (!plate) return false;
+  const line = {
+    name: order.title,
+    detail: "",
+    cal: plate.cal,
+    p: plate.p,
+    c: plate.c,
+    f: plate.f,
+    fiber: plate.fiber,
+    basis: "menu" as const,
+    unknown: (["cal", "p", "c", "f", "fiber"] as const).filter((k) => !plate.known[k]),
+  };
+  const strict: Order = { ...order, lines: [line] };
   return goals.every((goal) => {
-    const score = metric(order, goal, lane);
+    const score = metric(strict, goal, lane);
     return score != null && score >= 0.55;
   });
 }

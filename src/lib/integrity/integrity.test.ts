@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { matchChain } from "../discovery.ts";
+import { recognizedChain } from "../chains.ts";
 import { goalMatch } from "../goals.ts";
-import { chainOrders, finish } from "../menu-intel.ts";
+import { finish } from "../menu-intel.ts";
 import { dishName, extractDishes, looksLikeCode } from "../menu-extract.ts";
-import { evidenceFor, toOrders } from "../menu-stages.ts";
+import { ENOUGH_MEALS, evidenceFor, toOrders, usefulMeals } from "../menu-stages.ts";
 import { plateTotals, type Order } from "../order.ts";
 import { forgetPlaces, resolvePlace } from "../place-registry.ts";
 import { RateLimitError, resetLimits, take } from "../rate-limit.ts";
@@ -107,6 +107,45 @@ test("TST-INT-06c identity methods: official domain, and name plus locality", ()
   );
 });
 
+test("TST-INT-19 marketplace listings are never tied to a place, even when the restaurant links them (DEC-044)", () => {
+  const place = {
+    name: "Harbor Grill",
+    lat: 40.95,
+    lng: -73.07,
+    detail: "12 Main St, Port Jefferson",
+    website: "https://harborgrill.example",
+    town: "Port Jefferson",
+  };
+  const html = "<h1>Harbor Grill</h1><p>12 Main St, Port Jefferson</p>";
+  assert.equal(
+    verifyIdentity("https://www.doordash.com/store/harbor-grill-123", html, place, true),
+    null,
+  );
+  assert.equal(
+    verifyIdentity("https://www.ubereats.com/store/harbor-grill", html, place, false),
+    null,
+  );
+  assert.equal(
+    verifyIdentity("https://harborgrill.toasttab.com/menu", html, place, true),
+    "linked-from-official",
+    "the restaurant's own ordering page still counts",
+  );
+});
+
+test("TST-INT-20 linked menus are followed below about five useful meals (provisional threshold, not a limit)", () => {
+  assert.equal(ENOUGH_MEALS, 5);
+  const orders = toOrders(
+    [
+      { name: "Chicken Platter", price: 14, priceStatus: "verified", via: "element" },
+      { name: "French Fries", price: 4, priceStatus: "verified", via: "element" },
+    ],
+    "OFFICIAL_ESTABLISHMENT",
+    "official-domain",
+    "https://harborgrill.example/menu",
+  );
+  assert.equal(usefulMeals(orders), 1, "sides are not useful meals");
+});
+
 test("TST-INT-04 evidence classes follow how the source was tied to the place", () => {
   assert.equal(
     evidenceFor("https://harborgrill.example/menu", "official-domain"),
@@ -122,23 +161,47 @@ test("TST-INT-04 evidence classes follow how the source was tied to the place", 
   );
 });
 
-test("TST-INT-03 chain listings are secondary, scoped, and never official", () => {
-  const orders = chainOrders(
-    [{ name: "Grilled Chicken Sandwich", category: "Sandwiches", calories: 390, protein: 34 }],
-    "wendys",
+test("TST-INT-03 the third-party chain listing is not an active source (DEC-044)", () => {
+  const runtime = [...files(join(ROOT, "src/lib")), ...files(join(ROOT, "src/routes"))].filter(
+    (path) => !path.endsWith(".test.ts"),
   );
-  assert.equal(orders.length, 1);
-  assert.equal(orders[0].evidence, "SECONDARY_SOURCED");
-  assert.equal(orders[0].identity, "chain-listing");
-  assert.match(orders[0].scope ?? "", /Not confirmed for this store/);
-  assert.ok(orders[0].sourceUrl);
+  const users = runtime.filter((path) =>
+    /healthyfastfood\.org\/api|https:\/\/healthyfastfood/.test(readFileSync(path, "utf8")),
+  );
+  assert.deepEqual(
+    users.map((path) => path.replace(ROOT, "")),
+    [],
+    "no runtime fetch of healthyfastfood.org",
+  );
 });
 
 test("TST-INT-09 unknown nutrients stay unknown and are never scored as zero", () => {
-  const [order] = chainOrders(
-    [{ name: "Grilled Chicken Sandwich", category: "Sandwiches", calories: 390, protein: 34 }],
-    "wendys",
-  );
+  const order: Order = {
+    id: "grilled-chicken-sandwich",
+    intent: "hungry",
+    title: "Grilled Chicken Sandwich",
+    minutes: "",
+    lines: [
+      {
+        name: "Grilled Chicken Sandwich",
+        detail: "",
+        cal: 390,
+        p: 34,
+        c: 0,
+        f: 0,
+        fiber: 0,
+        basis: "menu",
+        unknown: ["c", "f", "fiber"],
+      },
+    ],
+    price: null,
+    priceStatus: "unavailable",
+    note: "",
+    evidence: "OFFICIAL_CHAIN_APPLICABLE",
+    identity: "official-domain",
+    sourceUrl: "https://www.wendys.com/menu",
+    nutritionStatus: "published",
+  };
   const plate = plateTotals(order.lines);
   assert.equal(plate.known.c, false);
   assert.equal(plate.known.f, false);
@@ -225,11 +288,12 @@ test("TST-INT-10 the server resolves a place itself; forged ids and far coordina
   );
 });
 
-test("TST-INT-17 chain matching needs an exact name or brand tag (no 'Wendy's Diner')", () => {
-  const index = [{ slug: "wendys", key: "wendys" }];
-  assert.equal(matchChain("Wendy's Diner", "", index), undefined);
-  assert.equal(matchChain("Wendy's", "", index), "wendys");
-  assert.equal(matchChain("Wendy's #4411", "Wendy's", index), "wendys");
+test("TST-INT-17 chain recognition needs the brand name alone or a brand tag (no 'Wendy's Diner')", () => {
+  assert.equal(recognizedChain("Wendy's Diner", ""), null);
+  assert.equal(recognizedChain("Wendy's", ""), "wendys");
+  assert.equal(recognizedChain("Wendy's #4411", ""), "wendys");
+  assert.equal(recognizedChain("Wendy's Diner", "Wendy's"), "wendys");
+  assert.equal(recognizedChain("Dunkin' Donuts", ""), "dunkin");
 });
 
 test("TST-INT-12 no hard-coded town, state or coordinates in the customer path or workers", () => {

@@ -8,6 +8,13 @@ export const COPY = {
   confirm: "Availability may vary.",
   representative: "Representative meal image.",
   noMatches: "No matching meals nearby.",
+  estimatedMatch:
+    "Estimated match: fits your limits on GSG's estimate (with a 15% safety margin), not confirmed.",
+  distance: "Distances are straight-line, not driving distance.",
+  nutritionNote:
+    "Published nutrition comes from the restaurant or chain. Estimated nutrition is GSG's estimate from the dish description and can be wrong. Menus, prices and availability change.",
+  allergyNote:
+    "Not for allergies or medical diets: ask the restaurant about ingredients and allergens.",
 } as const;
 
 const INTERNAL =

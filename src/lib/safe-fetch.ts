@@ -49,6 +49,18 @@ export function isIP(value: string): 0 | 4 | 6 {
   return 0;
 }
 
+/**
+ * Nominatim usage policy: at most 1 request per second, identified, results cached.
+ * Every Nominatim call waits its turn here (per server instance; GSG's volume is low).
+ */
+let nominatimNext = 0;
+export async function nominatimTurn() {
+  const now = Date.now();
+  const at = Math.max(now, nominatimNext);
+  nominatimNext = at + 1100;
+  if (at > now) await new Promise((resolve) => setTimeout(resolve, at - now));
+}
+
 export const SAFE_FETCH_MAX_BYTES = 1_500_000;
 export const SAFE_FETCH_TIMEOUT_MS = 8_000;
 export const SAFE_FETCH_MAX_REDIRECTS = 3;

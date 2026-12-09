@@ -96,9 +96,8 @@ test("TST-Q-05 backpressure refuses low-priority work when the queue is full; cu
   assert.equal(await enqueue("bp-1", place("bp-1"), "prefetch"), "queued", "demand for an existing job is not refused");
 });
 
-test("TST-Q-06 a customer open is researched before prefetch and preload", async () => {
+test("TST-Q-06 a customer open is researched before prefetch", async () => {
   await reset();
-  await enqueue("pr-preload", place("pr-preload"), "preload");
   await enqueue("pr-prefetch", place("pr-prefetch"), "prefetch");
   await enqueue("pr-open", place("pr-open"), "open");
   assert.equal((await claim("w"))?.key, "pr-open");

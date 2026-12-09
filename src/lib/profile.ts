@@ -1,4 +1,10 @@
-import { isAvailableNow, isServableEvidence, type Order } from "./order.ts";
+import {
+  isAvailableNow,
+  isServableEvidence,
+  plateTotals,
+  strictPlate,
+  type Order,
+} from "./order.ts";
 import type { GoalId } from "./goals.ts";
 
 export type FuelProfile = {
@@ -29,12 +35,6 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
     profile: { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null },
   },
   {
-    id: "quick",
-    label: "Quick protein",
-    goal: "fast",
-    profile: { maxPrice: null, minProtein: 20, maxCalories: null, maxMinutes: 10 },
-  },
-  {
     id: "lean",
     label: "Lean fuel",
     goal: "calorie",
@@ -42,28 +42,22 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
   },
 ];
 
-function totals(order: Order) {
-  return order.lines.reduce(
-    (sum, line) => ({
-      cal: sum.cal + line.cal,
-      p: sum.p + line.p,
-      c: sum.c + line.c,
-      f: sum.f + line.f,
-    }),
-    { cal: 0, p: 0, c: 0, f: 0 },
-  );
-}
-
 /**
  * Whether a meal satisfies the customer's limits. Only meals confirmed for this
  * location can fit: unconfirmed chain listings never satisfy a filter (DEC-025).
+ * Nutritional limits use strictPlate: published values as printed, credible
+ * estimates with the 15% margin against the customer, nothing else (DEC-044).
+ * A time limit is met only by a sourced time; GSG has none yet, so it fits nothing.
  */
 export function fitsProfile(order: Order, profile: FuelProfile) {
   if (!isAvailableNow(order)) return false;
-  const food = totals(order);
-  if (food.p <= 0 || food.cal <= 0) return false;
-  if (profile.minProtein != null && food.p < profile.minProtein) return false;
-  if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
+  const nutritional = profile.minProtein != null || profile.maxCalories != null;
+  if (nutritional) {
+    const food = strictPlate(order);
+    if (!food || !food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return false;
+    if (profile.minProtein != null && food.p < profile.minProtein) return false;
+    if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
+  }
   if (
     profile.maxPrice != null &&
     (order.price == null || order.price <= 0 || order.price > profile.maxPrice)
@@ -74,6 +68,12 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
     if (!minutes || minutes > profile.maxMinutes) return false;
   }
   return true;
+}
+
+/** True when the meal fits the customer's nutritional limits only on GSG's estimate: shown as "Estimated match". */
+export function estimatedMatch(order: Order, profile: FuelProfile) {
+  if (profile.minProtein == null && profile.maxCalories == null) return false;
+  return Boolean(strictPlate(order)?.estimated) && fitsProfile(order, profile);
 }
 
 /**
@@ -90,6 +90,10 @@ export function smartAsk(order: Order, _lane: "lunch" | "quick" = "lunch") {
     say: `${title}.`,
     note: "Ordered as listed. No add-ons or changes are assumed.",
   };
+}
+
+function totals(order: Order) {
+  return plateTotals(order.lines);
 }
 
 export function fuelCombos(orders: Order[], profile: FuelProfile) {
@@ -112,7 +116,14 @@ export function fuelCombos(orders: Order[], profile: FuelProfile) {
       const price = priced ? pair.reduce((sum, item) => sum + (item.price ?? 0), 0) : null;
       if (protein < 35) continue;
       if (profile.maxPrice != null && (price == null || price > profile.maxPrice)) continue;
-      if (profile.maxCalories != null && calories > profile.maxCalories) continue;
+      if (profile.maxCalories != null) {
+        const strict = pair.map((item) => strictPlate(item));
+        if (
+          strict.some((plate) => !plate?.known.cal) ||
+          strict.reduce((sum, plate) => sum + (plate?.cal ?? 0), 0) > profile.maxCalories
+        )
+          continue;
+      }
       found.push({ titles: pair.map((item) => item.title), protein, calories, price });
     }
   }

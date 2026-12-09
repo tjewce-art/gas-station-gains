@@ -277,7 +277,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
       const known = await knownPlacesNear(lat, lng).catch(() => []);
       if (known.length) found = { places: known, provider: "none", error: "known places (live map unavailable)" };
     }
-    const picks = found.places.filter((p) => !p.menuSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
+    const picks = found.places.filter((p) => !p.chainSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
     const done = new Set(stored);
     const todo = picks.filter((p) => !done.has(`independent:${p.id}`)).slice(0, INDEPENDENT_BATCH);
     const results = [];

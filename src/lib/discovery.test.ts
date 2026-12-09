@@ -9,7 +9,7 @@ const el = (id: number, name: string, tags: Record<string, string>, dLat = 0.001
 test("TST-DISC-10 one query covers restaurants, cafés, delis, bakeries, grocery, convenience and fuel", () => {
   const q = unionQuery(O.lat, O.lng, 1600);
   for (const kind of ["restaurant", "cafe", "fast_food", "fuel", "convenience", "deli", "supermarket", "bakery"]) assert.ok(q.includes(kind), kind);
-  const places = placesFromElements([el(1, "Athena Diner", { amenity: "restaurant", cuisine: "greek" }), el(2, "Corner Cafe", { amenity: "cafe" }), el(3, "ShopRite", { shop: "supermarket" })], O.lat, O.lng, []);
+  const places = placesFromElements([el(1, "Athena Diner", { amenity: "restaurant", cuisine: "greek" }), el(2, "Corner Cafe", { amenity: "cafe" }), el(3, "ShopRite", { shop: "supermarket" })], O.lat, O.lng);
   assert.deepEqual(places.map((p) => [p.name, p.foodService]), [["Athena Diner", "kitchen"], ["Corner Cafe", "kitchen"], ["ShopRite", "packaged"]]);
 });
 
@@ -23,7 +23,6 @@ test("TST-DISC-11 one establishment mapped twice is merged; different places nea
     ],
     O.lat,
     O.lng,
-    [],
   );
   const wawas = places.filter((p) => p.name === "Wawa");
   assert.equal(wawas.length, 2, "the store 1.4 miles away is another place");

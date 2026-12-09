@@ -1,4 +1,5 @@
-import { safeFetchJson } from "./safe-fetch.ts";
+import { recognizedChain } from "./chains.ts";
+import { nominatimTurn, safeFetchJson } from "./safe-fetch.ts";
 
 const RADIUS_METERS = 9656;
 export const RADIUS_MILES = 6;
@@ -20,9 +21,8 @@ export type DiscoveredPlace = {
   cuisine?: string;
   kinds: string[];
   foodService: FoodService;
-  menuSlug?: string;
-  /** Background chain research jobs only: the third-party listing slug used to fill nutrition gaps. */
-  listingSlug?: string;
+  /** Recognized national chain (GSG's own brand list in chains.ts). Recognition never implies a menu. */
+  chainSlug?: string;
   mapsUrl: string;
 };
 
@@ -40,19 +40,6 @@ export type OsmElement = {
   center?: { lat?: number; lon?: number };
   tags?: Record<string, string>;
 };
-
-export type ChainHit = { slug: string; key: string };
-
-/** Exposed for state preloading: the chain listing index (shared per instance). */
-export async function chainListingIndex() {
-  try {
-    return await chainIndex();
-  } catch {
-    return [] as ChainHit[];
-  }
-}
-
-let chainCache: ChainHit[] | null = null;
 
 type ZipRow = [number, number, string, string];
 
@@ -97,7 +84,10 @@ export async function geocodePlace(
     if (row) return { lat: row[0], lng: row[1], label: `${row[2]}, ${row[3]} ${zip}` };
   }
   if (text.length < 3) return null;
+  const cacheKey = text.toLowerCase();
+  if (geocoded.has(cacheKey)) return geocoded.get(cacheKey) ?? null;
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(text)}`;
+  await nominatimTurn();
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0 (food lookup)" },
     signal: AbortSignal.timeout(8000),
@@ -107,9 +97,17 @@ export async function geocodePlace(
   const row = rows[0];
   const lat = Number(row?.lat);
   const lng = Number(row?.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return { lat, lng, label: row?.display_name || text };
+  const found =
+    Number.isFinite(lat) && Number.isFinite(lng)
+      ? { lat, lng, label: row?.display_name || text }
+      : null;
+  if (geocoded.size > 2000) geocoded.clear();
+  geocoded.set(cacheKey, found);
+  return found;
 }
+
+/** Nominatim answers are cached per instance (usage policy: cache results). */
+const geocoded = new Map<string, { lat: number; lng: number; label: string } | null>();
 
 export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: number) {
   const radius = 3958.8;
@@ -119,15 +117,6 @@ export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: num
   const lat2 = (bLat * Math.PI) / 180;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
-function chainKey(value: string) {
-  return value
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 function mapsUrl(lat: number, lng: number, name: string) {
@@ -258,8 +247,8 @@ async function overpass(
     return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
   };
   // Hedged: the next mirror starts only when the previous one fails or stalls, not all at once.
-  // A second pass retries after a short pause: public instances often fail for a few seconds at a time.
-  const plan = [...mirrors, ...mirrors.slice(0, 2)];
+  // Each public instance is asked at most once per ring (no retry pass; DEC-044, server usage policies).
+  const plan = [...mirrors];
   return new Promise((resolve) => {
     let pending = plan.length;
     let done = false;
@@ -326,34 +315,6 @@ export async function probeMirrors(lat: number, lng: number) {
     });
   }
   return out;
-}
-
-async function chainIndex(): Promise<ChainHit[]> {
-  if (chainCache) return chainCache;
-  const { ok, data } = await safeFetchJson<{ restaurants?: { name?: string; slug?: string }[] }>(
-    "https://healthyfastfood.org/api/v1/restaurants",
-    { timeoutMs: 8000 },
-  );
-  if (!ok || !data) return [];
-  chainCache = (data.restaurants ?? [])
-    .map((row) => ({ slug: row.slug ?? "", key: chainKey(row.name ?? "") }))
-    .filter((row) => row.slug && row.key.length >= 4)
-    .sort((a, b) => b.key.length - a.key.length);
-  return chainCache;
-}
-
-/**
- * Ties a place to a chain listing (CHN-04 identity, Phase 1 strictness):
- * the place name must equal the chain name, or the map's brand tag must.
- * "Wendy's Diner" no longer matches "Wendy's" unless the map's brand tag says Wendy's.
- */
-export function matchChain(name: string, brand: string, index: ChainHit[]) {
-  const nameKey = chainKey(name);
-  const brandKey = chainKey(brand);
-  for (const chain of index) {
-    if (nameKey === chain.key || (brandKey && brandKey === chain.key)) return chain.slug;
-  }
-  return undefined;
 }
 
 function consider(
@@ -424,12 +385,6 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
   const seen = new Set<string>();
   const places: DiscoveredPlace[] = [];
   let answered = false;
-  let chains: ChainHit[] = [];
-  try {
-    chains = await chainIndex();
-  } catch {
-    chains = [];
-  }
   // Each paid call reserves its estimated cost in the durable ledger first (FIN-03, FIN-07).
   // Without a durable database, or once the daily cap is reached, no paid call is made.
   const { reservePaidCall } = await import("./durable-limits.ts");
@@ -500,7 +455,7 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
             cuisine,
             kinds,
             foodService: foodServiceFor(kinds, cuisine),
-            menuSlug: matchChain(name, "", chains),
+            chainSlug: recognizedChain(name) ?? undefined,
           });
         }
       } catch {
@@ -577,7 +532,6 @@ export function placesFromElements(
   elements: OsmElement[],
   lat: number,
   lng: number,
-  chains: ChainHit[],
 ): DiscoveredPlace[] {
   const seen = new Set<string>();
   const places: DiscoveredPlace[] = [];
@@ -608,7 +562,7 @@ export function placesFromElements(
       cuisine,
       kinds,
       foodService: foodServiceFor(kinds, cuisine),
-      menuSlug: matchChain(name, tags.brand ?? "", chains),
+      chainSlug: recognizedChain(name, tags.brand ?? "") ?? undefined,
     });
   }
   return mergeDuplicates(places.sort((a, b) => a.miles - b.miles));
@@ -625,17 +579,10 @@ async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<Disc
       error: "The map search did not answer. No saved town was substituted.",
     };
   }
-  let chains: ChainHit[] = [];
-  try {
-    chains = await chainIndex();
-  } catch {
-    chains = [];
-  }
   const places = placesFromElements(
     rings.flatMap((r) => r.elements),
     lat,
     lng,
-    chains,
   );
   // The outer rings did not answer: nearby results are real but may be incomplete. Said, never hidden.
   const incomplete = !rings[rings.length - 1].answered;

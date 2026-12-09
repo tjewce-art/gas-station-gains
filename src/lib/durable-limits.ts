@@ -3,7 +3,7 @@
  *
  * - Rate limits: fixed one-minute windows counted in Postgres, so every server
  *   instance sees the same count. Used for actions that cause outbound work
- *   (search, town lookup, preload, research start), never for saved-menu reads,
+ *   (search, town lookup, research start), never for saved-menu reads,
  *   which must stay fast (OC-2).
  * - Paid spend: each paid call reserves its estimated cost against the daily
  *   cap **before** the call, in one atomic statement. Two instances can never
@@ -29,7 +29,6 @@ export function sharedLimits(): Record<string, SharedLimit> {
   return {
     search: { perMinute: envNumber("GSG_SHARED_SEARCH_PER_MIN", 30, 1) },
     town: { perMinute: envNumber("GSG_SHARED_TOWN_PER_MIN", 30, 1) },
-    preload: { perMinute: envNumber("GSG_SHARED_PRELOAD_PER_MIN", 10, 1) },
     research: { perMinute: envNumber("GSG_SHARED_RESEARCH_PER_MIN", 60, 1) },
   };
 }

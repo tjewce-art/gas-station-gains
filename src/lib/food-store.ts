@@ -28,7 +28,7 @@ import { locateStorePage } from "./store-directory";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dayKey, globalResearchPerMinute, hitWindow, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
-import { chainMenu, researchPlace, type MenuResearch } from "./menu-intel";
+import { researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
 import {
@@ -57,8 +57,8 @@ export function inlineBudgetMs() {
 export { ttlMs };
 
 /** The shared key for an establishment's menu: chain menus are shared by every location. */
-export function researchKey(place: Pick<DiscoveredPlace, "id" | "menuSlug">) {
-  return place.menuSlug ? `chain:${place.menuSlug}` : place.id;
+export function researchKey(place: Pick<DiscoveredPlace, "id">) {
+  return place.id;
 }
 
 type Row = {
@@ -185,7 +185,7 @@ const CHAIN_RETRY_AFTER_MS = 12 * 60 * 60 * 1000;
  */
 export async function scheduleChainResearch(
   slug: string,
-  place: Pick<DiscoveredPlace, "lat" | "lng" | "menuSlug" | "lane">,
+  place: Pick<DiscoveredPlace, "lat" | "lng" | "lane">,
   mode: JobMode = "prefetch",
   now = Date.now(),
 ) {
@@ -214,7 +214,6 @@ export async function scheduleChainResearch(
     website: menuCandidates(slug)[0],
     kinds: [],
     foodService: "kitchen",
-    listingSlug: place.menuSlug,
     mapsUrl: "",
   };
   const queued = await enqueue(key, job, mode);
@@ -302,10 +301,7 @@ async function runStoreJob(job: Job): Promise<MenuResearch> {
 async function runChainJob(job: Job): Promise<MenuResearch> {
   const slug = job.key.slice(CHAIN_JOB_PREFIX.length);
   const started = Date.now();
-  const listing = job.place.listingSlug
-    ? ((await chainMenu(job.place.listingSlug).catch(() => null))?.orders ?? [])
-    : [];
-  const outcome = await researchChainOfficial(slug, { listing });
+  const outcome = await researchChainOfficial(slug);
   recordMetric("chain_official_ms", Date.now() - started, {
     outcome: outcome.status === "saved" ? outcome.result.outcome : outcome.status,
   });

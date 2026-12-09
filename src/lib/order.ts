@@ -208,6 +208,48 @@ export function plateTotals(lines: Line[]): PlateTotals {
   return { ...total, known };
 }
 
+/** Customer-facing nutrition class (owner directive 2026-12-09): published, estimated or unknown. */
+export type NutritionClass = "published" | "estimated" | "unknown";
+
+/**
+ * Provisional screening margin for credible estimates against strict limits:
+ * a minimum must still pass with the estimate 15% lower, a maximum with it 15%
+ * higher. Not a validated accuracy guarantee (DEC-044).
+ */
+export const ESTIMATE_MARGIN = 0.15;
+
+export function nutritionClass(order: Pick<Order, "nutritionStatus" | "lines">): NutritionClass {
+  if (order.nutritionStatus === "published" && order.lines.some((line) => line.cal > 0))
+    return "published";
+  if (order.nutritionStatus === "estimated") return "estimated";
+  return "unknown";
+}
+
+/**
+ * The plate a strict nutritional limit is checked against, or null when it may
+ * not be checked at all. Published values as printed; credible estimates (the
+ * estimator matched a specific dish) shifted by the margin against the customer;
+ * limited-confidence estimates and unknown values never satisfy a strict limit.
+ */
+export function strictPlate(order: Order): (PlateTotals & { estimated: boolean }) | null {
+  const kind = nutritionClass(order);
+  if (kind === "unknown") return null;
+  const plate = plateTotals(order.lines);
+  if (kind === "published") return { ...plate, estimated: false };
+  if (order.nutritionLabel !== "Estimated nutrition") return null;
+  const down = 1 - ESTIMATE_MARGIN;
+  const up = 1 + ESTIMATE_MARGIN;
+  return {
+    ...plate,
+    p: plate.p * down,
+    fiber: plate.fiber * down,
+    cal: plate.cal * up,
+    c: plate.c * up,
+    f: plate.f * up,
+    estimated: true,
+  };
+}
+
 export const EVIDENCE_LABEL: Record<Evidence, string> = {
   OFFICIAL_ESTABLISHMENT: "From this restaurant's own menu",
   OFFICIAL_CHAIN_APPLICABLE: "From the chain's own published menu",

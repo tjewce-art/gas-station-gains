@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const seroval = require('seroval');
 const wrap = (result) => JSON.stringify(seroval.toCrossJSON({ result, error: undefined, context: {} }, {}));
-const place = (id, name, miles, lane, menuSlug) => ({ id, name, miles, lane, detail: 'test', lat: 39.74, lng: -104.99, kinds: ['fast_food'], foodService: 'kitchen', mapsUrl: 'https://maps.example/x', menuSlug, board: 'kitchen', guess: !menuSlug, website: 'https://example.com' });
+const place = (id, name, miles, lane, chainSlug) => ({ id, name, miles, lane, detail: 'test', lat: 39.74, lng: -104.99, kinds: ['fast_food'], foodService: 'kitchen', mapsUrl: 'https://maps.example/x', chainSlug, board: 'kitchen', guess: !chainSlug, website: 'https://example.com' });
 const order = (id, title, identity, evidence) => ({ id, intent: 'hungry', title, minutes: '5', lines: [{ name: title, cal: 500, p: 40, c: 30, f: 15, basis: 'menu' }], price: 9.5, note: '', evidence, sourceUrl: 'https://example.com/menu', identity, nutritionStatus: 'published' });
 const PLACES = [place('osm-node-a', 'Chain A', 0.4, 'quick', 'chain-a'), place('osm-node-b', 'Diner B', 0.8, 'lunch'), place('osm-node-c', 'Cafe C', 1.2, 'lunch')];
 (async () => {
