@@ -41,8 +41,18 @@ test("TST-STO-01 store URLs: directory paths and hosts, state and words; menu an
     null,
   );
   assert.ok(storeUrlInfo("https://www.chain.example/store/10452", "https://www.chain.example"));
-  assert.equal(storeUrlInfo("https://www.chain.example/locations/us/ak/", "https://www.chain.example"), null, "country + state index");
-  assert.equal(storeUrlInfo("https://www.chain.example/locations/us/ak/anchorage/1-main-st", "https://www.chain.example")?.state, "AK");
+  assert.equal(
+    storeUrlInfo("https://www.chain.example/locations/us/ak/", "https://www.chain.example"),
+    null,
+    "country + state index",
+  );
+  assert.equal(
+    storeUrlInfo(
+      "https://www.chain.example/locations/us/ak/anchorage/1-main-st",
+      "https://www.chain.example",
+    )?.state,
+    "AK",
+  );
 });
 
 test("TST-STO-02 directory from robots sitemaps (store sitemaps first, any host of the site), robots obeyed per host", async () => {
@@ -130,4 +140,8 @@ test("TST-STO-03 matching: state must agree; a page is this store only when its 
     false,
     "no coordinates and no address: not a match",
   );
+  const mcd = "https://www.chain.example/us/en-us/location/tn/murfreesboro/5205-veterans-parkway/39719.html";
+  assert.equal(storePageMatches("<div id=app></div>", { lat: 0, lng: 0, address: "5205 Veterans Parkway" }, mcd).method, "address", "the official URL states the address");
+  assert.equal(storePageMatches("<div id=app></div>", { lat: 0, lng: 0, address: "5250 Veterans Parkway" }, mcd).match, false);
+  assert.equal(storePageMatches("<p>12 N Main St</p>", { lat: 0, lng: 0, address: "12 North Main Street" }).method, "address");
 });

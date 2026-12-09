@@ -99,7 +99,7 @@ export async function locateStorePage(
   options: {
     fetcher?: Fetcher;
     now?: number;
-    where?: { state: string | null; town: string };
+    where?: { state: string | null; town: string; street?: string };
     maxPages?: number;
   } = {},
 ): Promise<{ url: string; method: "geo" | "address" } | { url: null; reason: string }> {
@@ -115,9 +115,9 @@ export async function locateStorePage(
   const where =
     options.where ??
     (await (async () => {
-      const { placeWhere } = await import("./source-discovery.ts");
-      const w = await placeWhere(place.lat, place.lng, place.detail ?? "");
-      return { state: stateCode(w.state), town: w.town };
+      const { placeAddress } = await import("./source-discovery.ts");
+      const w = await placeAddress(place.lat, place.lng);
+      return { state: stateCode(w.state), town: w.town, street: w.street ?? undefined };
     })());
   if (!where.state) return { url: null, reason: "state_unknown" };
   const rows = await sql.query<{ url: string; state: string | null; tokens: string }>(
@@ -125,7 +125,7 @@ export async function locateStorePage(
     [slug, where.state],
   );
   if (rows.length === 0) return { url: null, reason: "no_store_pages" };
-  const address = place.detail && /\d/.test(place.detail) ? place.detail : undefined;
+  const address = place.detail && /\d/.test(place.detail) ? place.detail : where.street;
   const ranked = rankStoreUrls(
     rows.map((r) => ({ url: r.url, state: r.state, tokens: r.tokens ? r.tokens.split(" ") : [] })),
     { state: where.state, town: where.town, address },
@@ -138,7 +138,11 @@ export async function locateStorePage(
     if (!(await robotsAllow(candidate.url, fetcher, options.now))) continue;
     const page = await fetcher(candidate.url);
     if (!page || page.status >= 400 || !page.text) continue;
-    const verdict = storePageMatches(page.text, { lat: place.lat, lng: place.lng, address });
+    const verdict = storePageMatches(
+      page.text,
+      { lat: place.lat, lng: place.lng, address },
+      candidate.url,
+    );
     const geo = storePageFacts(page.text).geo;
     await sql.query(
       `update gsg_chain_store_page set lat = $3, lng = $4, checked_at = $5,

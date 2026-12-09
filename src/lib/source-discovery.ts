@@ -16,12 +16,15 @@ const DENIED =
   /(^|\.)(tripadvisor\.[a-z.]+|yelp\.[a-z.]+|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|wikipedia\.org|mapquest\.com|foursquare\.com|yellowpages\.com|zomato\.com|allmenus\.com|sirved\.com|menuism\.com|menupages\.com|menuweb\.menu|unilocal\.net|restaurantji\.com|menuwithprice\.com|fastfoodmenuprices\.com|roostcafeandbistro\.com|tangeroutlet\.com|google\.[a-z.]+|bing\.com|duckduckgo\.com|opentable\.com|zmenu\.com|menu-world\.com|grubhub\.com|seamless\.com|postmates\.com|slicelife\.com|beyondmenu\.com|menufy\.com\/directory|healthyfastfood\.org)$/i;
 
 /** Third-party marketplaces: a listing there is secondary evidence even when linked by the restaurant. */
-const MARKETPLACE = /(^|\.)(doordash\.com|ubereats\.com|grubhub\.com|seamless\.com|postmates\.com|slicelife\.com|caviar\.com)$/i;
+const MARKETPLACE =
+  /(^|\.)(doordash\.com|ubereats\.com|grubhub\.com|seamless\.com|postmates\.com|slicelife\.com|caviar\.com)$/i;
 
 /** The restaurant's own ordering systems (accounts the business controls). */
-const OWN_ORDERING = /(^|\.)(toasttab\.com|chownow\.com|square\.site|squareup\.com|olo\.com|clover\.com|menufy\.com|spoton\.com|popmenu\.com|bentobox\.com|order\.online|orderexperience\.net|hungerrush\.com|owner\.com)$/i;
+const OWN_ORDERING =
+  /(^|\.)(toasttab\.com|chownow\.com|square\.site|squareup\.com|olo\.com|clover\.com|menufy\.com|spoton\.com|popmenu\.com|bentobox\.com|order\.online|orderexperience\.net|hungerrush\.com|owner\.com)$/i;
 
-const GENERIC = /^(restaurant|restaurants|grill|cafe|diner|kitchen|pizza|pizzeria|deli|house|street|food|foods|chicken|burger|burgers|bar|the|and|bagel|bagels|cafe|market|express|shop|place|eatery|co|inc|llc|of|ny|nyc)$/i;
+const GENERIC =
+  /^(restaurant|restaurants|grill|cafe|diner|kitchen|pizza|pizzeria|deli|house|street|food|foods|chicken|burger|burgers|bar|the|and|bagel|bagels|cafe|market|express|shop|place|eatery|co|inc|llc|of|ny|nyc)$/i;
 
 function hostOf(url: string) {
   try {
@@ -99,10 +102,21 @@ export function pageShowsLocality(text: string, place: PlaceIdentity) {
     if (flat.includes(phone) || flat.includes(phone.slice(-7))) return true;
   }
   const hay = text.toLowerCase();
-  const street = place.detail.match(/^(\d+[a-z]?)\s+([a-z0-9 .]+?)(?:\s+(?:st|street|ave|avenue|rd|road|blvd|hwy|highway|ln|lane|dr|drive|pl|place|pkwy|way|tpke|turnpike)\b|$)/i);
-  if (street && hay.includes(street[1].toLowerCase()) && hay.includes(street[2].trim().split(" ")[0].toLowerCase())) return true;
+  const street = place.detail.match(
+    /^(\d+[a-z]?)\s+([a-z0-9 .]+?)(?:\s+(?:st|street|ave|avenue|rd|road|blvd|hwy|highway|ln|lane|dr|drive|pl|place|pkwy|way|tpke|turnpike)\b|$)/i,
+  );
+  if (
+    street &&
+    hay.includes(street[1].toLowerCase()) &&
+    hay.includes(street[2].trim().split(" ")[0].toLowerCase())
+  )
+    return true;
   const town = (place.town ?? "").trim().toLowerCase();
-  if (town.length >= 3 && new RegExp(`\\b${town.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(hay)) return true;
+  if (
+    town.length >= 3 &&
+    new RegExp(`\\b${town.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(hay)
+  )
+    return true;
   return false;
 }
 
@@ -110,14 +124,21 @@ export function pageShowsLocality(text: string, place: PlaceIdentity) {
  * Decides how (and whether) a fetched page is tied to the establishment.
  * `linkedFromOfficial` is true only for pages linked from a page already verified as official.
  */
-export function verifyIdentity(url: string, html: string, place: PlaceIdentity, linkedFromOfficial = false): IdentityMethod | null {
+export function verifyIdentity(
+  url: string,
+  html: string,
+  place: PlaceIdentity,
+  linkedFromOfficial = false,
+): IdentityMethod | null {
   if (!screenUrl(url)) return null;
   if (sameSite(url, place.website) && !deniedHost(url)) return "official-domain";
   if (DENIED.test(hostOf(url)) && !MARKETPLACE.test(hostOf(url))) return null;
   const text = pageText(html);
   if (!pageNamesBusiness(text, place.name)) return null;
-  if (linkedFromOfficial && (isOwnOrdering(url) || isMarketplace(url) || /\.pdf(\?|$)/i.test(url))) return "linked-from-official";
-  if (MARKETPLACE.test(hostOf(url))) return pageShowsLocality(text, place) ? "name-and-locality" : null;
+  if (linkedFromOfficial && (isOwnOrdering(url) || isMarketplace(url) || /\.pdf(\?|$)/i.test(url)))
+    return "linked-from-official";
+  if (MARKETPLACE.test(hostOf(url)))
+    return pageShowsLocality(text, place) ? "name-and-locality" : null;
   return pageShowsLocality(text, place) ? "name-and-locality" : null;
 }
 
@@ -130,12 +151,18 @@ export async function placeWhere(lat: number, lng: number, detail: string) {
   const saved = towns.get(key);
   if (saved) return saved;
   try {
-    const { data } = await safeFetchJson<{ address?: { town?: string; village?: string; city?: string; hamlet?: string; state?: string } }>(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-      { timeoutMs: 6000 },
-    );
+    const { data } = await safeFetchJson<{
+      address?: { town?: string; village?: string; city?: string; hamlet?: string; state?: string };
+    }>(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, {
+      timeoutMs: 6000,
+    });
     const where = {
-      town: data?.address?.city || data?.address?.town || data?.address?.village || data?.address?.hamlet || "",
+      town:
+        data?.address?.city ||
+        data?.address?.town ||
+        data?.address?.village ||
+        data?.address?.hamlet ||
+        "",
       state: data?.address?.state || tagged?.[1] || "",
     };
     towns.set(key, where);
@@ -148,11 +175,19 @@ export async function placeWhere(lat: number, lng: number, detail: string) {
 }
 
 /** Search for the establishment's own menu pages. Results are candidates only; each must pass verifyIdentity. */
-export async function discoverMenuUrls(place: { name: string; detail: string; lat: number; lng: number }) {
+export async function discoverMenuUrls(place: {
+  name: string;
+  detail: string;
+  lat: number;
+  lng: number;
+}) {
   const where = await placeWhere(place.lat, place.lng, place.detail);
   const query = `"${place.name}" ${where.town} ${where.state} menu`.replace(/\s+/g, " ").trim();
   try {
-    const response = await safeFetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { timeoutMs: 6000 });
+    const response = await safeFetch(
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
+      { timeoutMs: 6000 },
+    );
     const urls = [...response.text.matchAll(/uddg=([^&"]+)/g)]
       .map((match) => {
         try {
@@ -162,8 +197,54 @@ export async function discoverMenuUrls(place: { name: string; detail: string; la
         }
       })
       .filter((url) => screenUrl(url) && (hostHintsName(url, place.name) || isOwnOrdering(url)));
-    return { urls: [...new Set(urls)].slice(0, 4), town: where.town, state: where.state, status: response.status, query };
+    return {
+      urls: [...new Set(urls)].slice(0, 4),
+      town: where.town,
+      state: where.state,
+      status: response.status,
+      query,
+    };
   } catch {
     return { urls: [] as string[], town: where.town, state: where.state, status: 0, query };
   }
+}
+
+const addresses = new Map<string, { town: string; state: string; street: string | null }>();
+
+/**
+ * Street address at exact coordinates (store matching only; never shown). Cached
+ * per ~1 m position, unlike placeWhere's town-level cache, so one place's street
+ * is never reused for another.
+ */
+export async function placeAddress(lat: number, lng: number) {
+  const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const saved = addresses.get(key);
+  if (saved) return saved;
+  let found = { town: "", state: "", street: null as string | null };
+  try {
+    const { data } = await safeFetchJson<{
+      address?: {
+        town?: string;
+        village?: string;
+        city?: string;
+        hamlet?: string;
+        state?: string;
+        house_number?: string;
+        road?: string;
+      };
+    }>(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=18`, {
+      timeoutMs: 6000,
+    });
+    const a = data?.address;
+    found = {
+      town: a?.city || a?.town || a?.village || a?.hamlet || "",
+      state: a?.state || "",
+      street: a?.house_number && a?.road ? `${a.house_number} ${a.road}` : null,
+    };
+  } catch {
+    /* unknown */
+  }
+  if (addresses.size > 5000) addresses.clear();
+  addresses.set(key, found);
+  return found;
 }

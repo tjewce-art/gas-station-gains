@@ -48,7 +48,9 @@ export function storeUrlInfo(url: string, site: string): StoreUrl | null {
   const root = segs.findIndex((s) => LOCATION_SEGMENT.test(s));
   if (!hostIsDirectory && root < 0) return null;
   // A leading country or locale segment ("/locations/us/ak/") is not part of the store's place.
-  const rest = (hostIsDirectory ? segs : segs.slice(root + 1)).filter((x, i) => !(i === 0 && /^(us|usa|en-us|united-states)$/.test(x)));
+  const rest = (hostIsDirectory ? segs : segs.slice(root + 1)).filter(
+    (x, i) => !(i === 0 && /^(us|usa|en-us|united-states)$/.test(x)),
+  );
   // A state on its own is a directory index, not a store.
   if (rest.length === 1 && (/^[a-z]{2}$/.test(rest[0]) || STATE_NAMES.test(rest[0]))) return null;
   // A store page sits below the directory root and names something specific
@@ -230,12 +232,14 @@ export const STORE_MATCH_MILES = 0.25;
 
 /**
  * Whether an official store page is this location's page: its coordinates are
- * within STORE_MATCH_MILES, or (no coordinates) it shows the same house number and
- * street name. Anything else is not a match.
+ * within STORE_MATCH_MILES, or (no coordinates) the page or its official URL shows
+ * the same house number and street name as the location's own address. Anything
+ * else is not a match.
  */
 export function storePageMatches(
   html: string,
   place: { lat: number; lng: number; address?: string },
+  pageUrl?: string,
 ): { match: boolean; method: "geo" | "address" | null; miles: number | null } {
   const facts = storePageFacts(html);
   if (facts.geo) {
@@ -248,12 +252,26 @@ export function storePageMatches(
   }
   const address = words(place.address ?? "");
   const house = address.find((w) => /^\d+$/.test(w));
-  const street = address.filter((w) => !/^\d+$/.test(w) && w.length > 3);
-  const text = ` ${facts.text.toLowerCase()} `;
-  const ok = Boolean(
-    house &&
-    street.length &&
-    new RegExp(`\\b${house}\\s+(?:[nsew]\\.?\\s+)?${street[0]}\\b`).test(text),
+  // The first distinctive street word: not a direction, not a street type.
+  const street = address.find(
+    (w) =>
+      !/^\d+$/.test(w) &&
+      w.length > 2 &&
+      !/^(north|south|east|west|old|new|the|street|avenue|road|drive|lane|boulevard|highway|route|parkway|pike)$/.test(
+        w,
+      ),
   );
+  if (!house || !street) return { match: false, method: null, miles: null };
+  const text = ` ${facts.text.toLowerCase()} `;
+  const inText = new RegExp(`\\b${house}\\s+(?:[a-z]{1,5}\\.?\\s+)?${street}\\b`).test(text);
+  // The chain's own URL for the page may state the address ("/5205-veterans-parkway/").
+  let slug = "";
+  try {
+    slug = pageUrl ? ` ${words(new URL(pageUrl).pathname).join(" ")} ` : "";
+  } catch {
+    slug = "";
+  }
+  const inUrl = new RegExp(` ${house} (?:[a-z]{1,5} )?${street} `).test(slug);
+  const ok = inText || inUrl;
   return { match: ok, method: ok ? "address" : null, miles: null };
 }
