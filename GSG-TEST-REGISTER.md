@@ -310,6 +310,10 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-ENG-17 | Ingredient components are not menu items | RES-ENG-03 | PASS 2026-12-09 |
 | TST-ENG-18 | Lists nested inside an item (ingredients, modifiers, sizes, combo parts), section lists that include the page itself, and the menu index's section links are not menu items | RES-ENG-03 | PASS 2026-12-09 |
 | TST-ENG-19 | Pipeline: names-only section links repeated on three or more pages of the site are navigation, not items | RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-20 | Catering and group orders (people counts, serves/feeds, pans, party packs, dozens) are not meals | RES-ENG-03 | PASS 2026-12-09 |
+| TST-IND-01 | Engine items become orders: published nutrition kept, unprinted values unknown, no invented price, estimates never labelled published | RES-ENG-01, NUT-01 | PASS 2026-12-09 |
+| TST-IND-02 | Own-site finder: guessed domain needs name AND phone or street; town alone, unnamed pages and unverifiable places refused | INT-18 | PASS 2026-12-09 |
+| TST-IND-03 | Own-site finder without phone or street: name AND town AND whole-word road from the coordinates | INT-18 | PASS 2026-12-09 |
 | TST-CHN-31 | Saved menu failing current validation is retired; valid menu survives failed research | RES-ENG-07 | PASS 2026-12-09 |
 | TST-STO-01 | Store URLs: directory paths and hosts, state, index pages excluded | RES-ENG-08 | PASS 2026-12-09 |
 | TST-STO-02 | Directory from robots sitemaps, store sitemaps first, robots per host | RES-ENG-08, RES-ENG-06 | PASS 2026-12-09 |

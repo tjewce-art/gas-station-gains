@@ -235,6 +235,12 @@ export async function adminBenchmarkRunResponse(request: Request) {
     // A new run reads the map fresh once; later batches of the same run reuse that answer.
     let found = await discover(lat, lng, { fresh: body.fresh === true && stored.length === 0 });
     if (found.places.length === 0 && body.fresh === true) found = await discover(lat, lng);
+    // Live map unavailable: measure the places GSG already found near this point (labelled in the result).
+    if (found.places.length === 0) {
+      const { knownPlacesNear } = await import("../place-registry");
+      const known = await knownPlacesNear(lat, lng).catch(() => []);
+      if (known.length) found = { places: known, provider: "none", error: "known places (live map unavailable)" };
+    }
     const picks = found.places.filter((p) => !p.menuSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
     const done = new Set(stored);
     const todo = picks.filter((p) => !done.has(`independent:${p.id}`)).slice(0, INDEPENDENT_BATCH);
@@ -262,7 +268,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
       log(`independent:${place.id}`, String(research.evidence), result.ms);
     }
     const measured = stored.length + results.length;
-    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovered: found.places.length, results });
+    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovered: found.places.length, discoveryNote: found.error ?? null, results });
   }
 
   const { safeFetch } = await import("../safe-fetch");
