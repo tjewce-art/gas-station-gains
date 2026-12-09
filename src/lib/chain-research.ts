@@ -394,12 +394,13 @@ export async function probeStoreDirectory(slug: string, options: { fetcher?: Fet
     const page = await fetcher(url);
     return page ? { ...page, ms: Date.now() - t } : null;
   };
-  const dir = await storeDirectory(`https://www.${domains[0]}/`, engineFetcher, { timeBudgetMs: 18_000 });
+  const dir = await storeDirectory(`https://www.${domains[0]}/`, engineFetcher, { timeBudgetMs: 15_000, maxSitemaps: 5 });
   const menu = await currentChainMenu(slug).catch(() => null);
   const chainKeys = new Set((menu?.items ?? []).map((i) => i.rule.itemKey));
   const picks = dir.urls.length ? [dir.urls[0], dir.urls[Math.floor(dir.urls.length / 2)]].filter((u, i, a) => a.indexOf(u) === i) : [];
   const samples = [];
   for (const u of picks) {
+    if (Date.now() - started > 25_000) break;
     if (!(await robotsAllow(u.url, fetcher))) {
       samples.push({ url: u.url, status: "robots" as const });
       continue;

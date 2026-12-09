@@ -234,7 +234,16 @@ export async function adminBenchmarkRunResponse(request: Request) {
     const { probeStoreDirectory } = await import("../chain-research");
     const done = new Set(stored.map((x) => x.replace(/^stores:/, "")));
     const todo = bench.BENCHMARK_CHAINS.filter((c) => !done.has(c)).slice(0, ENGINE_BATCH);
-    const results = await Promise.all(todo.map((slug) => probeStoreDirectory(slug, { fetcher }).catch((e) => ({ chain: slug, status: "error", error: String(e).slice(0, 160) }))));
+    const probe = async (slug: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<{ chain: string; status: string }>((resolve) => {
+        timer = setTimeout(() => resolve({ chain: slug, status: "deadline" }), CHAIN_DEADLINE_MS);
+      });
+      const r = await Promise.race([probeStoreDirectory(slug, { fetcher }).catch((e) => ({ chain: slug, status: "error", error: String(e).slice(0, 160) })), late]);
+      clearTimeout(timer);
+      return r;
+    };
+    const results = await Promise.all(todo.map(probe));
     for (const r of results) {
       await storeResult(runId, `stores:${r.chain}`, "stores", r);
       log(`stores:${r.chain}`, String(r.status), "ms" in r ? (r.ms as number) : 0);
