@@ -214,6 +214,13 @@ function collectionScore(rows: Record<string, unknown>[]) {
   if (rows.length < 3) return 0;
   // Lists of categories (each holding its own items) are walked into, not taken as items.
   if (rows.filter(isContainer).length > rows.length / 2) return 0;
+  // A list of headings: no member has a price or nutrition, and most names read like categories.
+  const bare = rows.every((r) => priceOf(r) == null && !hasNutrients(nutrientsOf(r)));
+  if (bare) {
+    const named = rows.map(nameOf).filter((n): n is string => Boolean(n));
+    const headings = named.filter((n) => /\b(menus?)$/i.test(n) || (n.split(/\s+/).length <= 3 && /[a-z]s$/i.test(n) && !/\d|,|&/.test(n)));
+    if (named.length && headings.length / named.length >= 0.6) return 0;
+  }
   let named = 0;
   let signal = 0;
   let nutrition = 0;

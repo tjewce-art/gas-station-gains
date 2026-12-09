@@ -8,7 +8,7 @@
  * every page → validation → nutrition merged by item name. Robots.txt and bot
  * checks are obeyed; nothing is bypassed and nothing is invented.
  */
-import { extractDishes, pageText } from "../../menu-extract.ts";
+import { extractDishes, FOOD, pageText } from "../../menu-extract.ts";
 import { pathAllowed, robotsRules } from "../../robots.ts";
 import {
   type Candidate,
@@ -138,7 +138,10 @@ export function extractPage(
   }
   const structured = structuredItems(text);
   for (const b of structured.blocks) methods[b.method] = (methods[b.method] ?? 0) + b.items;
-  const html: EngineItem[] = extractDishes(text).map((d) => ({
+  // Running-text matches ("$" near words) are weak: kept only when the name itself is food.
+  const html: EngineItem[] = extractDishes(text)
+    .filter((d) => d.via !== "text" || FOOD.test(d.name))
+    .map((d) => ({
     name: d.name,
     price: d.price,
     nutrition: null,

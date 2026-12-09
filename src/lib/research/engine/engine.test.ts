@@ -141,3 +141,16 @@ test("TST-ENG-08 pipeline: robots.txt, blocked sites and JS shells are classifie
   assert.equal(r4.stages.validated, false);
   assert.ok(["javascript_only", "no_items"].includes(String(r4.failure)));
 });
+
+test("TST-ENG-10 accuracy: promotion copy, headings and sizes are not items; real items without prices are", () => {
+  const item = (name: string, extra: Partial<{ price: number; nutrition: true }> = {}) => ({ name, price: extra.price ?? null, nutrition: extra.nutrition ? { cal: 300, p: 20, c: null, f: null, fiber: null, sodium: null } : null, category: null, description: null, via: "html" as const });
+  const junk = ["Start your morning with a", "Earn 1 point per spent.", "Max reward is", "Meet NEW Chicken Tinga", "Get a Free Roller Grill Item", "Roller Grill Menu", "Small Cup 20 oz.", "Best Sellers", "Member Exclusives", "Zero Proof Mocktails", "Smoothies", "Breakfast Hoagies", "Get OFF your first 7NOW® Delivery order", "Learn More Get"];
+  const real = ["French Fries", "Chicken Nuggets", "Nathan's Beef Hot Dog", "Sausage, Egg & Cheese Croissant", "Jr Bacon Cheeseburger", "Mozzarella Sticks"];
+  const v = validateItems([...junk, ...real].map((n) => item(n)));
+  assert.deepEqual(v.valid.map((i) => i.name).sort(), [...real].sort());
+  // A heading-like name with its own published nutrition is a real item (e.g. "Hash Browns").
+  assert.equal(validateItems([item("Hash Browns", { nutrition: true }), item("Tacos"), item("Crunchy Taco", { price: 1.99 }), item("Bean Burrito", { price: 2.49 })]).valid.length, 3);
+  // A data list made only of category headings is not taken as items.
+  const categories = { categories: ["Tacos", "Burritos", "Specialties", "Best Sellers", "Cantina Menu"].map((name, i) => ({ id: i, name, slug: name.toLowerCase(), image: "x.png" })) };
+  assert.equal(itemsFromData(categories, "next_data").length, 0);
+});
