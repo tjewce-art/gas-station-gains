@@ -246,7 +246,7 @@ function rawsFromEngine(research: SiteResearch): { raws: RawItem[]; sourceOf: Ma
       price: item.price,
       context: [item.name, item.description ?? "", item.category ?? "", page ? contextFor(page.text, item.name) : ""].join(" "),
       nutrition: n && (n.cal != null || n.p != null) ? { cal: n.cal, p: n.p, c: n.c, f: n.f, fiber: n.fiber } : null,
-      structured: item.via !== "html",
+      structured: item.via !== "html" && item.via !== "item_links",
     };
     raws.push(raw);
     sourceOf.set(raw, page?.url ?? research.menuSources[0] ?? research.site);

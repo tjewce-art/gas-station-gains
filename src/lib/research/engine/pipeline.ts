@@ -20,6 +20,7 @@ import {
   sitemapCandidates,
   sitemapLocs,
 } from "./discover.ts";
+import { linkedItems } from "./links.ts";
 import { nutritionRows, pdfLines } from "./pdf.ts";
 import {
   dataShape,
@@ -152,8 +153,10 @@ export function extractPage(
       via: "html" as const,
     }));
   methods.html = html.length;
+  const linked = linkedItems(text, url);
+  if (linked.length) methods.item_links = linked.length;
   const byName = new Map<string, EngineItem>();
-  for (const item of [...structured.items, ...html]) {
+  for (const item of [...structured.items, ...html, ...linked]) {
     const k = key(item.name);
     if (!byName.has(k)) byName.set(k, item);
   }
@@ -178,6 +181,9 @@ function dominant(items: EngineItem[]): ExtractMethod | null {
   for (const i of items) counts.set(i.via, (counts.get(i.via) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
+
+/** A page that sends us to a sign-in form is behind an access control. */
+const SIGN_IN = /\/(log-?in|sign-?in|signin|account\/(log|sign)|auth|sso)(\/|\.|$)/i;
 
 /** robots.txt is small; a slow answer is treated as no answer. */
 export const ROBOTS_TIMEOUT_MS = 6_000;
@@ -517,6 +523,12 @@ export async function researchSite(
           if (!fetched) attempt.reason = "no response";
           else if (fetched.status === 404 || fetched.status === 410) attempt.outcome = "not_found";
           else if (
+            SIGN_IN.test(new URL(fetched.url).pathname) &&
+            !SIGN_IN.test(new URL(cand.url).pathname)
+          ) {
+            attempt.outcome = "blocked";
+            attempt.reason = "redirected to sign-in (not bypassed)";
+          } else if (
             fetched.status === 401 ||
             fetched.status === 403 ||
             fetched.status === 429 ||

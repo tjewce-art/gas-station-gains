@@ -265,7 +265,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
       menuSources: research?.menuSources.slice(0, 4) ?? [],
       nutritionSources: research?.nutritionSources.slice(0, 4) ?? [],
       ms: Date.now() - started,
-      attempts: (research?.attempts ?? []).slice(0, 16).map((a) => ({ url: a.finalUrl ?? a.url, outcome: a.outcome, status: a.status, ms: a.ms, methods: a.methods as Record<string, number>, valid: a.valid })),
+      attempts: (research?.attempts ?? []).slice(0, 16).map((a) => ({ url: a.finalUrl ?? a.url, outcome: a.outcome, status: a.status, ms: a.ms, methods: a.methods as Record<string, number>, valid: a.valid, ...(a.reason ? { reason: a.reason.slice(0, 120) } : {}), ...(a.sample ? { sample: a.sample } : {}) })),
       candidates: research?.candidates.slice(0, 10) ?? [],
       sample: items.slice(0, 10).map((i) => ({ name: i.name, nutrition: Boolean(i.nutrition), price: i.price != null, via: i.via })),
       diagnostics: bench.capJson(research?.diagnostics ?? null, 6000),

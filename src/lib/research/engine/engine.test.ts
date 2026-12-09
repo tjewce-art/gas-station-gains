@@ -9,6 +9,7 @@ import {
   sitemapCandidates,
   sitemapLocs,
 } from "./discover.ts";
+import { linkedItems, slugMatches } from "./links.ts";
 import { headerColumns, nutritionRows, pdfLines } from "./pdf.ts";
 import { researchSite, type Fetched } from "./pipeline.ts";
 import { embeddedBlocks, itemsFromData, nutrientsOf, structuredItems } from "./structured.ts";
@@ -512,4 +513,71 @@ test("TST-ENG-13 pipeline: stalled fetches end within the budget; unanswered rob
       "nothing else is fetched (RFC 9309: assume disallow)",
     );
   }
+});
+
+test("TST-ENG-14 item-link grids: links named after their own pages are items; navigation and sign-in walls are not", async () => {
+  const grid = `<nav><a href="/menu/breakfast">Breakfast</a><a href="/menu/burgers">Burgers</a><a href="/menu/drinks">Drinks</a><a href="/menu/desserts">Desserts</a></nav>
+    <a href="/us/product/big-mac.html"><img alt="x"><span>Big Mac®</span></a>
+    <a href="/us/product/quarter-pounder-with-cheese.html">Quarter Pounder® with Cheese</a>
+    <a href="/us/product/chicken-mcnuggets-10-piece.html">10 piece Chicken McNuggets®</a>
+    <a href="/us/product/filet-o-fish.html">Filet-O-Fish®</a>
+    <a href="/us/product/mcchicken.html">McChicken®</a>
+    <a href="/us/careers/apply.html">Join our team</a>`;
+  const items = linkedItems(grid, "https://www.burgers.example/us/full-menu/burgers.html");
+  assert.deepEqual(
+    items.map((i) => i.name),
+    [
+      "Big Mac",
+      "Quarter Pounder with Cheese",
+      "10 piece Chicken McNuggets",
+      "Filet-O-Fish",
+      "McChicken",
+    ],
+  );
+  assert.ok(
+    items.every((i) => i.price === null && i.nutrition === null && i.category === "burgers"),
+    "names only, nothing inferred",
+  );
+  assert.equal(
+    linkedItems(
+      grid
+        .replace(/<a href="\/us\/product\/mc[^<]+<\/a>/g, "")
+        .replace(/<a href="\/us\/product\/filet[^<]+<\/a>/g, ""),
+      "https://www.burgers.example/us/full-menu/burgers.html",
+    ).length,
+    0,
+    "fewer than four links is not a menu grid",
+  );
+  assert.ok(
+    slugMatches("Chick-fil-A® Chicken Sandwich", "chick-fil-a-chicken-sandwich") &&
+      !slugMatches("Order now", "big-mac"),
+  );
+
+  const calls: string[] = [];
+  const wall = async (url: string): Promise<Fetched> => {
+    calls.push(url);
+    if (url.endsWith("/robots.txt")) return { url, status: 200, text: "User-agent: *\n", ms: 1 };
+    if (url === "https://coffee.example/")
+      return {
+        url,
+        status: 200,
+        text: "<a href='/menu'>Menu</a>",
+        contentType: "text/html",
+        ms: 1,
+      };
+    return {
+      url: "https://coffee.example/account/signin?returnUrl=%2Fmenu",
+      status: 200,
+      text: "<form>Sign in</form>",
+      contentType: "text/html",
+      ms: 1,
+    };
+  };
+  const r = await researchSite("https://coffee.example/", { fetcher: wall });
+  assert.equal(
+    r.failure,
+    "blocked",
+    "a sign-in wall is an access control, reported and not bypassed",
+  );
+  assert.ok(r.attempts.some((a) => a.reason === "redirected to sign-in (not bypassed)"));
 });
