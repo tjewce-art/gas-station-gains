@@ -7,14 +7,16 @@ Active document 2 of 4. What the product does now and must keep doing. The detai
 - Within 6 miles (straight line) of GPS, a ZIP code or a town.
 - Each place shows its name, approximate distance ("about X mi (straight line)"), address, phone and website when known.
 - Two lanes: Quick Stop (gas stations, convenience stores, coffee, quick counters) and Lunch (restaurants).
-- Source today: OpenStreetMap through public Overpass mirrors, with labelled known-places fallback when mirrors fail. Attribution "© OpenStreetMap contributors" in the footer.
+- Source inside a covered region (New York, Cycle 2): GSG's own directory of Overture Maps places (DEC-047), queried with a (lat, lng) index; permanently closed places are never shown. Near a state line the map is also asked, for at most 3 seconds, with an honest note if it does not answer.
+- Source elsewhere: OpenStreetMap through public Overpass mirrors, with labelled known-places fallback when mirrors fail.
+- Attribution: footer credits OpenStreetMap (ODbL) and Overture Maps Foundation with its sources; full notices at `/attribution.html`.
 - No navigation, driving, preparation or waiting times, and no time budgets (DEC-045). Opening hours and meal availability (breakfast, late night) remain where stated.
 
 ## 2. Research (one cascading researcher)
 
 1. Recognized chain → the chain's official menu, served at verified stores with an availability note (DEC-040).
 2. Saved menu for this place (14 days; misses 6 hours).
-3. Saved menu of another place with the same website, the same name and within 25 miles (Cycle 1). A shared domain alone is never enough.
+3. Saved menu of another place only when that menu page applies to both: same website, same name, within 25 miles, and not a location, store-selection, ordering or session-specific page (DEC-047). Proximity, name or domain alone is never enough. A directory record linked to a map record (unique same-name match within 100 m) uses that record's menu.
 4. Otherwise one background job: the place's own website and pages it links to (own ordering pages, PDFs). Marketplaces, search-engine scraping and third-party menu listings are not sources.
 
 Research runs once and is reused by every later customer. Client prefetch of nearby places is bounded.
@@ -26,11 +28,12 @@ Research runs once and is reused by every later customer. Client prefetch of nea
 - Strict customer limits (minimum protein, maximum calories, price) accept published values, or credible estimates with a 15% margin. Unknown optional nutrients never block a meal but never satisfy a strict filter.
 - Price is optional and never invented. Missing price does not count as free.
 
-## 4. Recommendations (Cycle 1)
+## 4. Recommendations (Cycles 1 and 2)
 
 - At most 15 recommendations per establishment.
 - Order of operations: eligibility, then the customer's filters, then ranking, then the cap. Changing a preference recalculates from the complete saved menu.
-- Eligible: Lunch, a main dish with at least 20 g protein (or 25 g if the dish is not named as a main); Quick Stop, at least 12 g protein, so protein shakes and snacks stay eligible.
+- Eligible: Lunch, a main dish with at least 20 g protein (or 25 g if the dish is not named as a main); Quick Stop, at least 12 g protein, so protein shakes and snacks stay eligible. An explicit customer minimum replaces the lane default. Drinks, sauces and sides are never recommended in either lane.
+- The place list shows "N qualifying · top 15 shown" when more than 15 qualify, otherwise "N qualifying".
 - Everything else on the menu stays available in one collapsed, secondary "Full menu" list. The complete menu is kept internally.
 
 ## 5. Integrity (permanent)

@@ -6,16 +6,83 @@ Active document 3 of 4. Updated 2026-12-09.
 |---|---|
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Beta | https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app (Vercel Preview, own Neon `beta` branch, Vercel sign-in required) |
-| Cycle | **Cycle 1 complete; stopped at its decision gate.** Waiting for owner decisions (§4). |
+| Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
+| Cycle | **Cycle 2 complete; stopped at its decision gate.** Waiting for owner decisions (§6). |
 | Production | Unchanged. |
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
 
-## 1. Cycle 1 work
+## C2. Cycle 2: New York Overture directory and independent benchmark
+
+### C2.1 Import (beta database only)
+
+- Source: Overture places release 2026-11-18.0, New York, read with HTTPS range requests (260 MB). 146,767 records; 118,012 in GSG categories; **111,030 open records imported** (109,879 with NY ZIP codes). About 7,000 permanently closed records were not inserted. Skipped categories: bars, dessert, liquor, tobacco, butchers, breweries and similar.
+- Coverage of contact fields: website 83,855 (76%), phone 98,090 (88%).
+- Map records linked to directory records: 0 (no New York map record held a menu yet).
+
+### C2.2 Storage (measured) and limits (verified 2026-12-09 from neon.com plans page)
+
+| Measure | Before | After |
+|---|---|---|
+| Beta `pg_database_size` | 30.1 MB | 75.8 MB (87.2 MB later, after benchmark research) |
+| `gsg_directory` | none | 45.7 MB = heap 31.3 MB + indexes 14.4 MB (**412 bytes per place**) |
+| Neon logical size, beta branch | 53.2 MB | 99.6 MB |
+
+- Neon free plan: **1 GB storage per project** (not per branch; Cycle 1 said per branch, corrected), 10 branches, 100 CU-hours and 5 GB egress per project per month, scale to zero after 5 minutes. At the limit writes fail; data is not deleted. Project today: main 31 MB + beta 99.6 MB.
+- Saved research costs about **39 KB per researched place** (menu items, sources, indexes: 12.5 MB for 321 menus).
+- **Nationwide projection:** New York holds 7.5% of US records in the Cycle 1 categories (134,325 of 1,798,747), and 83% of those were imported, so the US directory would be about **1.49 million rows ≈ 620 MB** at the measured footprint. Add about 85 MB existing data, growth of 39 KB per researched place (10,000 places ≈ 390 MB), and refresh space. Total: **above the 1 GB free limit** once a few thousand places are researched. Nationwide on the free plan is not realistic without a leaner directory (for example, dropping the town index and address text for on-demand lookups) or a paid plan.
+- **Refresh approach** (simple, no sync system): one state at a time with each Overture release: extract, upsert by id (update only changed rows), finish (unlist missing, link changed ids), then `VACUUM`. Temporary space is bounded by one state's changed rows (New York: at most about 31 MB of heap).
+
+### C2.3 Hosted discovery (beta, server-side times from `bench.mjs discovery`; browser times from a Playwright run)
+
+| Search | Server | Places (both lanes) | With website |
+|---|---|---|---|
+| West Babylon, cold (database compute suspended first) | 1,763 ms | 40 | 34 |
+| West Babylon, warm | 289 to 316 ms | 40 | 34 |
+| North Babylon | 717 ms | 40 | 31 |
+| Manorville | 307 ms | 40 | 35 |
+| NYC Midtown | 627 ms | 40 | 32 |
+| Brooklyn | 759 ms | 40 | 29 |
+| Oneonta / Plattsburgh | 157 / 205 ms | 40 / 40 | 32 / 29 |
+| Port Jervis (state line) | 3,161 ms | 36 | note shown: places across the line may be missing |
+| Denver (outside coverage, map) | 9,403 ms | unchanged behaviour | |
+
+- Browser (phone-sized, fresh context): GPS at West Babylon, North Babylon, Manorville, NYC Midtown and Oneonta listed places in 49 to 73 ms after location (server cache warm). ZIP 11704 770 ms, ZIP 11949 1,308 ms, town "North Babylon" 1,264 ms, town "Watkins Glen" 663 ms. Address shown, no times anywhere, no page errors in all 9 runs.
+- Time to the first place with meals (menu research, separate from discovery): Manorville ZIP 3.3 s, North Babylon town 5.3 s, Watkins Glen 16.7 s; at West Babylon no place had meals ready within the run, although opening a place gave meals.
+- Counts verified in the browser: "32 qualifying · top 15 shown" (Giovanni's Pizza, 15 cards), "13 qualifying" (Asian Pearl, 13 cards), "65 qualifying · top 15 shown" (Brunello's).
+- Lanes: Lunch shows restaurants, delis, diners, bakeries; Quick Stop shows fuel, convenience, coffee and smoothie places (unit-tested in TST-DIR-01 and TST-DIR-04; seen in the browser).
+
+### C2.4 Ground truth (method and limits)
+
+- **Chains:** official store-locator pages already stored by GSG (`gsg_chain_store_page`) matched to directory rows by brand, house number and street word. Speedway 245 of 255, McDonald's 368 of 391, Dunkin' 1,245 of 1,468, 7-Eleven 173 of 181, Chick-fil-A 4 of 4: **2,035 of 2,299 (89%)**. A lower bound: misses include address-format differences (Queens hyphenated numbers, "Rt 9").
+- **Independents:** of 26 benchmark places whose own site could be fetched, 14 show the listed phone number or house number on the site. Some listings are stale (Singha Thai lists a renamed restaurant's site).
+- **Limits:** OpenStreetMap could not be used as a second source because Overpass mirrors are blocked from the session. No field visits. The owner's Long Island list is welcome for a later check.
+
+### C2.5 Independent restaurant benchmark (42 places)
+
+Sample: 7 types (deli, diner, Greek/Mediterranean, Mexican, pizza, Asian, grill) × Long Island, NYC, upstate × 2, random (seed 7) from directory places with no brand and a name used at most twice statewide. Run on the beta with the existing engine only (`bench.mjs dirbench`).
+
+| Stage | Result |
+|---|---|
+| 1. Listed website | 32 of 42 (76%); valid own site that resolves 22 (52%) |
+| 2. Accessible | 19 (45%) |
+| 3. Menu discoverable | 17 (40%) |
+| 4. Menu extracted | 10 (24%) |
+| 5. Items | 531 (7 to 157 per extracted place) |
+| 6. Meals with usable nutrition | 180, all estimates (none published) |
+| 7. Useful recommendations | 10 by the pipeline; **7 (17%) after review** |
+| 8. Research time for successes | 0.7 to 15 s (median 1.6 s) |
+
+- Among accessible sites: 7 of 19 useful after review (37%). Among places with an online menu source: 7 of 17 (41%).
+- Failures: missing website 10; incorrect or outdated website 10 (dead domains, a Google search link, a tourism directory page, 404); JavaScript-dependent 5; access restricted 3 (401, robots disallow); menu extraction failure 3; ordering platform 1; image-only 0; PDF failure 0.
+- Removed in review: Taj (only its beverage page was read; beers and wine passed as meals, so a defect, now fixed: drinks are never recommended, TST-TOP-05), Inaka (one garbled soup item), Peppino's (menu page of a New Jersey location: applicability).
+- By type, useful: pizza 3, Greek/Mediterranean 2, Asian 1, diner 1, grill 1, Mexican 1 (before review 2 Asian), deli 0. By area: NYC strongest, Long Island and upstate weakest.
+
+## C1. Cycle 1 work (accepted at `c8f2c2d`)
 
 | Item | Result |
 |---|---|
-| A. Access | Overture Maps public bucket reachable over HTTPS from the session with no permission change. `extensions.duckdb.org` blocked (worked around with direct Parquet range reads; not needed). Public Overpass mirrors blocked from the session (the beta itself can reach them). Neon: free plan, 1 GiB per branch, beta branch about 51 MB used. |
+| A. Access | Overture Maps public bucket reachable over HTTPS from the session with no permission change. `extensions.duckdb.org` blocked (worked around with direct Parquet range reads; not needed). Public Overpass mirrors blocked from the session (the beta itself can reach them). Neon: free plan (limit corrected in C2.2), beta branch about 51 MB used. |
 | B. Documentation | Four active documents; 20 detailed documents archived verbatim with history in `archive/docs-2026-12-09/`. |
 | C. Top 15 | Done (DEC-046). Hosted: The Berghoff 33 → 15 (30 g filter: 7), Charlie's Main Street Cafe 32 → 15; Full menu list collapsed; restore 15/15; saved-menu reuse unchanged. Shared-website reuse now needs the same name and 25 miles. |
 | D. Overture feasibility | §2. Read-only analysis; nothing imported. |
@@ -46,7 +113,9 @@ Method: all Overture places inside a square of about 6 miles radius around each 
 
 All source licences in the sampled records are permissive: CDLA-Permissive-2.0 (Overture, Meta, BrightQuery, Microsoft and others), Apache-2.0 (Foursquare), CC0 (AllThePlaces). Attribution to Overture Maps Foundation and retention of the Apache-2.0 notice are required. This is an engineering reading, **not legal review**.
 
-## 3. Nationwide estimate (measured count, estimated size)
+Cycle 2: attribution checked against docs.overturemaps.org/attribution and published at `/attribution.html`. **Unresolved:** the text of the Foursquare NOTICE file could not be read from the session (host not allowed); the page links to it instead of reproducing it.
+
+## 3. Nationwide estimate (Cycle 1; superseded by the measured projection in C2.2)
 
 - Overture lists 18,806,001 US places (counted from the release, 160 MB read). Food 1,494,799; fuel 183,338; convenience 120,610; bars 179,984.
 - Food + fuel + convenience: **1.80 million rows ≈ 446 MB** at 248 bytes per row (with bars: 1.98 million ≈ 491 MB). About 6% are marked closed and could be skipped.
@@ -54,16 +123,16 @@ All source licences in the sampled records are permissive: CDLA-Permissive-2.0 (
 - Import: one offline script reading the public Parquet files (estimated 1 to 3 GB of downloads for the lean columns), batched inserts. Not run.
 - Cost: $0 on the free plan if it fits. A paid Neon plan would be needed only for headroom; not requested.
 
-## 4. Owner decisions required
+## 6. Owner decisions for the next cycle
 
-1. Whether to import Overture places nationwide (or a first state) as GSG's discovery directory, on the free plan.
-2. Brave Search budget (not started).
-3. Paid AI trial (prohibited until authorized; not started).
-4. Optional: allow `extensions.duckdb.org` for this session's environment (convenience only; not required).
+1. Nationwide directory: (a) stay New York only, (b) leaner nationwide directory on the free plan, or (c) Neon paid plan for headroom (about $0.35 per GB-month).
+2. Whether to work on independent-restaurant reach (stale or missing websites, JavaScript menus) and how: Brave Search (deferred) for finding current websites, or a headless renderer (not authorized).
+3. Chain nutrition campaign (not started).
 
-## 5. Known problems
+## 7. Known problems
 
-- Public Overpass mirrors fail often; the labelled known-places fallback covers only areas already searched.
-- Most chain menus have no published nutrition in GSG's store (only Smoothie King has protein values for all items); chain items show as "nutrition not listed".
-- True independents rarely produce a menu (0 of 7 in the last fresh sample) because most list no website on OpenStreetMap.
-- The place row shows the full count of fitting meals ("33 fit") while the screen shows the top 15.
+- Public Overpass mirrors fail often outside New York; the labelled known-places fallback covers only areas already searched.
+- Most chain menus have no published nutrition in GSG's store.
+- Independent menus: 24% of benchmark places produce a menu; missing or stale websites and JavaScript sites are the largest losses.
+- Estimates are keyword-based: a soup with tofu is estimated as a tofu plate.
+- Directory records do not carry opening hours.

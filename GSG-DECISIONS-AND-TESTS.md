@@ -22,6 +22,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-044 | Final beta stabilization: third-party listings and marketplaces removed, statewide preloading retired, nutrition classes with a 15% margin, straight-line distances. |
 | DEC-045 | No driving, preparation or waiting times or time budgets. Address and phone shown. Same-website menu reuse. |
 | DEC-046 | Cycle 1 (below). |
+| DEC-047 | Cycle 2: Overture directory for New York, refresh identity rules, protein defaults, drink exclusion, same-menu-page reuse (below). |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -29,6 +30,15 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 - Same-website menu reuse requires the same website, the same normalized name and a distance within 25 miles. A shared domain alone is not evidence of an identical menu (franchises, regional pricing, multi-concept groups).
 - Documentation consolidated into four active documents; detailed documents archived verbatim in `archive/docs-2026-12-09/` with history.
 - Overture Maps places evaluated read-only for four regions (results in `GSG-DEVELOPMENT-STATUS.md`). No import, no paid service, no database upgrade until the owner decides.
+
+### DEC-047 (2026-12-09). Cycle 2: New York Overture directory and recommendation corrections
+
+- **Directory.** Overture Maps places (release 2026-11-18.0) for New York are stored in `gsg_directory` on the isolated beta database (lean fields only; migration 0019). Inside a covered region, discovery reads the directory first (`discovery.ts` `fromDirectory`); outside it, map discovery is unchanged. Near a state line the map is consulted for the other state with a 3-second cap and an honest note if it does not answer. Permanently closed records are never inserted and never shown. Town names resolve from the directory before the public geocoder.
+- **Refresh identity.** Update by Overture id. A record missing from a new release is marked not listed, never deleted. When an id changes, the old and new records are linked only if the normalized name matches and they are within 50 m and the pair is unique both ways; ambiguous pairs are never merged. A map record that already holds a menu is linked (alias) only on a unique same-name match within 100 m. Menus, nutrition and history are never touched by a refresh (`directory.ts`).
+- **Protein defaults.** Lunch 20 g, Quick Stop 12 g; an explicit customer minimum replaces the default. Drinks, sauces and sides are excluded in both lanes, whatever protein an estimate gives them; shakes and protein drinks stay eligible. The place list counts "N qualifying · top 15 shown".
+- **Shared menu reuse.** A menu is reused across locations only when the saved menu page itself applies to both: same website host, same normalized name, within 25 miles, and a page without store, location, ordering or cart path segments, numeric store ids, query strings or fragments. Never on proximity, name or domain alone (`place-registry.ts` `sharedMenuPage`).
+- **Attribution.** `/attribution.html` lists the Overture places sources and licences (CDLA Permissive 2.0, Apache 2.0 with the Foursquare notice link, CC0) and keeps the OpenStreetMap ODbL notice. Engineering reading, not legal review.
+- **Not authorized.** Nationwide import, Brave, paid AI, Neon upgrade, additional hosting.
 
 ## 2. Tests
 
@@ -45,8 +55,10 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 
 | Area | Test IDs (examples) | Files |
 |---|---|---|
-| Recommendations, cap, eligibility | TST-TOP-01, TST-TOP-02 | `src/lib/rank.test.ts` |
-| Menu reuse | TST-RES-30, TST-RES-31 | `src/lib/menu-reuse.test.ts` |
+| Recommendations, cap, eligibility, drinks, counts | TST-TOP-01 to TST-TOP-05 | `src/lib/rank.test.ts`, `copy.test.ts` |
+| Menu reuse | TST-RES-30 to TST-RES-32 | `src/lib/menu-reuse.test.ts` |
+| Directory (categories, refresh identity, map links, discovery) | TST-DIR-01 to TST-DIR-04 | `src/lib/directory.test.ts` |
+| Independent benchmark classifier | TST-BEN-01 to TST-BEN-03 | `src/lib/research/independent-bench.test.ts` |
 | Nutrition classes and filters | TST-NUT-20, TST-TIME-01 | `src/lib/profile.test.ts`, `goals.test.ts` |
 | Integrity and security | TST-INT-*, TST-SEC-05/06/08 | `src/lib/integrity/` |
 | Chain applicability | TST-CHN-* | `chain-*.test.ts` |
@@ -57,9 +69,8 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
-### Latest results (2026-12-09, commit 128efb0)
+### Latest results (2026-12-09, commit 971f489)
 
-- `npm test`: 167 pass, 0 fail (10 skipped need a real Postgres), template suite 6 pass.
-- `tsc` and `eslint`: clean.
-- Beta health: all 7 checks pass at build 128efb0.
-- Hosted: The Berghoff (Chicago) 15 recommendations (was 33), Full menu 61 more items; with a 30 g minimum, 7. Charlie's Main Street Cafe (Minot) 15 (was 32), Full menu 50. Session restore 15 of 15. No times shown. No page errors.
+- `npm test`: 178 pass, 0 fail (skipped tests need a real Postgres), template suite 6 pass.
+- `tsc`: clean. `eslint` on changed files: clean.
+- Hosted results for Cycle 2 are in `GSG-DEVELOPMENT-STATUS.md`.
