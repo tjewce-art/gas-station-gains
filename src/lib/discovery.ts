@@ -214,7 +214,7 @@ async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ el
       method: "POST",
       headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
       body: new URLSearchParams({ data: query }),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(9000),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
@@ -264,8 +264,8 @@ async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ el
   });
 }
 
-const RETRY_PAUSE_MS = 1500;
-const HEDGE_MS = 4000;
+const RETRY_PAUSE_MS = 1000;
+const HEDGE_MS = 3000;
 
 /** Diagnostics: each mirror asked a minimal query and the discovery query, one at a time. */
 export async function probeMirrors(lat: number, lng: number) {

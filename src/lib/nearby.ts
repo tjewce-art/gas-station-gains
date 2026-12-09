@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
 import { sharedResearch } from "./food-store";
 import { recordMetric } from "./perf";
-import { PLACE_ID_PATTERN, rememberPlaces, resolvePlace, type PlaceRef } from "./place-registry";
+import { knownPlacesNear, PLACE_ID_PATTERN, rememberPlaces, resolvePlace, type PlaceRef } from "./place-registry";
 import { preloadState } from "./state-preload";
 
 export type NearbyPlace = DiscoveredPlace & {
@@ -28,7 +28,13 @@ async function guard(action: string) {
 
 export async function lookupNearby(lat: number, lng: number): Promise<NearbyResponse> {
   const started = Date.now();
-  const result = await discover(lat, lng);
+  let result = await discover(lat, lng);
+  if (result.places.length === 0 && result.error) {
+    // The live map search failed: places GSG already found around this same point, said plainly.
+    const known = await knownPlacesNear(lat, lng);
+    if (known.length > 0)
+      result = { places: known, provider: result.provider, error: "The live map search did not answer. Showing places GSG found near this point earlier; some may have changed." };
+  }
   await rememberPlaces(result.places);
   const ms = Date.now() - started;
   recordMetric("discovery_ms", ms, { provider: result.provider, places: result.places.length });

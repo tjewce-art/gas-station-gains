@@ -59,3 +59,12 @@ test("TST-DISC-12 a failing mirror falls through to the next; partial answers ar
     globalThis.fetch = real;
   }
 });
+
+test("TST-DISC-13 when the live map fails, only places already found around this same point are offered", async () => {
+  const { rememberPlaces, knownPlacesNear } = await import("./place-registry.ts");
+  const place = (id: string, lat: number, lng: number) => ({ id, name: id, miles: 0, lane: "lunch" as const, detail: "Nearby", lat, lng, kinds: ["restaurant"], foodService: "kitchen" as const });
+  await rememberPlaces([place("osm-node-501", 35.001, -90.0), place("osm-node-502", 35.05, -90.0), place("osm-node-503", 35.3, -90.0)]);
+  const known = await knownPlacesNear(35.0, -90.0);
+  assert.deepEqual(known.map((p) => p.id), ["osm-node-501", "osm-node-502"], "within 6 miles of this point, nearest first; 20 miles away is excluded");
+  assert.equal((await knownPlacesNear(36.0, -90.0)).length, 0, "another location's places are never offered");
+});

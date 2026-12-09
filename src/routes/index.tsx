@@ -116,6 +116,8 @@ function Home() {
   const listScroll = useRef(0);
   const [locStatus, setLocStatus] = useState<"idle" | "asking" | "loading" | "denied" | "error" | "ready">("idle");
   const [locError, setLocError] = useState("");
+  /** A discovery answer that is real but limited (part of the map search failed, or earlier results). */
+  const [locNote, setLocNote] = useState("");
   const [menuNote, setMenuNote] = useState("");
   const [emptyIds, setEmptyIds] = useState<string[]>([]);
   const [menuOrders, setMenuOrders] = useState<Order[] | null>(null);
@@ -279,6 +281,7 @@ function Home() {
     searchTiming.current = { gen, started, lane: laneRef.current, useful: false, done: false, results: 0, gaveUp: false };
     coldIds.current = new Set();
     setLocError("");
+    setLocNote("");
     if (label) setLocLabel(label);
     setLocStatus("loading");
     findNearby({ data: { lat, lng } })
@@ -297,6 +300,7 @@ function Home() {
           setNearby([]);
           return;
         }
+        setLocNote(result.error ?? "");
         setNearby(result.places);
         setNearId((current) => (current && result.places.some((place) => place.id === current) ? current : null));
         setLocStatus("ready");
@@ -865,6 +869,7 @@ function Home() {
                   : locLabel
                     ? `Places within 6 miles of ${locLabel}.`
                     : COPY.nearby}
+              {locStatus === "ready" && locNote ? <span className="mt-1 block text-[#ffb547]" data-testid="discovery-note">{locNote}</span> : null}
             </p>
             <form
               className="mt-3 flex gap-2"

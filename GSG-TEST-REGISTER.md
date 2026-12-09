@@ -88,6 +88,10 @@ Environment: Node v22, Linux cloud session. Network policy blocked the productio
 | TST-DISC-01 | GPS search returns ≤ 6.0 mi results | DISC-02/08 | 3 | PLANNED |
 | TST-DISC-02 | Town search across 50 states | DISC-03 | 3 | PLANNED |
 | TST-DISC-03 | ZIP leading zeros | DISC-04 | — | PASS (TST-U-03) |
+| TST-DISC-10 | One map query per ring covers restaurants, cafés, fast food, delis, bakeries, grocery, convenience and fuel | DISC-01 | — | PASS 2026-12-09 (local) |
+| TST-DISC-11 | One establishment mapped twice is merged; different places nearby are not | DISC-08 | — | PASS 2026-12-09 (local) |
+| TST-DISC-12 | Failing mirror falls through to the next; partial answers reported; total failure says no town was substituted | DISC-10 | — | PASS 2026-12-09 (local) |
+| TST-DISC-13 | Live failure offers only places already found within 6 mi of the same point | DISC-10 | — | PASS 2026-12-09 (local) |
 | TST-CLS-01 | Lane classification fixtures | CLS-01 | 3 | PLANNED |
 | TST-NUT-01 | 30 blind benchmarks within tolerance | NUT-08 | 3 | PLANNED (tolerance U-15) |
 | TST-NUT-02 | Single canonical nutrient table | NUT-07 | 2 | PLANNED |

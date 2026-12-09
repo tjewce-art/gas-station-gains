@@ -46,6 +46,34 @@ export async function rememberPlaces(places: DiscoveredPlace[], persist = true) 
   }
 }
 
+/**
+ * Establishments GSG already discovered within 6 miles of this exact point and saw
+ * in the last 30 days, nearest first. Used only when the live map search fails,
+ * and always labelled as such (never another location).
+ */
+export async function knownPlacesNear(lat: number, lng: number, now = Date.now()): Promise<DiscoveredPlace[]> {
+  try {
+    const sql = await getSql();
+    const dLat = 6 / 69;
+    const dLng = 6 / (69 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+    const rows = await sql.query<{ place_json: string }>(
+      `select place_json from gsg_place
+        where place_json is not null and lat between $1 and $2 and lng between $3 and $4 and updated_at > $5
+        limit 400`,
+      [lat - dLat, lat + dLat, lng - dLng, lng + dLng, new Date(now - 30 * 86_400_000).toISOString()],
+    );
+    const { milesBetween, RADIUS_MILES } = await import("./discovery.ts");
+    return rows
+      .map((r) => JSON.parse(r.place_json) as DiscoveredPlace)
+      .map((p) => ({ ...p, miles: Math.round(milesBetween(lat, lng, p.lat, p.lng) * 10) / 10 }))
+      .filter((p) => p.miles <= RADIUS_MILES)
+      .sort((a, b) => a.miles - b.miles)
+      .slice(0, 40);
+  } catch {
+    return [];
+  }
+}
+
 function near(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   return Math.abs(a.lat - b.lat) < 0.02 && Math.abs(a.lng - b.lng) < 0.02;
 }
