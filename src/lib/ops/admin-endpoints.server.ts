@@ -261,7 +261,15 @@ export async function adminBenchmarkRunResponse(request: Request) {
       const located = await Promise.race([locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 100)}` })), late]);
       clearTimeout(timer);
       const store = "method" in located && Date.now() - started < 45_000 ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(() => null) : null;
-      const result = { place: place.name, chain: slug, listedWebsite: place.website ?? null, located, store, ms: Date.now() - started };
+      // What a customer would be shown at this location now (DEC-040).
+      const { serveChainMenu } = await import("../chain-serve");
+      const { customerOrders } = await import("../order");
+      const menu = await serveChainMenu(place).catch(() => null);
+      const shown = menu ? customerOrders(menu.orders).orders : [];
+      const served = menu
+        ? { confirmed: menu.confirmed, chainMenu: menu.chainMenu, unconfirmed: menu.unconfirmed, notOffered: menu.notOffered, reasons: menu.reasons, shown: shown.length, sample: shown.slice(0, 5).map((o) => ({ title: o.title, availability: o.availability ?? null, scope: o.scope ?? null })) }
+        : null;
+      const result = { place: place.name, chain: slug, listedWebsite: place.website ?? null, located, store, served, ms: Date.now() - started };
       results.push(result);
       await storeResult(runId, `locate:${place.id}`, "stores", result);
       log(`locate:${place.id}`, "method" in located ? located.method : located.reason, result.ms);
