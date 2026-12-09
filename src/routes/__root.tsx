@@ -1,6 +1,4 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { AuthProvider } from "@/lib/auth/provider";
-import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Gas Station Gains";
@@ -16,10 +14,17 @@ export const Route = createRootRoute({
         content: "What to grab at a gas station or drive-through when you want protein, not a food diary.",
       },
       { name: "theme-color", content: "#101411" },
+      { name: "apple-mobile-web-app-title", content: "GSG" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black" },
+      { property: "og:title", content: APP_NAME },
+      { property: "og:description", content: "What to grab at a gas station or drive-through when you want protein, not a food diary." },
+      { property: "og:image", content: "/og.jpg" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/mark.svg" },
-      { rel: "apple-touch-icon", href: "/mark.svg" },
+      { rel: "apple-touch-icon", href: "/icon-180.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -27,7 +32,7 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,700&family=Inter:wght@400;500;600;700&display=swap",
       },
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
     ],
   }),
   component: () => (
@@ -36,10 +41,7 @@ export const Route = createRootRoute({
         <HeadContent />
       </head>
       <body>
-        <PreviewHostBridge />
-        <AuthProvider>
-          <Outlet />
-        </AuthProvider>
+        <Outlet />
         <Scripts />
       </body>
     </html>

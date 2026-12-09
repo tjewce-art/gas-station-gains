@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { matchChain } from "../discovery.ts";
@@ -163,25 +163,18 @@ test("TST-AI-02 no AI provider or AI module exists in the app (Grok removed, DEC
     ...files(join(ROOT, "src/lib")),
     ...files(join(ROOT, "src/routes")),
     ...files(join(ROOT, "src/components")),
-    ...files(join(ROOT, "server")),
   ];
   const reach = /(from|import)\s*\(?\s*["'][^"']*(optional-ai|grok-menu)[^"']*["']|api\.x\.ai|researchWithGrok|api\.openai\.com|api\.anthropic\.com/;
   const hits = scan.filter((path) => reach.test(readFileSync(path, "utf8")));
   assert.deepEqual(hits.map((path) => path.replace(ROOT, "")), []);
 });
 
-test("TST-SEC-06 the external Grok extensions script is never injected", async () => {
-  const shared = await import(new URL("../../../scripts/grok-pwa-shared.mjs", import.meta.url).href);
-  const previous = process.env.VITE_GROK_EXTENSIONS;
-  process.env.VITE_GROK_EXTENSIONS = "1";
-  try {
-    assert.equal(shared.readGrokExtensionsEnabled(), false);
-    const html = shared.injectGrokPwaHead('<html><head><script src="https://grok.com/grok-app-builder/extensions.js" defer></script></head></html>', { appName: "GSG", projectId: "" });
-    assert.doesNotMatch(html, /grok\.com\/grok-app-builder\/extensions\.js/);
-  } finally {
-    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
-    else process.env.VITE_GROK_EXTENSIONS = previous;
-  }
+test("TST-SEC-06 no Grok platform script, manifest or middleware remains (ENG-08)", () => {
+  const scan = [...files(join(ROOT, "src")), ...files(join(ROOT, "public")).filter((p) => /\.(html|js|json|webmanifest)$/.test(p))];
+  const hits = scan.filter((path) => /grok\.com|__grok|grok-pwa|grok-app-builder/i.test(readFileSync(path, "utf8")) && !path.includes("integrity.test"));
+  assert.deepEqual(hits.map((path) => path.replace(ROOT, "")), []);
+  assert.equal(existsSync(join(ROOT, "server")), false);
+  assert.equal(existsSync(join(ROOT, ".grok")), false);
 });
 
 test("TST-INT-14 the quarantined index is preserved byte for byte and never opened as live", () => {
