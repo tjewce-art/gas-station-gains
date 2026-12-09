@@ -16,15 +16,40 @@ export const EMPTY_PROFILE: FuelProfile = {
 };
 
 export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelProfile }[] = [
-  { id: "gains", label: "Maximum gains", goal: "protein", profile: { maxPrice: null, minProtein: 40, maxCalories: null, maxMinutes: null } },
-  { id: "budget", label: "Budget fuel", goal: "value", profile: { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null } },
-  { id: "quick", label: "Quick protein", goal: "fast", profile: { maxPrice: null, minProtein: 20, maxCalories: null, maxMinutes: 10 } },
-  { id: "lean", label: "Lean fuel", goal: "calorie", profile: { maxPrice: null, minProtein: 30, maxCalories: 550, maxMinutes: null } },
+  {
+    id: "gains",
+    label: "Maximum gains",
+    goal: "protein",
+    profile: { maxPrice: null, minProtein: 40, maxCalories: null, maxMinutes: null },
+  },
+  {
+    id: "budget",
+    label: "Budget fuel",
+    goal: "value",
+    profile: { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null },
+  },
+  {
+    id: "quick",
+    label: "Quick protein",
+    goal: "fast",
+    profile: { maxPrice: null, minProtein: 20, maxCalories: null, maxMinutes: 10 },
+  },
+  {
+    id: "lean",
+    label: "Lean fuel",
+    goal: "calorie",
+    profile: { maxPrice: null, minProtein: 30, maxCalories: 550, maxMinutes: null },
+  },
 ];
 
 function totals(order: Order) {
   return order.lines.reduce(
-    (sum, line) => ({ cal: sum.cal + line.cal, p: sum.p + line.p, c: sum.c + line.c, f: sum.f + line.f }),
+    (sum, line) => ({
+      cal: sum.cal + line.cal,
+      p: sum.p + line.p,
+      c: sum.c + line.c,
+      f: sum.f + line.f,
+    }),
     { cal: 0, p: 0, c: 0, f: 0 },
   );
 }
@@ -39,7 +64,11 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
   if (food.p <= 0 || food.cal <= 0) return false;
   if (profile.minProtein != null && food.p < profile.minProtein) return false;
   if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
-  if (profile.maxPrice != null && (order.price == null || order.price <= 0 || order.price > profile.maxPrice)) return false;
+  if (
+    profile.maxPrice != null &&
+    (order.price == null || order.price <= 0 || order.price > profile.maxPrice)
+  )
+    return false;
   if (profile.maxMinutes != null) {
     const minutes = Number(String(order.minutes ?? "").replace(/[^0-9]/g, ""));
     if (!minutes || minutes > profile.maxMinutes) return false;
@@ -68,7 +97,9 @@ export function fuelCombos(orders: Order[], profile: FuelProfile) {
     if (!isAvailableNow(order)) return false;
     const food = totals(order);
     const name = order.title.toLowerCase();
-    return food.p >= 8 && food.p <= 40 && /shake|yogurt|tuna|jerky|cheese|egg|stick|nuts/.test(name);
+    return (
+      food.p >= 8 && food.p <= 40 && /shake|yogurt|tuna|jerky|cheese|egg|stick|nuts/.test(name)
+    );
   });
   const found: { titles: string[]; protein: number; calories: number; price: number | null }[] = [];
   for (let i = 0; i < pieces.length; i += 1) {
@@ -90,7 +121,11 @@ export function fuelCombos(orders: Order[], profile: FuelProfile) {
 
 export type PlaceFit = "matching" | "looking" | "outside" | "unknown";
 
-export function qualifyPlace(orders: Order[] | undefined, pending: boolean, profile: FuelProfile): PlaceFit {
+export function qualifyPlace(
+  orders: Order[] | undefined,
+  pending: boolean,
+  profile: FuelProfile,
+): PlaceFit {
   if (!orders) return pending ? "looking" : "unknown";
   const confirmed = orders.filter(isAvailableNow);
   const matches = confirmed.filter((order) => fitsProfile(order, profile));

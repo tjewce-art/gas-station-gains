@@ -188,7 +188,9 @@ export async function brandSite(qid: string | undefined): Promise<string | null>
   if (brandSites.has(qid)) return brandSites.get(qid) ?? null;
   let site: string | null = null;
   try {
-    const { data } = await safeFetchJson<{ claims?: { P856?: { mainsnak?: { datavalue?: { value?: string } } }[] } }>(
+    const { data } = await safeFetchJson<{
+      claims?: { P856?: { mainsnak?: { datavalue?: { value?: string } } }[] };
+    }>(
       `https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=${qid}&property=P856&format=json`,
       { timeoutMs: 4000 },
     );
@@ -214,7 +216,9 @@ export function guessedDomains(name: string): string[] {
     .filter(Boolean);
   if (nameTokens(name).length === 0) return [];
   const bare = words[0] === "the" ? words.slice(1) : words;
-  const labels = [bare.join(""), bare.join("-"), words.join("")].filter((label) => label.length >= 5 && label.length <= 40);
+  const labels = [bare.join(""), bare.join("-"), words.join("")].filter(
+    (label) => label.length >= 5 && label.length <= 40,
+  );
   return [...new Set(labels)].slice(0, 3).map((label) => `https://${label}.com/`);
 }
 
@@ -223,10 +227,20 @@ export function roadWords(road: string | undefined) {
   return (road ?? "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 3 && !/^(street|st|avenue|ave|road|rd|boulevard|blvd|highway|hwy|lane|ln|drive|dr|place|pl|parkway|pkwy|way|north|south|east|west|the|route|court|ct|circle|terrace)$/.test(w));
+    .filter(
+      (w) =>
+        w.length >= 3 &&
+        !/^(street|st|avenue|ave|road|rd|boulevard|blvd|highway|hwy|lane|ln|drive|dr|place|pl|parkway|pkwy|way|north|south|east|west|the|route|court|ct|circle|terrace)$/.test(
+          w,
+        ),
+    );
 }
 
-export type SiteFinding = { url: string | null; how: "brand-wikidata" | "domain-check" | null; tried: string[] };
+export type SiteFinding = {
+  url: string | null;
+  how: "brand-wikidata" | "domain-check" | null;
+  tried: string[];
+};
 
 /**
  * Finds the establishment's own website when the map lists none (DEC-043), without search
@@ -244,7 +258,8 @@ export async function findOwnSite(
   const road = roadWords(place.road);
   const town = (place.town ?? "").trim().toLowerCase();
   const townAndRoad = road.length > 0 && town.length >= 3;
-  if (!digits(place.phone) && !/^\d/.test(place.detail) && !townAndRoad) return { url: null, how: null, tried };
+  if (!digits(place.phone) && !/^\d/.test(place.detail) && !townAndRoad)
+    return { url: null, how: null, tried };
   const guesses = guessedDomains(place.name);
   tried.push(...guesses);
   const pages = await Promise.all(guesses.map((url) => fetchHtml(url).catch(() => null)));
@@ -253,13 +268,20 @@ export async function findOwnSite(
     const text = pageText(page.html);
     if (!pageNamesBusiness(text, place.name)) continue;
     const hay = text.toLowerCase();
-    const onRoad = townAndRoad && hay.includes(town) && road.every((word) => new RegExp(`\\b${word}\\b`).test(hay));
-    if (pageShowsAddress(text, place) || onRoad) return { url: page.url, how: "domain-check", tried };
+    const onRoad =
+      townAndRoad &&
+      hay.includes(town) &&
+      road.every((word) => new RegExp(`\\b${word}\\b`).test(hay));
+    if (pageShowsAddress(text, place) || onRoad)
+      return { url: page.url, how: "domain-check", tried };
   }
   return { url: null, how: null, tried };
 }
 
-const addresses = new Map<string, { town: string; state: string; street: string | null; road?: string | null }>();
+const addresses = new Map<
+  string,
+  { town: string; state: string; street: string | null; road?: string | null }
+>();
 
 /**
  * Street address at exact coordinates (store matching only; never shown). Cached

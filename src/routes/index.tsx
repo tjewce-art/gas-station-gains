@@ -2,18 +2,44 @@ import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import { findNearby, findTown, loadPlaceMenu, preloadStateMenus, type NearbyPlace } from "@/lib/nearby";
+import {
+  findNearby,
+  findTown,
+  loadPlaceMenu,
+  preloadStateMenus,
+  type NearbyPlace,
+} from "@/lib/nearby";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
-import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
+import {
+  EMPTY_PROFILE,
+  budgetUnlock,
+  fitsProfile,
+  fuelCombos,
+  qualifyPlace,
+  smartAsk,
+  type FuelProfile,
+} from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
-import { EVIDENCE_LABEL, INTENTS, isAvailableNow, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
+import {
+  EVIDENCE_LABEL,
+  INTENTS,
+  isAvailableNow,
+  isLocationConfirmed,
+  isServableEvidence,
+  plateTotals,
+  type Intent,
+  type Line,
+  type Order,
+} from "@/lib/order";
 
 /** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
-  return (orders ?? []).filter((order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl));
+  return (orders ?? []).filter(
+    (order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl),
+  );
 }
 
 /** Places of the same chain share one researched menu (RES-dedup). Independent places never share. */
@@ -42,7 +68,8 @@ const POLL_GIVE_UP_MS = 120_000;
 /** Maximum blocking wait on a detail screen before it says research continues in the background. */
 const MAX_BLOCKING_MS = 15_000;
 const CHECKING = "Checking this restaurant's menu.";
-const STILL_CHECKING = "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
+const STILL_CHECKING =
+  "Still reading this restaurant's menu in the background. You can go back and pick another place. Meals appear here when they are found.";
 
 declare const __GSG_BUILD__: string;
 declare const __GSG_ENV__: string;
@@ -50,7 +77,14 @@ declare const __GSG_ENV__: string;
 type ClientMetric = { name: string; ms: number; at: number } & BeaconTags;
 
 /** Metrics reported to /api/timing for the real-device p50/p95/p99 report (src/lib/timing.ts). */
-const REPORTED = new Set(["discovery_ms", "first_useful_ms", "complete_ms", "menu_open_ms", "menu_switch_ms", "filter_ms"]);
+const REPORTED = new Set([
+  "discovery_ms",
+  "first_useful_ms",
+  "complete_ms",
+  "menu_open_ms",
+  "menu_switch_ms",
+  "filter_ms",
+]);
 
 /**
  * Client timing marks for the speed targets. Read them from window.__gsgPerf in the
@@ -65,23 +99,71 @@ function mark(name: string, ms: number, tags: BeaconTags = {}) {
   if (REPORTED.has(name)) sendTiming(name, ms, tags);
 }
 
-type SearchTiming = { gen: number; started: number; lane: "quick" | "lunch"; useful: boolean; done: boolean; results: number; gaveUp: boolean };
+type SearchTiming = {
+  gen: number;
+  started: number;
+  lane: "quick" | "lunch";
+  useful: boolean;
+  done: boolean;
+  results: number;
+  gaveUp: boolean;
+};
 
 export const Route = createFileRoute("/")({ component: Home });
 
 const STATE_KEY = "gsg-state";
 
 const STATES: { code: string; name: string }[] = [
-  ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"], ["CA", "California"],
-  ["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"], ["FL", "Florida"], ["GA", "Georgia"],
-  ["HI", "Hawaii"], ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"],
-  ["KS", "Kansas"], ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"], ["MD", "Maryland"],
-  ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"], ["MO", "Missouri"],
-  ["MT", "Montana"], ["NE", "Nebraska"], ["NV", "Nevada"], ["NH", "New Hampshire"], ["NJ", "New Jersey"],
-  ["NM", "New Mexico"], ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"],
-  ["OK", "Oklahoma"], ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"], ["SC", "South Carolina"],
-  ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"], ["UT", "Utah"], ["VT", "Vermont"],
-  ["VA", "Virginia"], ["WA", "Washington"], ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
+  ["AL", "Alabama"],
+  ["AK", "Alaska"],
+  ["AZ", "Arizona"],
+  ["AR", "Arkansas"],
+  ["CA", "California"],
+  ["CO", "Colorado"],
+  ["CT", "Connecticut"],
+  ["DE", "Delaware"],
+  ["FL", "Florida"],
+  ["GA", "Georgia"],
+  ["HI", "Hawaii"],
+  ["ID", "Idaho"],
+  ["IL", "Illinois"],
+  ["IN", "Indiana"],
+  ["IA", "Iowa"],
+  ["KS", "Kansas"],
+  ["KY", "Kentucky"],
+  ["LA", "Louisiana"],
+  ["ME", "Maine"],
+  ["MD", "Maryland"],
+  ["MA", "Massachusetts"],
+  ["MI", "Michigan"],
+  ["MN", "Minnesota"],
+  ["MS", "Mississippi"],
+  ["MO", "Missouri"],
+  ["MT", "Montana"],
+  ["NE", "Nebraska"],
+  ["NV", "Nevada"],
+  ["NH", "New Hampshire"],
+  ["NJ", "New Jersey"],
+  ["NM", "New Mexico"],
+  ["NY", "New York"],
+  ["NC", "North Carolina"],
+  ["ND", "North Dakota"],
+  ["OH", "Ohio"],
+  ["OK", "Oklahoma"],
+  ["OR", "Oregon"],
+  ["PA", "Pennsylvania"],
+  ["RI", "Rhode Island"],
+  ["SC", "South Carolina"],
+  ["SD", "South Dakota"],
+  ["TN", "Tennessee"],
+  ["TX", "Texas"],
+  ["UT", "Utah"],
+  ["VT", "Vermont"],
+  ["VA", "Virginia"],
+  ["WA", "Washington"],
+  ["WV", "West Virginia"],
+  ["WI", "Wisconsin"],
+  ["WY", "Wyoming"],
 ].map(([code, name]) => ({ code, name }));
 
 function countPlaces(count: number) {
@@ -93,7 +175,13 @@ function sum(lines: Line[]) {
 }
 
 /** `research` is the server's real job status: "active" only while a worker holds a live lease. */
-type MenuResult = { orders: Order[]; note: string; pending?: boolean; research?: "active" | "queued" | "done" | "failed" | "none"; held?: number };
+type MenuResult = {
+  orders: Order[];
+  note: string;
+  pending?: boolean;
+  research?: "active" | "queued" | "done" | "failed" | "none";
+  held?: number;
+};
 
 function Home() {
   const [stateCode, setStateCode] = useState("");
@@ -114,7 +202,9 @@ function Home() {
   const [working, setWorking] = useState<string[]>([]);
   const [menuTick, setMenuTick] = useState(0);
   const listScroll = useRef(0);
-  const [locStatus, setLocStatus] = useState<"idle" | "asking" | "loading" | "denied" | "error" | "ready">("idle");
+  const [locStatus, setLocStatus] = useState<
+    "idle" | "asking" | "loading" | "denied" | "error" | "ready"
+  >("idle");
   const [locError, setLocError] = useState("");
   /** A discovery answer that is real but limited (part of the map search failed, or earlier results). */
   const [locNote, setLocNote] = useState("");
@@ -122,7 +212,11 @@ function Home() {
   const [emptyIds, setEmptyIds] = useState<string[]>([]);
   const [menuOrders, setMenuOrders] = useState<Order[] | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [chainStat, setChainStat] = useState<{ ready: number; waiting: number; total: number } | null>(null);
+  const [chainStat, setChainStat] = useState<{
+    ready: number;
+    waiting: number;
+    total: number;
+  } | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   const searchGen = useRef(0);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string; held?: number }>>({});
@@ -149,7 +243,8 @@ function Home() {
     setChainStat(null);
     preloadStateMenus({ data: { state: stateCode } })
       .then((result) => {
-        if (!stop) setChainStat({ ready: result.ready, waiting: result.waiting, total: result.total });
+        if (!stop)
+          setChainStat({ ready: result.ready, waiting: result.waiting, total: result.total });
       })
       .catch(() => {
         if (!stop) setChainStat({ ready: 0, waiting: 0, total: 0 });
@@ -206,7 +301,8 @@ function Home() {
           for (const [id, menu] of Object.entries(session.menus)) {
             // Menus saved by older versions may hold boards or unlabeled meals. Only sourced meals come back.
             const orders = sourceOrders(menu?.orders);
-            if (orders.length) menus[id] = { orders, note: typeof menu.note === "string" ? menu.note : "" };
+            if (orders.length)
+              menus[id] = { orders, note: typeof menu.note === "string" ? menu.note : "" };
           }
           menuCache.current = menus;
         }
@@ -229,11 +325,25 @@ function Home() {
   }, [theme]);
 
   function saveSession() {
-    const menus = Object.fromEntries(Object.entries(menuCache.current).filter(([, menu]) => menu.orders.length > 0).slice(-8));
+    const menus = Object.fromEntries(
+      Object.entries(menuCache.current)
+        .filter(([, menu]) => menu.orders.length > 0)
+        .slice(-8),
+    );
     try {
       localStorage.setItem(
         "gsg-session",
-        JSON.stringify({ lane, nearId, nearby, menus, scroll: listScroll.current, intent, openNow, locLabel, placeQuery }),
+        JSON.stringify({
+          lane,
+          nearId,
+          nearby,
+          menus,
+          scroll: listScroll.current,
+          intent,
+          openNow,
+          locLabel,
+          placeQuery,
+        }),
       );
     } catch {
       // Storage can be full or blocked. The app keeps working without a saved session.
@@ -256,14 +366,23 @@ function Home() {
     if (!navigator.geolocation) return;
     const go = () => {
       setLocStatus("asking");
-      const finish = (position: GeolocationPosition) => runSearch(position.coords.latitude, position.coords.longitude);
-      navigator.geolocation.getCurrentPosition(finish, () => {
-        navigator.geolocation.getCurrentPosition(finish, (error) => setLocStatus(error.code === 1 ? "denied" : "error"), {
-          enableHighAccuracy: false,
-          timeout: 15000,
-          maximumAge: 300000,
-        });
-      }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 });
+      const finish = (position: GeolocationPosition) =>
+        runSearch(position.coords.latitude, position.coords.longitude);
+      navigator.geolocation.getCurrentPosition(
+        finish,
+        () => {
+          navigator.geolocation.getCurrentPosition(
+            finish,
+            (error) => setLocStatus(error.code === 1 ? "denied" : "error"),
+            {
+              enableHighAccuracy: false,
+              timeout: 15000,
+              maximumAge: 300000,
+            },
+          );
+        },
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 },
+      );
     };
     if (navigator.permissions?.query) {
       navigator.permissions
@@ -278,7 +397,15 @@ function Home() {
   function runSearch(lat: number, lng: number, label = "") {
     const gen = ++searchGen.current;
     const started = performance.now();
-    searchTiming.current = { gen, started, lane: laneRef.current, useful: false, done: false, results: 0, gaveUp: false };
+    searchTiming.current = {
+      gen,
+      started,
+      lane: laneRef.current,
+      useful: false,
+      done: false,
+      results: 0,
+      gaveUp: false,
+    };
     coldIds.current = new Set();
     setLocError("");
     setLocNote("");
@@ -287,7 +414,10 @@ function Home() {
     findNearby({ data: { lat, lng } })
       .then((result) => {
         if (gen !== searchGen.current) return;
-        mark("discovery_ms", performance.now() - started, { lane: laneRef.current, outcome: result.places.length > 0 ? "ok" : result.error ? "error" : "none" });
+        mark("discovery_ms", performance.now() - started, {
+          lane: laneRef.current,
+          outcome: result.places.length > 0 ? "ok" : result.error ? "error" : "none",
+        });
         if (result.error && result.places.length === 0) {
           setLocStatus("error");
           setLocError(result.error);
@@ -296,19 +426,27 @@ function Home() {
         }
         if (result.places.length === 0) {
           setLocStatus("error");
-          setLocError(label ? `No food places within 6 miles of ${label}.` : "No food places within 6 miles.");
+          setLocError(
+            label ? `No food places within 6 miles of ${label}.` : "No food places within 6 miles.",
+          );
           setNearby([]);
           return;
         }
         setLocNote(result.error ?? "");
         setNearby(result.places);
-        setNearId((current) => (current && result.places.some((place) => place.id === current) ? current : null));
+        setNearId((current) =>
+          current && result.places.some((place) => place.id === current) ? current : null,
+        );
         setLocStatus("ready");
       })
       .catch((error: unknown) => {
         if (gen !== searchGen.current) return;
         setLocStatus("error");
-        setLocError(/429|too many/i.test(String(error)) ? "Too many searches in a short time. Wait a minute and try again." : COPY.failed);
+        setLocError(
+          /429|too many/i.test(String(error))
+            ? "Too many searches in a short time. Wait a minute and try again."
+            : COPY.failed,
+        );
       });
   }
 
@@ -341,17 +479,27 @@ function Home() {
     }
     setLocStatus("asking");
     setNearId(null);
-    const finish = (position: GeolocationPosition) => runSearch(position.coords.latitude, position.coords.longitude);
-    navigator.geolocation.getCurrentPosition(finish, () => {
-      navigator.geolocation.getCurrentPosition(finish, (error) => {
-        setLocStatus(error.code === 1 ? "denied" : "error");
-        if (error.code !== 1) setLocError("Could not read this location. Nothing was substituted.");
-      }, {
-        enableHighAccuracy: false,
-        timeout: 15000,
-        maximumAge: 300000,
-      });
-    }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 });
+    const finish = (position: GeolocationPosition) =>
+      runSearch(position.coords.latitude, position.coords.longitude);
+    navigator.geolocation.getCurrentPosition(
+      finish,
+      () => {
+        navigator.geolocation.getCurrentPosition(
+          finish,
+          (error) => {
+            setLocStatus(error.code === 1 ? "denied" : "error");
+            if (error.code !== 1)
+              setLocError("Could not read this location. Nothing was substituted.");
+          },
+          {
+            enableHighAccuracy: false,
+            timeout: 15000,
+            maximumAge: 300000,
+          },
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 },
+    );
   }
 
   function pickState(code: string) {
@@ -363,7 +511,11 @@ function Home() {
   function openPlace(place: string) {
     listScroll.current = window.scrollY;
     window.scrollTo(0, 0);
-    openedAt.current = { id: place, at: performance.now(), cached: sourceOrders(menuCache.current[place]?.orders).length > 0 };
+    openedAt.current = {
+      id: place,
+      at: performance.now(),
+      cached: sourceOrders(menuCache.current[place]?.orders).length > 0,
+    };
     setNearId(place);
     window.history.pushState({ gsgPlace: place }, "", window.location.href);
   }
@@ -380,7 +532,10 @@ function Home() {
   useEffect(() => {
     const onPop = () => {
       const state = window.history.state;
-      const place = state && typeof state === "object" && typeof state.gsgPlace === "string" ? state.gsgPlace : null;
+      const place =
+        state && typeof state === "object" && typeof state.gsgPlace === "string"
+          ? state.gsgPlace
+          : null;
       setNearId(place);
       if (!place) window.requestAnimationFrame(() => window.scrollTo(0, listScroll.current));
     };
@@ -390,8 +545,9 @@ function Home() {
 
   const near = nearby?.find((place) => place.id === nearId) ?? null;
   const menuReady = Boolean(near && menuFor === near.id && menuOrders);
-  const shownOrders = sourceOrders(menuReady ? menuOrders ?? undefined : undefined);
-  const shownReality = near && shownOrders.length > 0 ? `${near.name} is ${near.miles} miles away. ${menuNote}` : "";
+  const shownOrders = sourceOrders(menuReady ? (menuOrders ?? undefined) : undefined);
+  const shownReality =
+    near && shownOrders.length > 0 ? `${near.name} is ${near.miles} miles away. ${menuNote}` : "";
 
   /** One place for every answer from the server: prefetch, detail and polling. */
   function applyResult(place: NearbyPlace, result: MenuResult) {
@@ -405,16 +561,22 @@ function Home() {
     // A refresh that found nothing keeps the meals already shown, with their own note.
     const keptPrevious = result.orders.length === 0 && orders.length > 0;
     const note = keptPrevious
-      ? previous?.note ?? ""
+      ? (previous?.note ?? "")
       : orders.length > 0
-      ? publicNote(result.note)
-      : stillPending
-        ? result.research === "queued" ? publicNote(result.note) || CHECKING : CHECKING
-        : result.pending
-          ? "This menu is taking longer than expected. Open it again later."
-          : COPY.unavailable;
-    const changed = JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
-    if (result.orders.length === 0 && (result.pending || result.research === "active" || result.research === "queued")) {
+        ? publicNote(result.note)
+        : stillPending
+          ? result.research === "queued"
+            ? publicNote(result.note) || CHECKING
+            : CHECKING
+          : result.pending
+            ? "This menu is taking longer than expected. Open it again later."
+            : COPY.unavailable;
+    const changed =
+      JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
+    if (
+      result.orders.length === 0 &&
+      (result.pending || result.research === "active" || result.research === "queued")
+    ) {
       for (const id of ids) coldIds.current.add(id);
     }
     const timing = searchTiming.current;
@@ -519,7 +681,9 @@ function Home() {
       lane: near.lane === "quick" ? "quick" : "lunch",
       cache: opened.cached || !coldIds.current.has(near.id) ? "warm" : "cold",
     };
-    window.requestAnimationFrame(() => mark(opened.cached ? "menu_switch_ms" : "menu_open_ms", ms, tags));
+    window.requestAnimationFrame(() =>
+      mark(opened.cached ? "menu_switch_ms" : "menu_open_ms", ms, tags),
+    );
     openedAt.current = null;
   }, [near?.id, shownOrders.length]);
 
@@ -528,11 +692,18 @@ function Home() {
     const timing = searchTiming.current;
     if (!timing || timing.done || timing.gen !== searchGen.current || !nearby?.length) return;
     const elapsed = performance.now() - timing.started;
-    const confirmed = nearby.filter((place) => (menuCache.current[place.id]?.orders ?? []).some(isAvailableNow));
+    const confirmed = nearby.filter((place) =>
+      (menuCache.current[place.id]?.orders ?? []).some(isAvailableNow),
+    );
     if (!timing.useful && confirmed.length > 0) {
       timing.useful = true;
       const first = confirmed.find((place) => !coldIds.current.has(place.id)) ?? confirmed[0];
-      const tags: BeaconTags = { lane: timing.lane, kind: first.menuSlug ? "chain" : "independent", cache: coldIds.current.has(first.id) ? "cold" : "warm", outcome: "ok" };
+      const tags: BeaconTags = {
+        lane: timing.lane,
+        kind: first.menuSlug ? "chain" : "independent",
+        cache: coldIds.current.has(first.id) ? "cold" : "warm",
+        outcome: "ok",
+      };
       window.requestAnimationFrame(() => mark("first_useful_ms", elapsed, tags));
     }
     const prefetchable = nearby.some((place) => place.foodService !== "none");
@@ -564,7 +735,11 @@ function Home() {
       const rest = active.filter((id) => id !== open);
       const offset = rest.length ? turn % rest.length : 0;
       turn += POLL_PER_TICK;
-      const order = [...(open && active.includes(open) ? [open] : []), ...rest.slice(offset), ...rest.slice(0, offset)];
+      const order = [
+        ...(open && active.includes(open) ? [open] : []),
+        ...rest.slice(offset),
+        ...rest.slice(0, offset),
+      ];
       const seen = new Set<string>();
       for (const id of order) {
         if (seen.size >= POLL_PER_TICK) break;
@@ -618,7 +793,11 @@ function Home() {
         />
       ) : near ? (
         <section>
-          <button type="button" onClick={goBack} className="inline-flex min-h-11 items-center gap-1 text-base font-semibold text-accent">
+          <button
+            type="button"
+            onClick={goBack}
+            className="inline-flex min-h-11 items-center gap-1 text-base font-semibold text-accent"
+          >
             <ArrowLeft className="size-5" aria-hidden="true" />
             Back
           </button>
@@ -637,7 +816,12 @@ function Home() {
             <p className="mt-4 text-base text-fg">{menuNote || COPY.unavailable}</p>
           )}
           {near.mapsUrl ? (
-            <a className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent" href={near.mapsUrl} target="_blank" rel="noreferrer">
+            <a
+              className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent"
+              href={near.mapsUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
               Directions
             </a>
           ) : null}
@@ -657,8 +841,12 @@ function Home() {
                 <span className="font-display text-2xl leading-none font-bold italic">GSG</span>
               </div>
               <div className="min-w-0">
-                <h1 className="font-display text-3xl leading-none font-bold tracking-wide text-[#f4f6f0] italic">GAS STATION GAINS</h1>
-                <p className="font-display mt-1 text-sm font-bold tracking-[0.16em] text-[#b6f23d]">GAINS ON THE MOVE</p>
+                <h1 className="font-display text-3xl leading-none font-bold tracking-wide text-[#f4f6f0] italic">
+                  GAS STATION GAINS
+                </h1>
+                <p className="font-display mt-1 text-sm font-bold tracking-[0.16em] text-[#b6f23d]">
+                  GAINS ON THE MOVE
+                </p>
               </div>
               <button
                 type="button"
@@ -707,7 +895,9 @@ function Home() {
 
           <div className="mt-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-[0.14em] text-[#d7e5d1] uppercase">Find your fuel</p>
+              <p className="text-xs font-semibold tracking-[0.14em] text-[#d7e5d1] uppercase">
+                Find your fuel
+              </p>
               <button
                 type="button"
                 onClick={() => {
@@ -749,7 +939,10 @@ function Home() {
                 id="budget"
                 value={profile.maxPrice ?? ""}
                 onChange={(event) => {
-                  const next = { ...profile, maxPrice: event.target.value ? Number(event.target.value) : null };
+                  const next = {
+                    ...profile,
+                    maxPrice: event.target.value ? Number(event.target.value) : null,
+                  };
                   setProfile(next);
                   localStorage.setItem("gsg-profile", JSON.stringify(next));
                 }}
@@ -769,7 +962,10 @@ function Home() {
                 id="time"
                 value={profile.maxMinutes ?? ""}
                 onChange={(event) => {
-                  const next = { ...profile, maxMinutes: event.target.value ? Number(event.target.value) : null };
+                  const next = {
+                    ...profile,
+                    maxMinutes: event.target.value ? Number(event.target.value) : null,
+                  };
                   setProfile(next);
                   localStorage.setItem("gsg-profile", JSON.stringify(next));
                 }}
@@ -796,16 +992,25 @@ function Home() {
                 <option value="open">Open now</option>
               </select>
             </label>
-            {openNow ? <p className="text-sm text-muted">Hours aren't listed on these places yet, so nothing was hidden.</p> : null}
+            {openNow ? (
+              <p className="text-sm text-muted">
+                Hours aren't listed on these places yet, so nothing was hidden.
+              </p>
+            ) : null}
             <details className="rounded-2xl bg-surface p-3 ring-1 ring-line">
-              <summary className="cursor-pointer text-sm font-semibold text-fg">Advanced preferences</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-fg">
+                Advanced preferences
+              </summary>
               <label className="mt-3 block text-sm font-semibold text-muted" htmlFor="protein">
                 Minimum protein
                 <select
                   id="protein"
                   value={profile.minProtein ?? ""}
                   onChange={(event) => {
-                    const next = { ...profile, minProtein: event.target.value ? Number(event.target.value) : null };
+                    const next = {
+                      ...profile,
+                      minProtein: event.target.value ? Number(event.target.value) : null,
+                    };
                     setProfile(next);
                     localStorage.setItem("gsg-profile", JSON.stringify(next));
                   }}
@@ -824,7 +1029,9 @@ function Home() {
                 <select
                   id="also"
                   value={extras[0] ?? ""}
-                  onChange={(event) => setExtras(event.target.value ? [event.target.value as GoalId] : [])}
+                  onChange={(event) =>
+                    setExtras(event.target.value ? [event.target.value as GoalId] : [])
+                  }
                   className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[#101411] px-4 text-base font-semibold text-fg"
                 >
                   <option value="">Nothing else</option>
@@ -839,7 +1046,10 @@ function Home() {
                 type="button"
                 aria-pressed={strictGoals}
                 onClick={() => setStrictGoals((value) => !value)}
-                className={"mt-3 rounded-full px-3 py-2 text-xs font-semibold " + (strictGoals ? "bg-[#ffb547] text-[#101411]" : "border border-line text-muted")}
+                className={
+                  "mt-3 rounded-full px-3 py-2 text-xs font-semibold " +
+                  (strictGoals ? "bg-[#ffb547] text-[#101411]" : "border border-line text-muted")
+                }
               >
                 {strictGoals ? "Only meals that hit every goal" : "Prioritize my goals"}
               </button>
@@ -869,7 +1079,11 @@ function Home() {
                   : locLabel
                     ? `Places within 6 miles of ${locLabel}.`
                     : COPY.nearby}
-              {locStatus === "ready" && locNote ? <span className="mt-1 block text-[#ffb547]" data-testid="discovery-note">{locNote}</span> : null}
+              {locStatus === "ready" && locNote ? (
+                <span className="mt-1 block text-[#ffb547]" data-testid="discovery-note">
+                  {locNote}
+                </span>
+              ) : null}
             </p>
             <form
               className="mt-3 flex gap-2"
@@ -888,34 +1102,60 @@ function Home() {
                 placeholder="Town or ZIP"
                 className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 text-base text-fg"
               />
-              <button type="submit" className="min-h-12 rounded-xl border border-line px-4 text-sm font-semibold text-fg">
+              <button
+                type="submit"
+                className="min-h-12 rounded-xl border border-line px-4 text-sm font-semibold text-fg"
+              >
                 Search
               </button>
             </form>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 shadow-sm ring-1 ring-line">
-            <LaneButton selected={lane === "quick"} onClick={() => setLane("quick")} label="Quick stop" hint="Gas · counter · drive-through" tone="quick" />
-            <LaneButton selected={lane === "lunch"} onClick={() => setLane("lunch")} label="Lunch" hint="A real plate, still on track" tone="lunch" />
+            <LaneButton
+              selected={lane === "quick"}
+              onClick={() => setLane("quick")}
+              label="Quick stop"
+              hint="Gas · counter · drive-through"
+              tone="quick"
+            />
+            <LaneButton
+              selected={lane === "lunch"}
+              onClick={() => setLane("lunch")}
+              label="Lunch"
+              hint="A real plate, still on track"
+              tone="lunch"
+            />
           </div>
 
           {(locStatus === "loading" || locStatus === "asking") && !nearby ? (
             <div className="mt-8 flex flex-col items-center gap-4" role="status" aria-live="polite">
               <div className="relative grid size-16 place-items-center">
-                <span className="absolute inset-0 animate-spin rounded-full border-4 border-[#303b34] border-t-[#b6f23d]" style={{ animationDuration: "0.9s" }} />
+                <span
+                  className="absolute inset-0 animate-spin rounded-full border-4 border-[#303b34] border-t-[#b6f23d]"
+                  style={{ animationDuration: "0.9s" }}
+                />
                 <span className="font-display text-lg font-bold italic text-[#b6f23d]">GSG</span>
               </div>
               <p className="text-base font-semibold text-fg">Finding your best fuel.</p>
             </div>
           ) : locStatus === "error" && !nearby ? (
-            <button type="button" onClick={shareLocation} className="mt-6 text-sm font-semibold text-accent">
+            <button
+              type="button"
+              onClick={shareLocation}
+              className="mt-6 text-sm font-semibold text-accent"
+            >
               Try the search again
             </button>
           ) : nearby ? (
             <>
-              {locStatus === "loading" || locStatus === "asking" ? <p className="mt-4 text-sm text-muted">Finding your best fuel.</p> : null}
+              {locStatus === "loading" || locStatus === "asking" ? (
+                <p className="mt-4 text-sm text-muted">Finding your best fuel.</p>
+              ) : null}
               <NearList
-                places={nearby.filter((place) => place.lane === lane && place.foodService !== "none")}
+                places={nearby.filter(
+                  (place) => place.lane === lane && place.foodService !== "none",
+                )}
                 profile={profile}
                 pending={working}
                 research={researchState.current}
@@ -926,7 +1166,10 @@ function Home() {
               />
             </>
           ) : (
-            <p className="mt-6 text-base text-fg">Search a town or use your location. Meals show up only after they are read from a menu tied to that restaurant.</p>
+            <p className="mt-6 text-base text-fg">
+              Search a town or use your location. Meals show up only after they are read from a menu
+              tied to that restaurant.
+            </p>
           )}
         </>
       )}
@@ -960,7 +1203,11 @@ function NearList({
   onPick: (id: string) => void;
 }) {
   void revision;
-  const limited = profile.maxPrice != null || profile.minProtein != null || profile.maxMinutes != null || profile.maxCalories != null;
+  const limited =
+    profile.maxPrice != null ||
+    profile.minProtein != null ||
+    profile.maxMinutes != null ||
+    profile.maxCalories != null;
   const ranked = places
     .map((place) => {
       const orders = menus[place.id]?.orders;
@@ -988,7 +1235,9 @@ function NearList({
   const bestUnlock = unlocks.sort((a, b) => b.count - a.count)[0];
   return (
     <div className="mt-6">
-      <h2 className="text-sm font-semibold text-muted">{limited ? "Matches your limits" : "Places near you"}</h2>
+      <h2 className="text-sm font-semibold text-muted">
+        {limited ? "Matches your limits" : "Places near you"}
+      </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
@@ -999,26 +1248,32 @@ function NearList({
               : `${countPlaces(places.length)} found within 6 miles. Open a place to check its menu.`}
       </p>
       {bestUnlock ? (
-        <p className="mt-2 text-sm font-semibold text-[#ffb547]">{bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you set it.</p>
+        <p className="mt-2 text-sm font-semibold text-[#ffb547]">
+          {bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you
+          set it.
+        </p>
       ) : null}
       <ul className="mt-3 flex flex-col gap-2">
         {ranked.map((row) => {
           const orders = menus[row.place.id]?.orders ?? [];
           const searching = pending.includes(row.place.id);
           const confirmedCount = orders.filter(isLocationConfirmed).length;
-          const status = orders.length > 0
-            ? row.fit === "matching"
-              ? `${row.matches} fit`
-              : confirmedCount === 0
-                ? "Chain menu found, checking this location"
-                : row.place.detail
-            : searching
-              ? research[row.place.id] === "queued" ? "Queued for research" : "Searching this menu"
-              : (menus[row.place.id]?.held ?? 0) > 0
-                ? "Chain menu found, checking this location"
-                : empty.includes(row.place.id)
-                ? "No menu found yet"
-                : "Tap to check the menu";
+          const status =
+            orders.length > 0
+              ? row.fit === "matching"
+                ? `${row.matches} fit`
+                : confirmedCount === 0
+                  ? "Chain menu found, checking this location"
+                  : row.place.detail
+              : searching
+                ? research[row.place.id] === "queued"
+                  ? "Queued for research"
+                  : "Searching this menu"
+                : (menus[row.place.id]?.held ?? 0) > 0
+                  ? "Chain menu found, checking this location"
+                  : empty.includes(row.place.id)
+                    ? "No menu found yet"
+                    : "Tap to check the menu";
           return (
             <li key={row.place.id}>
               <PickRow
@@ -1027,7 +1282,13 @@ function NearList({
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
                 mark={false}
-                tags={[searching && orders.length === 0 ? "Searching" : row.fit === "matching" ? "Fits" : ""].filter(Boolean)}
+                tags={[
+                  searching && orders.length === 0
+                    ? "Searching"
+                    : row.fit === "matching"
+                      ? "Fits"
+                      : "",
+                ].filter(Boolean)}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
@@ -1041,7 +1302,9 @@ function NearList({
 function Mark({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div className="rounded-2xl bg-[#101411]/80 px-2 py-3 text-center shadow-sm ring-1 ring-[#53685a]">
-      <p className={"font-display text-xl leading-none font-bold " + (tone ?? "text-protein")}>{value}</p>
+      <p className={"font-display text-xl leading-none font-bold " + (tone ?? "text-protein")}>
+        {value}
+      </p>
       <p className="mt-2 text-xs text-[#d7e5d1]">{label}</p>
     </div>
   );
@@ -1070,13 +1333,20 @@ function LaneButton({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={"min-h-14 rounded-xl px-3 py-2 text-center transition duration-200 " + (selected ? on : "text-fg")}
+      className={
+        "min-h-14 rounded-xl px-3 py-2 text-center transition duration-200 " +
+        (selected ? on : "text-fg")
+      }
     >
       <span className="flex items-center justify-center gap-1 text-base leading-none font-semibold">
         <Icon className="size-4" aria-hidden="true" />
         {label}
       </span>
-      <span className={"mt-1 block text-xs leading-snug " + (selected ? "text-accent-ink" : "text-muted")}>
+      <span
+        className={
+          "mt-1 block text-xs leading-snug " + (selected ? "text-accent-ink" : "text-muted")
+        }
+      >
         {hint}
       </span>
     </button>
@@ -1086,28 +1356,63 @@ function LaneButton({
 function shotFor(text: string) {
   const t = text.toLowerCase();
   if (t.includes("reuben")) return "/shots/reuben.jpg";
-  if (t.includes("philly") || t.includes("cheese steak") || t.includes("cheesesteak")) return "/shots/philly.jpg";
+  if (t.includes("philly") || t.includes("cheese steak") || t.includes("cheesesteak"))
+    return "/shots/philly.jpg";
   if (t.includes("parmesan") || t.includes("parm")) return "/shots/parm.jpg";
   if (t.includes("tuna")) return "/shots/tuna.jpg";
   if (t.includes("pastrami") || t.includes("new yorker")) return "/shots/pastrami.jpg";
   if (t.includes("falafel")) return "/shots/falafel.jpg";
   if (t.includes("gyro")) return "/shots/gyro.jpg";
-  if (t.includes("souvlaki") || t.includes("greek") || t.includes("pita")) return "/shots/greek.jpg";
-  if (t.includes("tso") || t.includes("sweet and sour") || t.includes("sweet & sour")) return "/shots/tso.jpg";
-  if (t.includes("broccoli") || t.includes("chinese") || t.includes("asian pearl") || t.includes("asian"))
+  if (t.includes("souvlaki") || t.includes("greek") || t.includes("pita"))
+    return "/shots/greek.jpg";
+  if (t.includes("tso") || t.includes("sweet and sour") || t.includes("sweet & sour"))
+    return "/shots/tso.jpg";
+  if (
+    t.includes("broccoli") ||
+    t.includes("chinese") ||
+    t.includes("asian pearl") ||
+    t.includes("asian")
+  )
     return "/shots/chinese.jpg";
   if (t.includes("salad")) return "/shots/salad.jpg";
   if (t.includes("chili")) return "/shots/chili.jpg";
-  if (t.includes("bacon, egg") || t.includes("egg and cheese") || t.includes("wake-up") || t.includes("egg mcmuffin") || t.includes("breakfast"))
+  if (
+    t.includes("bacon, egg") ||
+    t.includes("egg and cheese") ||
+    t.includes("wake-up") ||
+    t.includes("egg mcmuffin") ||
+    t.includes("breakfast")
+  )
     return "/shots/breakfast.jpg";
-  if (t.includes("red bridge") || t.includes("grilled chicken sandwich") || t.includes("grilled chicken sub") || t.includes("sports illustrated") || t.includes("fresh mozzarella") || t.includes("honey dijon"))
+  if (
+    t.includes("red bridge") ||
+    t.includes("grilled chicken sandwich") ||
+    t.includes("grilled chicken sub") ||
+    t.includes("sports illustrated") ||
+    t.includes("fresh mozzarella") ||
+    t.includes("honey dijon")
+  )
     return "/shots/grilledchicken.jpg";
-  if (t.includes("wrap") || t.includes("santa fe") || t.includes("turkey classic") || (t.includes("turkey") && t.includes("cheese")))
+  if (
+    t.includes("wrap") ||
+    t.includes("santa fe") ||
+    t.includes("turkey classic") ||
+    (t.includes("turkey") && t.includes("cheese"))
+  )
     return "/shots/wrap.jpg";
-  if (t.includes("country club") || t.includes("turkey club") || t.includes("blt") || t.includes("american") || t.includes("roast beef") || t.includes("hero") || t.includes("cold cut"))
+  if (
+    t.includes("country club") ||
+    t.includes("turkey club") ||
+    t.includes("blt") ||
+    t.includes("american") ||
+    t.includes("roast beef") ||
+    t.includes("hero") ||
+    t.includes("cold cut")
+  )
     return "/shots/hero.jpg";
   if (t.includes("wing")) return "/shots/wings.jpg";
-  if (t.includes("nugget") || t.includes("8-count") || t.includes("chick-fil")) return "/shots/nuggets.jpg";
+  if (t.includes("nugget") || t.includes("8-count") || t.includes("chick-fil"))
+    return "/shots/nuggets.jpg";
   if (
     t.includes("shake") ||
     t.includes("cooler") ||
@@ -1170,7 +1475,11 @@ function PickRow({
       className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface px-3 py-3 text-left shadow-sm ring-1 ring-line"
     >
       {logo ? (
-        <img src={shot} alt="" className="size-11 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-line" />
+        <img
+          src={shot}
+          alt=""
+          className="size-11 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-line"
+        />
       ) : (
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-base font-bold text-accent">
           {title.trim().charAt(0).toUpperCase()}
@@ -1182,13 +1491,18 @@ function PickRow({
         {tags && tags.length > 0 ? (
           <span className="mt-2 flex flex-wrap gap-1">
             {tags.map((tag) => (
-              <span key={tag} className="inline-block rounded-md bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent">
+              <span
+                key={tag}
+                className="inline-block rounded-md bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent"
+              >
                 {tag}
               </span>
             ))}
           </span>
         ) : null}
-        {mark ? <span className="mt-1 block text-sm font-semibold text-accent">Fits your goals</span> : null}
+        {mark ? (
+          <span className="mt-1 block text-sm font-semibold text-accent">Fits your goals</span>
+        ) : null}
       </span>
       <ChevronRight className="size-5 shrink-0 text-accent" aria-hidden="true" />
     </button>
@@ -1227,10 +1541,19 @@ function PlaceView({
   savedMeals: string[];
   onSave: (id: string) => void;
 }) {
-  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value" | "fast">("ratio");
+  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value" | "fast">(
+    "ratio",
+  );
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
-    const rows = orders.filter((order) => order.intent === intent && (!strictGoals || meetsGoals(order, goals, lane)) && fitsProfile(order, profile)).slice();
+    const rows = orders
+      .filter(
+        (order) =>
+          order.intent === intent &&
+          (!strictGoals || meetsGoals(order, goals, lane)) &&
+          fitsProfile(order, profile),
+      )
+      .slice();
     const protein = (order: Order) => sum(order.lines).p;
     // Unknown values sort last instead of counting as zero (NUT-03).
     const carbs = (order: Order) => {
@@ -1242,12 +1565,17 @@ function PlaceView({
       return plate.known.fiber ? plate.fiber : -1;
     };
     rows.sort((a, b) => {
-      if (goals[0] !== "overall" || goals.length > 1) return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
+      if (goals[0] !== "overall" || goals.length > 1)
+        return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
       if (focus === "lean") return protein(b) - protein(a);
       if (focus === "carb") return carbs(a) - carbs(b);
       if (focus === "fiber") return fiber(b) - fiber(a);
       if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
-      if (focus === "fast") return (Number(a.minutes.replace(/\D/g, "")) || 99) - (Number(b.minutes.replace(/\D/g, "")) || 99);
+      if (focus === "fast")
+        return (
+          (Number(a.minutes.replace(/\D/g, "")) || 99) -
+          (Number(b.minutes.replace(/\D/g, "")) || 99)
+        );
       const ar = ratioOf(a);
       const br = ratioOf(b);
       if (ar == null) return 1;
@@ -1267,7 +1595,13 @@ function PlaceView({
     if (cost == null) return lowest;
     return lowest == null || cost < lowest ? cost : lowest;
   }, null);
-  const combos = lane === "quick" ? fuelCombos(orders.filter((order) => order.intent === intent), profile) : [];
+  const combos =
+    lane === "quick"
+      ? fuelCombos(
+          orders.filter((order) => order.intent === intent),
+          profile,
+        )
+      : [];
 
   return (
     <div className="mt-5 pb-28">
@@ -1283,7 +1617,12 @@ function PlaceView({
       <h2 className="mt-1 text-3xl leading-tight font-bold text-fg">{name}</h2>
       <p className="mt-3 text-base leading-relaxed text-fg">{reality}</p>
       {mapsUrl ? (
-        <a className="mt-3 inline-flex min-h-11 items-center font-semibold text-accent" href={mapsUrl} target="_blank" rel="noreferrer">
+        <a
+          className="mt-3 inline-flex min-h-11 items-center font-semibold text-accent"
+          href={mapsUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
           Directions
         </a>
       ) : null}
@@ -1308,7 +1647,9 @@ function PlaceView({
               }
             >
               <span className="block text-base font-semibold">{item.label}</span>
-              <span className={"mt-1 block text-sm " + (selected ? "text-accent-ink" : "text-muted")}>
+              <span
+                className={"mt-1 block text-sm " + (selected ? "text-accent-ink" : "text-muted")}
+              >
                 {item.hint}
               </span>
             </button>
@@ -1358,12 +1699,17 @@ function PlaceView({
         {combos.length ? (
           <section className="rounded-2xl bg-[#1c231e] p-4 ring-1 ring-[#53685a]">
             <h3 className="font-display text-xl font-bold text-[#b6f23d]">Cooler combo</h3>
-            <p className="mt-1 text-xs text-muted">Built only from items already on this stop's menu.</p>
+            <p className="mt-1 text-xs text-muted">
+              Built only from items already on this stop's menu.
+            </p>
             <ul className="mt-3 flex flex-col gap-2">
               {combos.map((combo) => (
                 <li key={combo.titles.join("|")} className="text-sm text-fg">
                   <span className="font-semibold">{combo.titles.join(" + ")}</span>
-                  <span className="mt-1 block text-[#b6f23d]">{combo.protein}g protein · {combo.calories} cal{combo.price == null ? "" : ` · ${money(combo.price)}`}</span>
+                  <span className="mt-1 block text-[#b6f23d]">
+                    {combo.protein}g protein · {combo.calories} cal
+                    {combo.price == null ? "" : ` · ${money(combo.price)}`}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -1371,19 +1717,36 @@ function PlaceView({
         ) : null}
         {shown.length > 1 ? (
           <p className="text-sm leading-relaxed text-muted">
-            Best match first. A price or time limit hides meals that do not fit. A missing price stays off a budget list.
+            Best match first. A price or time limit hides meals that do not fit. A missing price
+            stays off a budget list.
           </p>
         ) : null}
         {shown.length === 0 ? (
           <p className="text-sm text-fg">
-            {orders.some(isAvailableNow) ? "Nothing here fits the goals, price, or time you set." : orders.some(isLocationConfirmed) ? "Nothing on this menu is being served right now." : "No meal is confirmed for this location yet."}
+            {orders.some(isAvailableNow)
+              ? "Nothing here fits the goals, price, or time you set."
+              : orders.some(isLocationConfirmed)
+                ? "Nothing on this menu is being served right now."
+                : "No meal is confirmed for this location yet."}
           </p>
         ) : null}
         {shown.map((order) => (
-          <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
+          <OrderCard
+            key={order.id}
+            order={order}
+            bestBuy={perGram(order) != null && perGram(order) === bestBuy}
+            lane={lane}
+            goals={goals}
+            saved={savedMeals.includes(order.id)}
+            onSave={() => onSave(order.id)}
+          />
         ))}
         <OtherTimesMenu orders={orders} />
-        <ReportProblem placeId={placeId} placeName={name} itemTitles={orders.map((order) => order.title)} />
+        <ReportProblem
+          placeId={placeId}
+          placeName={name}
+          itemTitles={orders.map((order) => order.title)}
+        />
       </div>
       {phone ? (
         <a
@@ -1415,7 +1778,15 @@ const REPORT_KINDS: { id: string; label: string }[] = [
  * menus or nutrition by themselves. A "not sold here" item report hides that item at
  * this place for a while and asks for a re-check (DEC-040). No account, location or contact details are sent.
  */
-function ReportProblem({ placeId, placeName, itemTitles = [] }: { placeId?: string; placeName?: string; itemTitles?: string[] }) {
+function ReportProblem({
+  placeId,
+  placeName,
+  itemTitles = [],
+}: {
+  placeId?: string;
+  placeName?: string;
+  itemTitles?: string[];
+}) {
   const [kind, setKind] = useState(placeName ? "unavailable_item" : "app_problem");
   const [item, setItem] = useState("");
   const [message, setMessage] = useState("");
@@ -1426,7 +1797,13 @@ function ReportProblem({ placeId, placeName, itemTitles = [] }: { placeId?: stri
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, placeId, placeName, itemTitle: item || undefined, message: message || undefined }),
+        body: JSON.stringify({
+          kind,
+          placeId,
+          placeName,
+          itemTitle: item || undefined,
+          message: message || undefined,
+        }),
       });
       setState(response.ok ? "sent" : "failed");
     } catch {
@@ -1436,27 +1813,44 @@ function ReportProblem({ placeId, placeName, itemTitles = [] }: { placeId?: stri
   if (state === "sent")
     return (
       <p className="text-sm text-muted" data-testid="report-sent">
-        {kind === "unavailable_item" && item ? "Thanks. That item is hidden here for now while we re-check this store." : "Thanks. Your report was saved for review."}
+        {kind === "unavailable_item" && item
+          ? "Thanks. That item is hidden here for now while we re-check this store."
+          : "Thanks. Your report was saved for review."}
       </p>
     );
   return (
-    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="report-problem">
-      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">{placeName ? "Report a problem with this place" : "Report a problem"}</summary>
+    <details
+      className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line"
+      data-testid="report-problem"
+    >
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
+        {placeName ? "Report a problem with this place" : "Report a problem"}
+      </summary>
       <div className="mt-2 flex flex-col gap-2">
         <label className="text-xs text-muted">
           What is wrong?
-          <select className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg" value={kind} onChange={(e) => setKind(e.target.value)}>
-            {REPORT_KINDS.filter((k) => placeName || ["app_problem", "other"].includes(k.id)).map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.label}
-              </option>
-            ))}
+          <select
+            className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            {REPORT_KINDS.filter((k) => placeName || ["app_problem", "other"].includes(k.id)).map(
+              (k) => (
+                <option key={k.id} value={k.id}>
+                  {k.label}
+                </option>
+              ),
+            )}
           </select>
         </label>
         {itemTitles.length > 0 ? (
           <label className="text-xs text-muted">
             Item (optional)
-            <select className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg" value={item} onChange={(e) => setItem(e.target.value)}>
+            <select
+              className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg"
+              value={item}
+              onChange={(e) => setItem(e.target.value)}
+            >
               <option value="">None</option>
               {itemTitles.slice(0, 40).map((title) => (
                 <option key={title} value={title}>
@@ -1468,12 +1862,27 @@ function ReportProblem({ placeId, placeName, itemTitles = [] }: { placeId?: stri
         ) : null}
         <label className="text-xs text-muted">
           Details (optional)
-          <textarea className="mt-1 block w-full rounded-xl bg-[#1c231e] p-3 text-sm text-fg" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <textarea
+            className="mt-1 block w-full rounded-xl bg-[#1c231e] p-3 text-sm text-fg"
+            rows={3}
+            maxLength={1000}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
         </label>
-        <button type="button" className="min-h-11 rounded-xl bg-accent px-4 text-sm font-bold text-accent-ink disabled:opacity-60" disabled={state === "sending"} onClick={() => void send()}>
+        <button
+          type="button"
+          className="min-h-11 rounded-xl bg-accent px-4 text-sm font-bold text-accent-ink disabled:opacity-60"
+          disabled={state === "sending"}
+          onClick={() => void send()}
+        >
           {state === "sending" ? "Sending…" : "Send report"}
         </button>
-        {state === "failed" ? <p className="text-xs text-[#ffb547]">The report could not be sent. Try again in a minute.</p> : null}
+        {state === "failed" ? (
+          <p className="text-xs text-[#ffb547]">
+            The report could not be sent. Try again in a minute.
+          </p>
+        ) : null}
       </div>
     </details>
   );
@@ -1488,16 +1897,25 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
   if (items.length === 0) return null;
   return (
     <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="other-times">
-      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">Served at other times ({items.length})</summary>
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
+        Served at other times ({items.length})
+      </summary>
       <ul className="mt-2 flex flex-col gap-1">
         {items.map((order) => {
           const plate = sum(order.lines);
-          const facts = [plate.known.p ? `${plate.p}g protein` : "", plate.known.cal ? `${plate.cal} cal` : ""].filter(Boolean).join(" · ");
+          const facts = [
+            plate.known.p ? `${plate.p}g protein` : "",
+            plate.known.cal ? `${plate.cal} cal` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li key={order.id} className="text-sm text-fg">
               {order.title}
               {facts ? <span className="text-muted"> · {facts}</span> : null}
-              {order.timeNote ? <span className="block text-xs text-muted">{order.timeNote}</span> : null}
+              {order.timeNote ? (
+                <span className="block text-xs text-muted">{order.timeNote}</span>
+              ) : null}
             </li>
           );
         })}
@@ -1538,12 +1956,28 @@ function money(value: number) {
   return `$${value.toFixed(2)}`;
 }
 
-function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Order; bestBuy: boolean; lane: "quick" | "lunch"; goals: GoalId[]; saved: boolean; onSave: () => void }) {
+function OrderCard({
+  order,
+  bestBuy,
+  lane,
+  goals,
+  saved,
+  onSave,
+}: {
+  order: Order;
+  bestBuy: boolean;
+  lane: "quick" | "lunch";
+  goals: GoalId[];
+  saved: boolean;
+  onSave: () => void;
+}) {
   const unavailable = order.nutritionStatus === "unavailable";
   const totals = sum(order.lines);
   const known = totals.known;
-  const ratio = !unavailable && known.p && known.cal && totals.p > 0 ? Math.round(totals.cal / totals.p) : null;
-  const show = (key: "cal" | "c" | "f", unit = "") => (unavailable || !known[key] ? "—" : `${totals[key]}${unit}`);
+  const ratio =
+    !unavailable && known.p && known.cal && totals.p > 0 ? Math.round(totals.cal / totals.p) : null;
+  const show = (key: "cal" | "c" | "f", unit = "") =>
+    unavailable || !known[key] ? "—" : `${totals[key]}${unit}`;
   const cost = perGram(order);
   const card = unavailable ? null : scoreBreakdown(order, lane);
   const match = unavailable ? null : goalMatch(order, goals, lane);
@@ -1571,114 +2005,205 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
       <div className="flex items-end justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
           <h3 className="font-display text-2xl leading-none font-bold text-fg">{order.title}</h3>
-          {card ? <p className="mt-2 text-sm font-semibold text-[#b6f23d]">{card.rating} · {Math.round(card.total)} GSG</p> : null}
-          {match != null && goals[0] !== "overall" ? <p className="mt-1 text-sm font-semibold text-[#38bdf8]">Goal match {Math.round(match)}</p> : null}
+          {card ? (
+            <p className="mt-2 text-sm font-semibold text-[#b6f23d]">
+              {card.rating} · {Math.round(card.total)} GSG
+            </p>
+          ) : null}
+          {match != null && goals[0] !== "overall" ? (
+            <p className="mt-1 text-sm font-semibold text-[#38bdf8]">
+              Goal match {Math.round(match)}
+            </p>
+          ) : null}
         </div>
-        {card ? <ScoreRing score={card.total} /> : (
-        <p className="text-right">
-          <span className="font-display block text-4xl leading-none font-bold text-protein">{unavailable || !known.p ? "—" : `${totals.p}`}<span className="text-lg">g</span></span>
-          <span className="text-xs text-muted">protein</span>
-        </p>
+        {card ? (
+          <ScoreRing score={card.total} />
+        ) : (
+          <p className="text-right">
+            <span className="font-display block text-4xl leading-none font-bold text-protein">
+              {unavailable || !known.p ? "—" : `${totals.p}`}
+              <span className="text-lg">g</span>
+            </span>
+            <span className="text-xs text-muted">protein</span>
+          </p>
         )}
       </div>
       <div className="px-4 pb-3">
-      <MealBadges badges={badges} limit={3} />
-      {!unavailable && known.p && known.c && known.f ? <MacroBar protein={totals.p} carbs={totals.c} fat={totals.f} /> : null}
-      <dl className={"mt-3 grid gap-2 text-center " + (known.fiber && totals.fiber > 0 ? "grid-cols-4" : "grid-cols-3")}>
-        <Stat label="Cal" value={show("cal")} tone="text-[var(--color-cal)]" />
-        <Stat label="Carb" value={show("c", "g")} tone="text-[var(--color-carb)]" />
-        <Stat label="Fat" value={show("f", "g")} tone="text-[var(--color-fat)]" />
-        {known.fiber && totals.fiber > 0 ? <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" /> : null}
-      </dl>
-      <div className={"mt-2 grid gap-2 text-center " + (order.minutes ? "grid-cols-3" : "grid-cols-2")}>
-        {order.minutes ? (
+        <MealBadges badges={badges} limit={3} />
+        {!unavailable && known.p && known.c && known.f ? (
+          <MacroBar protein={totals.p} carbs={totals.c} fat={totals.f} />
+        ) : null}
+        <dl
+          className={
+            "mt-3 grid gap-2 text-center " +
+            (known.fiber && totals.fiber > 0 ? "grid-cols-4" : "grid-cols-3")
+          }
+        >
+          <Stat label="Cal" value={show("cal")} tone="text-[var(--color-cal)]" />
+          <Stat label="Carb" value={show("c", "g")} tone="text-[var(--color-carb)]" />
+          <Stat label="Fat" value={show("f", "g")} tone="text-[var(--color-fat)]" />
+          {known.fiber && totals.fiber > 0 ? (
+            <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" />
+          ) : null}
+        </dl>
+        <div
+          className={
+            "mt-2 grid gap-2 text-center " + (order.minutes ? "grid-cols-3" : "grid-cols-2")
+          }
+        >
+          {order.minutes ? (
+            <p className="rounded-2xl bg-surface-2 px-1 py-2">
+              <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
+                {order.minutes.replace("About ", "")}
+              </span>
+              <span className="text-xs tracking-wide text-muted uppercase">time</span>
+            </p>
+          ) : null}
           <p className="rounded-2xl bg-surface-2 px-1 py-2">
-            <span className="font-display block text-xl leading-none font-extrabold tabular-nums">{order.minutes.replace("About ", "")}</span>
-            <span className="text-xs tracking-wide text-muted uppercase">time</span>
+            <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
+              {order.price == null ? "—" : money(order.price)}
+            </span>
+            <span className="text-xs tracking-wide text-muted uppercase">
+              {order.price == null
+                ? "price n/a"
+                : order.priceStatus === "verified"
+                  ? "price"
+                  : order.priceStatus === "listed"
+                    ? "listed price"
+                    : "est. price"}
+            </span>
+          </p>
+          <p className="rounded-2xl bg-surface-2 px-1 py-2">
+            <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
+              {ratio == null ? "—" : `1:${ratio}`}
+            </span>
+            <span className="text-xs tracking-wide text-muted uppercase">protein</span>
+          </p>
+        </div>
+        {cost != null ? (
+          <p className="mt-2 text-sm text-muted">
+            {money(cost)} per gram of protein{bestBuy ? " · Best value" : ""}
           </p>
         ) : null}
-        <p className="rounded-2xl bg-surface-2 px-1 py-2">
-          <span className="font-display block text-xl leading-none font-extrabold tabular-nums">{order.price == null ? "—" : money(order.price)}</span>
-          <span className="text-xs tracking-wide text-muted uppercase">{order.price == null ? "price n/a" : order.priceStatus === "verified" ? "price" : order.priceStatus === "listed" ? "listed price" : "est. price"}</span>
-        </p>
-        <p className="rounded-2xl bg-surface-2 px-1 py-2">
-          <span className="font-display block text-xl leading-none font-extrabold tabular-nums">{ratio == null ? "—" : `1:${ratio}`}</span>
-          <span className="text-xs tracking-wide text-muted uppercase">protein</span>
-        </p>
-      </div>
-      {cost != null ? <p className="mt-2 text-sm text-muted">{money(cost)} per gram of protein{bestBuy ? " · Best value" : ""}</p> : null}
-      <div className="mt-3 flex gap-2">
-        <button type="button" onClick={onSave} className={"rounded-full px-3 py-2 text-xs font-semibold " + (saved ? "bg-[#fb7185] text-[#101411]" : "border border-line text-muted")}>
-          {saved ? "Saved" : "Save"}
-        </button>
-        {ask ? (
+        <div className="mt-3 flex gap-2">
           <button
             type="button"
-            onClick={() => navigator.clipboard?.writeText(ask.say)}
-            className="rounded-full bg-[#32b768] px-3 py-2 text-xs font-semibold text-[#101411]"
+            onClick={onSave}
+            className={
+              "rounded-full px-3 py-2 text-xs font-semibold " +
+              (saved ? "bg-[#fb7185] text-[#101411]" : "border border-line text-muted")
+            }
           >
-            Copy my order
+            {saved ? "Saved" : "Save"}
           </button>
-        ) : null}
-      </div>
-      {ask ? (
-        <div className="mt-3 rounded-2xl bg-[#101411] p-3 ring-1 ring-[#32b768]">
-          <p className="text-xs font-semibold tracking-wide text-[#32b768] uppercase">Say this at the counter</p>
-          <p className="mt-1 text-sm text-fg">{ask.say}</p>
-          <p className="mt-1 text-xs text-muted">{ask.note}</p>
+          {ask ? (
+            <button
+              type="button"
+              onClick={() => navigator.clipboard?.writeText(ask.say)}
+              className="rounded-full bg-[#32b768] px-3 py-2 text-xs font-semibold text-[#101411]"
+            >
+              Copy my order
+            </button>
+          ) : null}
         </div>
-      ) : null}
-      {order.evidence && isServableEvidence(order.evidence) ? (
-        <p className="mt-2 text-xs font-semibold text-muted">{EVIDENCE_LABEL[order.evidence]}{order.scope ? `. ${order.scope}` : ""}</p>
-      ) : null}
-      {order.timeNote || order.priceNote ? (
-        <p className="mt-1 text-xs text-muted">{[order.timeNote, order.priceNote].filter(Boolean).join(". ")}.</p>
-      ) : null}
-      <p className="mt-1 text-xs text-muted">{order.nutritionStatus === "published" ? (known.c && known.f ? COPY.published : `${COPY.published} Values shown as — were not listed.`) : order.nutritionStatus === "unavailable" ? "Nutrition was not printed with this item." : order.nutritionLabel ?? COPY.estimated}</p>
-      <details className="mt-2">
-        <summary className="cursor-pointer text-sm font-semibold text-muted">Performance breakdown</summary>
-        {card ? (
-          <ul className="mt-3 flex flex-col gap-2">
-            {card.parts.map((part) => (
-              <li key={part.id}>
-                <div className="flex justify-between text-xs font-semibold text-muted">
-                  <span>{part.label}</span>
-                  <span>{part.earned == null ? "Not listed" : `${part.earned}/${part.max}`}</span>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#101411]">
-                  <div className="h-full bg-[#b6f23d]" style={{ width: part.earned == null ? "0%" : `${(part.earned / part.max) * 100}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
+        {ask ? (
+          <div className="mt-3 rounded-2xl bg-[#101411] p-3 ring-1 ring-[#32b768]">
+            <p className="text-xs font-semibold tracking-wide text-[#32b768] uppercase">
+              Say this at the counter
+            </p>
+            <p className="mt-1 text-sm text-fg">{ask.say}</p>
+            <p className="mt-1 text-xs text-muted">{ask.note}</p>
+          </div>
         ) : null}
-        {card && card.why.length ? (
-          <ul className="mt-3 flex flex-col gap-1">
-            {card.why.map((line) => (
-              <li key={line} className="text-sm text-fg">{line}</li>
-            ))}
-          </ul>
+        {order.evidence && isServableEvidence(order.evidence) ? (
+          <p className="mt-2 text-xs font-semibold text-muted">
+            {EVIDENCE_LABEL[order.evidence]}
+            {order.scope ? `. ${order.scope}` : ""}
+          </p>
         ) : null}
-        {card?.perGram != null ? <p className="mt-2 text-sm text-muted">{money(card.perGram)} per gram · {card.perDollar?.toFixed(1)}g protein per dollar</p> : null}
-        {order.lines[0]?.detail ? <p className="mt-2 text-sm text-muted">{order.lines[0].detail}</p> : null}
-        {order.sourceUrl ? (
-          <a className="mt-2 block text-sm font-semibold text-accent" href={order.sourceUrl} target="_blank" rel="noreferrer">
-            View menu source
-          </a>
+        {order.timeNote || order.priceNote ? (
+          <p className="mt-1 text-xs text-muted">
+            {[order.timeNote, order.priceNote].filter(Boolean).join(". ")}.
+          </p>
         ) : null}
-      </details>
+        <p className="mt-1 text-xs text-muted">
+          {order.nutritionStatus === "published"
+            ? known.c && known.f
+              ? COPY.published
+              : `${COPY.published} Values shown as — were not listed.`
+            : order.nutritionStatus === "unavailable"
+              ? "Nutrition was not printed with this item."
+              : (order.nutritionLabel ?? COPY.estimated)}
+        </p>
+        <details className="mt-2">
+          <summary className="cursor-pointer text-sm font-semibold text-muted">
+            Performance breakdown
+          </summary>
+          {card ? (
+            <ul className="mt-3 flex flex-col gap-2">
+              {card.parts.map((part) => (
+                <li key={part.id}>
+                  <div className="flex justify-between text-xs font-semibold text-muted">
+                    <span>{part.label}</span>
+                    <span>{part.earned == null ? "Not listed" : `${part.earned}/${part.max}`}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#101411]">
+                    <div
+                      className="h-full bg-[#b6f23d]"
+                      style={{
+                        width: part.earned == null ? "0%" : `${(part.earned / part.max) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {card && card.why.length ? (
+            <ul className="mt-3 flex flex-col gap-1">
+              {card.why.map((line) => (
+                <li key={line} className="text-sm text-fg">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {card?.perGram != null ? (
+            <p className="mt-2 text-sm text-muted">
+              {money(card.perGram)} per gram · {card.perDollar?.toFixed(1)}g protein per dollar
+            </p>
+          ) : null}
+          {order.lines[0]?.detail ? (
+            <p className="mt-2 text-sm text-muted">{order.lines[0].detail}</p>
+          ) : null}
+          {order.sourceUrl ? (
+            <a
+              className="mt-2 block text-sm font-semibold text-accent"
+              href={order.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View menu source
+            </a>
+          ) : null}
+        </details>
       </div>
       {(order.tags ?? []).length ? (
         <>
           <div className="mt-3 flex flex-wrap gap-2">
             {(order.tags ?? []).slice(0, 3).map((tag) => (
-              <span key={tag.id} className="rounded-full border border-line px-2 py-1 text-xs font-semibold text-fg">
+              <span
+                key={tag.id}
+                className="rounded-full border border-line px-2 py-1 text-xs font-semibold text-fg"
+              >
                 {tag.label}
               </span>
             ))}
           </div>
           <details className="mt-2">
-            <summary className="cursor-pointer text-sm font-semibold text-muted">Why these tags</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-muted">
+              Why these tags
+            </summary>
             <ul className="mt-2 flex flex-col gap-2">
               {(order.tags ?? []).map((tag) => (
                 <li key={tag.id} className="text-sm leading-relaxed text-muted">
@@ -1702,11 +2227,28 @@ function OrderCard({ order, bestBuy, lane, goals, saved, onSave }: { order: Orde
 
 function ScoreRing({ score }: { score: number }) {
   const turn = Math.max(0, Math.min(100, score));
-  const color = score >= 90 ? "#b6f23d" : score >= 80 ? "#32b768" : score >= 70 ? "#2dd4bf" : score >= 60 ? "#38bdf8" : score >= 50 ? "#ffb547" : "#fb7185";
+  const color =
+    score >= 90
+      ? "#b6f23d"
+      : score >= 80
+        ? "#32b768"
+        : score >= 70
+          ? "#2dd4bf"
+          : score >= 60
+            ? "#38bdf8"
+            : score >= 50
+              ? "#ffb547"
+              : "#fb7185";
   return (
-    <div className="grid size-16 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #303b34 0deg)` }} aria-label={`GSG score ${Math.round(score)}`}>
+    <div
+      className="grid size-16 shrink-0 place-items-center rounded-full"
+      style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #303b34 0deg)` }}
+      aria-label={`GSG score ${Math.round(score)}`}
+    >
       <div className="grid size-12 place-items-center rounded-full bg-surface">
-        <span className="font-display text-lg leading-none font-bold" style={{ color }}>{Math.round(score)}</span>
+        <span className="font-display text-lg leading-none font-bold" style={{ color }}>
+          {Math.round(score)}
+        </span>
       </div>
     </div>
   );
@@ -1722,7 +2264,13 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: str
   return (
     <div className="rounded-2xl bg-surface-2 px-1 py-3 shadow-sm ring-1 ring-line">
       <dt className="text-xs tracking-wide text-muted uppercase">{label}</dt>
-      <dd className={"font-display text-2xl leading-none font-extrabold tabular-nums " + (tone ?? "text-fg")}>{value}</dd>
+      <dd
+        className={
+          "font-display text-2xl leading-none font-extrabold tabular-nums " + (tone ?? "text-fg")
+        }
+      >
+        {value}
+      </dd>
     </div>
   );
 }

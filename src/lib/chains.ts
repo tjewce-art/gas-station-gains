@@ -5,7 +5,8 @@
  */
 
 /** Customer note for chain menus read from a third-party national listing (CHN-08). */
-export const CHAIN_SCOPE_NOTE = "National chain menu from a third-party listing. Not confirmed for this store.";
+export const CHAIN_SCOPE_NOTE =
+  "National chain menu from a third-party listing. Not confirmed for this store.";
 
 export type ChainKind = "restaurant" | "convenience";
 
@@ -20,11 +21,21 @@ export type ChainKind = "restaurant" | "convenience";
 const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind }[] = [
   { slug: "bolla", test: /\bbolla\b/, kind: "convenience" },
   { slug: "quickchek", test: /quick\s*chek/, domains: ["quickchek.com"], kind: "convenience" },
-  { slug: "seven", test: /7[\s-]*eleven|seven[\s-]*eleven/, domains: ["7-eleven.com"], kind: "convenience" },
+  {
+    slug: "seven",
+    test: /7[\s-]*eleven|seven[\s-]*eleven/,
+    domains: ["7-eleven.com"],
+    kind: "convenience",
+  },
   { slug: "speedway", test: /\bspeedway\b/, domains: ["speedway.com"], kind: "convenience" },
   { slug: "mcdonalds", test: /mc\s*donald/, domains: ["mcdonalds.com"], kind: "restaurant" },
   { slug: "wendys", test: /\bwendy/, domains: ["wendys.com"], kind: "restaurant" },
-  { slug: "chickfila", test: /chick[\s-]*fil[\s-]*a/, domains: ["chick-fil-a.com"], kind: "restaurant" },
+  {
+    slug: "chickfila",
+    test: /chick[\s-]*fil[\s-]*a/,
+    domains: ["chick-fil-a.com"],
+    kind: "restaurant",
+  },
   { slug: "cumberland", test: /cumberland/, domains: ["cumberlandfarms.com"], kind: "convenience" },
   { slug: "dunkin", test: /\bdunkin/, domains: ["dunkindonuts.com"], kind: "restaurant" },
   { slug: "burger-king", test: /burger\s*king/, domains: ["bk.com"], kind: "restaurant" },
@@ -47,21 +58,61 @@ const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind
   { slug: "wingstop", test: /wingstop/, domains: ["wingstop.com"], kind: "restaurant" },
   { slug: "sonic", test: /\bsonic\b/, domains: ["sonicdrivein.com"], kind: "restaurant" },
   { slug: "whataburger", test: /whataburger/, domains: ["whataburger.com"], kind: "restaurant" },
-  { slug: "raising-canes", test: /raising\s*cane|cane'?s/, domains: ["raisingcanes.com"], kind: "restaurant" },
+  {
+    slug: "raising-canes",
+    test: /raising\s*cane|cane'?s/,
+    domains: ["raisingcanes.com"],
+    kind: "restaurant",
+  },
   { slug: "shake-shack", test: /shake\s*shack/, domains: ["shakeshack.com"], kind: "restaurant" },
-  { slug: "panda-express", test: /panda\s*express/, domains: ["pandaexpress.com"], kind: "restaurant" },
+  {
+    slug: "panda-express",
+    test: /panda\s*express/,
+    domains: ["pandaexpress.com"],
+    kind: "restaurant",
+  },
   { slug: "in-n-out", test: /in[\s-]*n[\s-]*out/, domains: ["in-n-out.com"], kind: "restaurant" },
-  { slug: "white-castle", test: /white\s*castle/, domains: ["whitecastle.com"], kind: "restaurant" },
-  { slug: "jack-in-the-box", test: /jack\s*in\s*the\s*box/, domains: ["jackinthebox.com"], kind: "restaurant" },
+  {
+    slug: "white-castle",
+    test: /white\s*castle/,
+    domains: ["whitecastle.com"],
+    kind: "restaurant",
+  },
+  {
+    slug: "jack-in-the-box",
+    test: /jack\s*in\s*the\s*box/,
+    domains: ["jackinthebox.com"],
+    kind: "restaurant",
+  },
   { slug: "qdoba", test: /qdoba/, domains: ["qdoba.com"], kind: "restaurant" },
   { slug: "circle-k", test: /circle\s*k/, domains: ["circlek.com"], kind: "convenience" },
-  { slug: "quiktrip", test: /quik\s*trip|quiktrip/, domains: ["quiktrip.com"], kind: "convenience" },
-  { slug: "racetrac", test: /race\s*trac|racetrac/, domains: ["racetrac.com"], kind: "convenience" },
+  {
+    slug: "quiktrip",
+    test: /quik\s*trip|quiktrip/,
+    domains: ["quiktrip.com"],
+    kind: "convenience",
+  },
+  {
+    slug: "racetrac",
+    test: /race\s*trac|racetrac/,
+    domains: ["racetrac.com"],
+    kind: "convenience",
+  },
   { slug: "caseys", test: /casey'?s/, domains: ["caseys.com"], kind: "convenience" },
   { slug: "sweetgreen", test: /sweetgreen/, domains: ["sweetgreen.com"], kind: "restaurant" },
   { slug: "cava", test: /\bcava\b/, domains: ["cava.com"], kind: "restaurant" },
-  { slug: "smoothie-king", test: /smoothie\s*king/, domains: ["smoothieking.com"], kind: "restaurant" },
-  { slug: "tropical-smoothie", test: /tropical\s*smoothie/, domains: ["tropicalsmoothiecafe.com"], kind: "restaurant" },
+  {
+    slug: "smoothie-king",
+    test: /smoothie\s*king/,
+    domains: ["smoothieking.com"],
+    kind: "restaurant",
+  },
+  {
+    slug: "tropical-smoothie",
+    test: /tropical\s*smoothie/,
+    domains: ["tropicalsmoothiecafe.com"],
+    kind: "restaurant",
+  },
 ];
 
 export function franchiseKey(name: string, brand = ""): string | null {

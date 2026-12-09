@@ -12,7 +12,12 @@
  * - The customer never waits more than the inline budget; anything found is
  *   written as it arrives and later requests read it.
  */
-import { isStorePage, menuCandidates, researchChainOfficial, researchStorePage } from "./chain-research";
+import {
+  isStorePage,
+  menuCandidates,
+  researchChainOfficial,
+  researchStorePage,
+} from "./chain-research";
 import { serveChainMenu } from "./chain-serve";
 import { currentChainMenu, openReview, storedLocation } from "./chain-store";
 import { itemKeyOf, suppressedAt } from "./item-suppression";
@@ -26,7 +31,19 @@ import type { DiscoveredPlace } from "./discovery";
 import { chainMenu, researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
-import { claim, complete, enqueue, fail, heartbeat, queueSettings, queueSnapshot, status, workerId, type Job, type JobMode } from "./research-queue";
+import {
+  claim,
+  complete,
+  enqueue,
+  fail,
+  heartbeat,
+  queueSettings,
+  queueSnapshot,
+  status,
+  workerId,
+  type Job,
+  type JobMode,
+} from "./research-queue";
 
 /** Jobs this instance is running right now, by research key. */
 const inflight = new Map<string, Promise<MenuResearch>>();
@@ -44,11 +61,21 @@ export function researchKey(place: Pick<DiscoveredPlace, "id" | "menuSlug">) {
   return place.menuSlug ? `chain:${place.menuSlug}` : place.id;
 }
 
-type Row = { evidence: string; note: string; source_url: string | null; orders_json: string; expires_at: string; version: number };
+type Row = {
+  evidence: string;
+  note: string;
+  source_url: string | null;
+  orders_json: string;
+  expires_at: string;
+  version: number;
+};
 
 async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch | null> {
   const sql = await getSql();
-  const rows = await sql.query<Row>("select evidence, note, source_url, orders_json, expires_at, version from gsg_menu where place_id = $1", [key]);
+  const rows = await sql.query<Row>(
+    "select evidence, note, source_url, orders_json, expires_at, version from gsg_menu where place_id = $1",
+    [key],
+  );
   const row = rows[0];
   if (!row) return null;
   const known = isServableEvidence(row.evidence) || row.evidence === "INSUFFICIENT";
@@ -56,7 +83,9 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
   const expired = new Date(row.expires_at).getTime() <= Date.now();
   if (!allowStale && (row.evidence === "INSUFFICIENT" || expired)) return null;
   // Served only from rows the database checked; older menus are checked once on first read.
-  const orders = await itemsWithBackfill(key, Number(row.version) || 1, row.orders_json, { allowStale });
+  const orders = await itemsWithBackfill(key, Number(row.version) || 1, row.orders_json, {
+    allowStale,
+  });
   return {
     evidence: (orders.length ? row.evidence : "INSUFFICIENT") as MenuResearch["evidence"],
     note: row.note,
@@ -68,9 +97,14 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
 /** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
 async function recentMiss(key: string) {
   const sql = await getSql();
-  const rows = await sql.query<{ evidence: string; expires_at: string }>("select evidence, expires_at from gsg_menu where place_id = $1", [key]);
+  const rows = await sql.query<{ evidence: string; expires_at: string }>(
+    "select evidence, expires_at from gsg_menu where place_id = $1",
+    [key],
+  );
   const row = rows[0];
-  return Boolean(row && row.evidence === "INSUFFICIENT" && new Date(row.expires_at).getTime() > Date.now());
+  return Boolean(
+    row && row.evidence === "INSUFFICIENT" && new Date(row.expires_at).getTime() > Date.now(),
+  );
 }
 
 async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResearch) {
@@ -79,9 +113,19 @@ async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResear
     `insert into gsg_place (id, name, address, lat, lng, cuisine, food_service, updated_at)
      values ($1, $2, $3, $4, $5, $6, $7, now())
      on conflict (id) do update set name = excluded.name, address = excluded.address, lat = excluded.lat, lng = excluded.lng, cuisine = excluded.cuisine, food_service = excluded.food_service, updated_at = now()`,
-    [key, key.startsWith("chain:") ? key.slice(6) : place.name, key.startsWith("chain:") ? "" : place.detail, place.lat, place.lng, place.cuisine ?? null, place.foodService],
+    [
+      key,
+      key.startsWith("chain:") ? key.slice(6) : place.name,
+      key.startsWith("chain:") ? "" : place.detail,
+      place.lat,
+      place.lng,
+      place.cuisine ?? null,
+      place.foodService,
+    ],
   );
-  const orders = result.orders.filter((order) => isServableEvidence(order.evidence) && order.sourceUrl);
+  const orders = result.orders.filter(
+    (order) => isServableEvidence(order.evidence) && order.sourceUrl,
+  );
   const evidence = orders.length ? result.evidence : "INSUFFICIENT";
   const expires = new Date(Date.now() + ttlMs(evidence)).toISOString();
   const saved = await sql.query<{ version: number }>(
@@ -92,12 +136,20 @@ async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResear
     [key, evidence, result.note, result.sourceUrl ?? null, JSON.stringify(orders), expires],
   );
   const stored = await storeItems(key, Number(saved[0]?.version) || 1, orders);
-  if (stored.rejected.length > 0) recordMetric("evidence_rejected", stored.rejected.length, { chain: key.startsWith("chain:") });
+  if (stored.rejected.length > 0)
+    recordMetric("evidence_rejected", stored.rejected.length, { chain: key.startsWith("chain:") });
   if (stored.conflicts.length > 0) {
-    recordMetric("evidence_conflicts", stored.conflicts.length, { official: stored.conflicts.some((c) => c.official) });
+    recordMetric("evidence_conflicts", stored.conflicts.length, {
+      official: stored.conflicts.some((c) => c.official),
+    });
     // Only official-vs-official disagreements need a person; otherwise authority decides.
     for (const c of stored.conflicts.filter((c) => c.official).slice(0, 5)) {
-      await openReview("source_conflict", { placeId: key, itemKey: c.title.toLowerCase().slice(0, 80) }, `${c.title}: ${c.field} ${c.kept_value} (kept, ${c.kept}) vs ${c.other_value} (${c.other})`, [c.kept, c.other]).catch(() => undefined);
+      await openReview(
+        "source_conflict",
+        { placeId: key, itemKey: c.title.toLowerCase().slice(0, 80) },
+        `${c.title}: ${c.field} ${c.kept_value} (kept, ${c.kept}) vs ${c.other_value} (${c.other})`,
+        [c.kept, c.other],
+      ).catch(() => undefined);
     }
   }
 }
@@ -131,16 +183,26 @@ const CHAIN_RETRY_AFTER_MS = 12 * 60 * 60 * 1000;
  * Queues a background read of the chain's official menu when it has none, or when
  * the current version is close to expiring. Never waits for the read.
  */
-export async function scheduleChainResearch(slug: string, place: Pick<DiscoveredPlace, "lat" | "lng" | "menuSlug" | "lane">, mode: JobMode = "prefetch", now = Date.now()) {
+export async function scheduleChainResearch(
+  slug: string,
+  place: Pick<DiscoveredPlace, "lat" | "lng" | "menuSlug" | "lane">,
+  mode: JobMode = "prefetch",
+  now = Date.now(),
+) {
   if (officialDomains(slug).length === 0) return "no_official_domain" as const;
   const menu = await currentChainMenu(slug, now);
-  if (menu && Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS) return "fresh" as const;
+  if (menu && Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS)
+    return "fresh" as const;
   const key = `${CHAIN_JOB_PREFIX}${slug}`;
   const sql = await getSql();
-  const rows = await sql.query<{ status: string; finished_at: string | null }>("select status, finished_at from gsg_research_queue where key = $1", [key]);
+  const rows = await sql.query<{ status: string; finished_at: string | null }>(
+    "select status, finished_at from gsg_research_queue where key = $1",
+    [key],
+  );
   const row = rows[0];
   if (row && (row.status === "queued" || row.status === "active")) return "queued" as const;
-  if (row?.finished_at && now - new Date(row.finished_at).getTime() < CHAIN_RETRY_AFTER_MS) return "recent" as const;
+  if (row?.finished_at && now - new Date(row.finished_at).getTime() < CHAIN_RETRY_AFTER_MS)
+    return "recent" as const;
   const job: DiscoveredPlace = {
     id: key,
     name: slug,
@@ -168,21 +230,36 @@ const STORE_RECHECK_MS = 14 * 24 * 60 * 60 * 1000;
  * location menu or ordering page) when it has one and it has not been read
  * recently (OC-6 §1, DEC-031). Never waits for the read.
  */
-export async function scheduleStoreResearch(slug: string, place: DiscoveredPlace, now = Date.now(), options: { force?: boolean } = {}) {
+export async function scheduleStoreResearch(
+  slug: string,
+  place: DiscoveredPlace,
+  now = Date.now(),
+  options: { force?: boolean } = {},
+) {
   // Without a listed store page, the job looks for it in the chain's official store directory (DEC-038).
-  if (!isStorePage(slug, place.website) && officialDomains(slug).length === 0) return "not_store_page" as const;
+  if (!isStorePage(slug, place.website) && officialDomains(slug).length === 0)
+    return "not_store_page" as const;
   // Store pages are matched against the chain's menu: read the chain first.
   if (!(await currentChainMenu(slug, now))) return "waiting_for_chain" as const;
   const stored = await storedLocation(place.id, slug);
-  if (!options.force && stored?.ownMenu && now - Date.parse(stored.ownMenu.checkedAt) < STORE_RECHECK_MS) return "fresh" as const;
+  if (
+    !options.force &&
+    stored?.ownMenu &&
+    now - Date.parse(stored.ownMenu.checkedAt) < STORE_RECHECK_MS
+  )
+    return "fresh" as const;
   const key = `${STORE_JOB_PREFIX}${slug}:${place.id}`;
   const sql = await getSql();
-  const rows = await sql.query<{ status: string; finished_at: string | null }>("select status, finished_at from gsg_research_queue where key = $1", [key]);
+  const rows = await sql.query<{ status: string; finished_at: string | null }>(
+    "select status, finished_at from gsg_research_queue where key = $1",
+    [key],
+  );
   const row = rows[0];
   if (row && (row.status === "queued" || row.status === "active")) return "queued" as const;
   // A forced re-check (customer report) still waits an hour after the last read.
   const recheckMs = options.force ? 60 * 60 * 1000 : STORE_RECHECK_MS;
-  if (row?.finished_at && now - new Date(row.finished_at).getTime() < recheckMs) return "recent" as const;
+  if (row?.finished_at && now - new Date(row.finished_at).getTime() < recheckMs)
+    return "recent" as const;
   const queued = await enqueue(key, place, "prefetch");
   return queued === "backpressure" ? ("backpressure" as const) : ("queued" as const);
 }
@@ -193,8 +270,13 @@ async function runStoreJob(job: Job): Promise<MenuResearch> {
   const started = Date.now();
   let place = job.place;
   if (!isStorePage(slug, place.website)) {
-    const found = await locateStorePage(slug, place).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 80)}` }));
-    recordMetric("chain_store_locate_ms", Date.now() - started, { outcome: "method" in found ? found.method : found.reason });
+    const found = await locateStorePage(slug, place).catch((e: unknown) => ({
+      url: null,
+      reason: `error: ${String(e).slice(0, 80)}`,
+    }));
+    recordMetric("chain_store_locate_ms", Date.now() - started, {
+      outcome: "method" in found ? found.method : found.reason,
+    });
     // Another worker is reading this chain's directory: try again shortly (queue backoff).
     if ("reason" in found && found.reason === "directory_being_read") {
       await fail(job, new Error("directory being read"));
@@ -209,24 +291,39 @@ async function runStoreJob(job: Job): Promise<MenuResearch> {
   const outcome = await researchStorePage(slug, place);
   recordMetric("chain_store_ms", Date.now() - started, { outcome: outcome.status });
   await complete(job);
-  return { evidence: outcome.status === "saved" ? "OFFICIAL_ESTABLISHMENT" : "INSUFFICIENT", orders: [], note: "" };
+  return {
+    evidence: outcome.status === "saved" ? "OFFICIAL_ESTABLISHMENT" : "INSUFFICIENT",
+    orders: [],
+    note: "",
+  };
 }
 
 /** Background job: read the chain's official menu once and save it as a version. */
 async function runChainJob(job: Job): Promise<MenuResearch> {
   const slug = job.key.slice(CHAIN_JOB_PREFIX.length);
   const started = Date.now();
-  const listing = job.place.listingSlug ? ((await chainMenu(job.place.listingSlug).catch(() => null))?.orders ?? []) : [];
+  const listing = job.place.listingSlug
+    ? ((await chainMenu(job.place.listingSlug).catch(() => null))?.orders ?? [])
+    : [];
   const outcome = await researchChainOfficial(slug, { listing });
-  recordMetric("chain_official_ms", Date.now() - started, { outcome: outcome.status === "saved" ? outcome.result.outcome : outcome.status });
+  recordMetric("chain_official_ms", Date.now() - started, {
+    outcome: outcome.status === "saved" ? outcome.result.outcome : outcome.status,
+  });
   await complete(job);
-  return { evidence: outcome.status === "saved" ? "OFFICIAL_CHAIN_APPLICABLE" : "INSUFFICIENT", orders: [], note: "" };
+  return {
+    evidence: outcome.status === "saved" ? "OFFICIAL_CHAIN_APPLICABLE" : "INSUFFICIENT",
+    orders: [],
+    note: "",
+  };
 }
 
 /** Runs one claimed job, keeping its lease alive, writing partial and final results to shared storage. */
 async function runJob(job: Job): Promise<MenuResearch> {
   const { key, place } = job;
-  const beat = setInterval(() => void heartbeat(job).catch(() => undefined), Math.max(5, queueSettings().leaseSeconds / 3) * 1000);
+  const beat = setInterval(
+    () => void heartbeat(job).catch(() => undefined),
+    Math.max(5, queueSettings().leaseSeconds / 3) * 1000,
+  );
   try {
     if (key.startsWith(CHAIN_JOB_PREFIX)) return await runChainJob(job);
     if (key.startsWith(STORE_JOB_PREFIX)) return await runStoreJob(job);
@@ -241,7 +338,10 @@ async function runJob(job: Job): Promise<MenuResearch> {
       }
       await writeMenu(key, place, partial);
     });
-    recordMetric("research_total_ms", Date.now() - started, { chain: key.startsWith("chain:"), items: result.orders.length });
+    recordMetric("research_total_ms", Date.now() - started, {
+      chain: key.startsWith("chain:"),
+      items: result.orders.length,
+    });
     const saved = await readMenu(key, true);
     if (!(saved && saved.orders.length > result.orders.length)) await writeMenu(key, place, result);
     await recordSpend(result.costUsd ?? 0);
@@ -257,15 +357,31 @@ async function runJob(job: Job): Promise<MenuResearch> {
 
 function startRun(job: Job) {
   const run = runJob(job)
-    .catch(() => ({ evidence: "INSUFFICIENT" as const, orders: [], note: "Menu information currently unavailable." }))
+    .catch(() => ({
+      evidence: "INSUFFICIENT" as const,
+      orders: [],
+      note: "Menu information currently unavailable.",
+    }))
     .finally(() => inflight.delete(job.key));
   inflight.set(job.key, run);
   return run;
 }
 
-function answer(result: MenuResearch, pending: boolean, research: ResearchState, note?: string): MenuAnswer {
+function answer(
+  result: MenuResearch,
+  pending: boolean,
+  research: ResearchState,
+  note?: string,
+): MenuAnswer {
   const { orders: shown, held } = customerOrders(result.orders);
-  return { ...result, orders: shown, note: publicNote(note ?? result.note) || note || result.note, pending, research, held };
+  return {
+    ...result,
+    orders: shown,
+    note: publicNote(note ?? result.note) || note || result.note,
+    pending,
+    research,
+    held,
+  };
 }
 
 const EMPTY: MenuResearch = { evidence: "INSUFFICIENT", orders: [], note: "" };
@@ -275,11 +391,38 @@ async function honestAnswer(key: string): Promise<MenuAnswer> {
   const now = await status(key);
   const saved = await readMenu(key, true);
   const found = saved && saved.orders.length ? saved : null;
-  if (now === "active") return answer(found ?? EMPTY, true, "active", found ? "More of this menu is still being read." : "Reading this menu now.");
-  if (now === "queued") return answer(found ?? EMPTY, true, "queued", found ? "Showing what is saved. More research is queued." : "Queued for research. Meals appear here when it finishes.");
-  if (now === "failed") return answer(found ?? EMPTY, false, "failed", found ? found.note : "This menu could not be read. It will be tried again later.");
+  if (now === "active")
+    return answer(
+      found ?? EMPTY,
+      true,
+      "active",
+      found ? "More of this menu is still being read." : "Reading this menu now.",
+    );
+  if (now === "queued")
+    return answer(
+      found ?? EMPTY,
+      true,
+      "queued",
+      found
+        ? "Showing what is saved. More research is queued."
+        : "Queued for research. Meals appear here when it finishes.",
+    );
+  if (now === "failed")
+    return answer(
+      found ?? EMPTY,
+      false,
+      "failed",
+      found ? found.note : "This menu could not be read. It will be tried again later.",
+    );
   if (found) return answer(found, false, now);
-  return answer(EMPTY, false, now, now === "done" ? "No menu tied to this restaurant was found yet." : "Menu information currently unavailable.");
+  return answer(
+    EMPTY,
+    false,
+    now,
+    now === "done"
+      ? "No menu tied to this restaurant was found yet."
+      : "Menu information currently unavailable.",
+  );
 }
 
 /**
@@ -288,7 +431,10 @@ async function honestAnswer(key: string): Promise<MenuAnswer> {
  * servers) and, when a global worker slot is free, run here for at most the
  * inline budget. Whatever happens, the reply states the real job status.
  */
-export async function kickResearch(place: DiscoveredPlace, options: { clientKey?: string; mode?: JobMode } = {}): Promise<MenuAnswer> {
+export async function kickResearch(
+  place: DiscoveredPlace,
+  options: { clientKey?: string; mode?: JobMode } = {},
+): Promise<MenuAnswer> {
   const started = Date.now();
   const key = researchKey(place);
   const mode = options.mode ?? "open";
@@ -300,12 +446,23 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
     void scheduleChainResearch(chainSlug, place)
       .then(() => scheduleStoreResearch(chainSlug, place))
       .catch(() => undefined);
-    const [served, hidden] = await Promise.all([serveChainMenu(place).catch(() => null), suppressedAt(place.id).catch(() => null)]);
-    if (served && hidden?.keys.size) served.orders = served.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
+    const [served, hidden] = await Promise.all([
+      serveChainMenu(place).catch(() => null),
+      suppressedAt(place.id).catch(() => null),
+    ]);
+    if (served && hidden?.keys.size)
+      served.orders = served.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
     // A customer report asked for this store to be re-checked (DEC-040).
-    if (hidden?.revalidate) void scheduleStoreResearch(chainSlug, place, Date.now(), { force: true }).catch(() => undefined);
+    if (hidden?.revalidate)
+      void scheduleStoreResearch(chainSlug, place, Date.now(), { force: true }).catch(
+        () => undefined,
+      );
     if (served && served.orders.length > 0) {
-      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, chainMenu: served.chainMenu, unconfirmed: served.unconfirmed });
+      recordMetric("menu_chain_served_ms", Date.now() - started, {
+        confirmed: served.confirmed,
+        chainMenu: served.chainMenu,
+        unconfirmed: served.unconfirmed,
+      });
       const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
       const note =
         served.confirmed > 0 && served.chainMenu === 0
@@ -313,20 +470,41 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
           : served.confirmed + served.chainMenu > 0
             ? `From ${host}, the chain's official menu. Availability varies by location; report an item this store doesn't have.`
             : "Chain menu found. Checking that this location carries it.";
-      return answer({ evidence: "OFFICIAL_CHAIN_APPLICABLE", orders: served.orders, note, sourceUrl: served.sourceUrl }, false, "done", note);
+      return answer(
+        {
+          evidence: "OFFICIAL_CHAIN_APPLICABLE",
+          orders: served.orders,
+          note,
+          sourceUrl: served.sourceUrl,
+        },
+        false,
+        "done",
+        note,
+      );
     }
   }
 
-  const [fresh, hiddenHere] = await Promise.all([readMenu(key, false), suppressedAt(place.id).catch(() => null)]);
-  if (fresh && hiddenHere?.keys.size) fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
+  const [fresh, hiddenHere] = await Promise.all([
+    readMenu(key, false),
+    suppressedAt(place.id).catch(() => null),
+  ]);
+  if (fresh && hiddenHere?.keys.size)
+    fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
   // A customer report asked for a re-check: queue a fresh read in the background (DEC-040).
   if (fresh && hiddenHere?.revalidate) void enqueue(key, place, "prefetch").catch(() => undefined);
   if (fresh) {
-    recordMetric("menu_cached_ms", Date.now() - started, { hit: true, chain: key.startsWith("chain:") });
+    recordMetric("menu_cached_ms", Date.now() - started, {
+      hit: true,
+      chain: key.startsWith("chain:"),
+    });
     return answer(fresh, false, "done");
   }
   if (await recentMiss(key)) {
-    recordMetric("menu_cached_ms", Date.now() - started, { hit: true, miss: true, chain: key.startsWith("chain:") });
+    recordMetric("menu_cached_ms", Date.now() - started, {
+      hit: true,
+      miss: true,
+      chain: key.startsWith("chain:"),
+    });
     return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
   }
   let run = inflight.get(key);
@@ -340,12 +518,29 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
         (await hitWindow("global|research", globalResearchPerMinute()));
       if (!allowed) {
         const saved = await readMenu(key, true);
-        if (saved && saved.orders.length) return answer(saved, false, "none", "Showing the saved menu. New research is busy; try again in a minute.");
-        return answer(EMPTY, false, "none", "Menu research is busy right now. Try again in a minute.");
+        if (saved && saved.orders.length)
+          return answer(
+            saved,
+            false,
+            "none",
+            "Showing the saved menu. New research is busy; try again in a minute.",
+          );
+        return answer(
+          EMPTY,
+          false,
+          "none",
+          "Menu research is busy right now. Try again in a minute.",
+        );
       }
     }
     const queued = await enqueue(key, place, mode);
-    if (queued === "backpressure") return answer((await readMenu(key, true)) ?? EMPTY, false, "none", "Menu research is busy right now. Try again in a minute.");
+    if (queued === "backpressure")
+      return answer(
+        (await readMenu(key, true)) ?? EMPTY,
+        false,
+        "none",
+        "Menu research is busy right now. Try again in a minute.",
+      );
     if (queued === "queued") {
       const job = await claim(workerId(), key);
       if (job) run = startRun(job);
@@ -353,14 +548,24 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
   }
   if (run) {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())));
+    const timeout = new Promise<null>(
+      (resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())),
+    );
     const done = await Promise.race([run, timeout]);
     clearTimeout(timer);
-    recordMetric("menu_uncached_ms", Date.now() - started, { finished: Boolean(done), chain: key.startsWith("chain:") });
+    recordMetric("menu_uncached_ms", Date.now() - started, {
+      finished: Boolean(done),
+      chain: key.startsWith("chain:"),
+    });
     if (done) {
       const saved = await readMenu(key, true);
       const best = saved && saved.orders.length >= done.orders.length ? saved : done;
-      return answer(best, false, "done", best.orders.length ? best.note : "No menu tied to this restaurant was found yet.");
+      return answer(
+        best,
+        false,
+        "done",
+        best.orders.length ? best.note : "No menu tied to this restaurant was found yet.",
+      );
     }
   }
   return honestAnswer(key);
@@ -383,7 +588,9 @@ export async function drainQueue(options: { budgetMs: number; maxJobs?: number; 
     ran += 1;
     const run = startRun(job);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, stopAt - Date.now()))));
+    const timeout = new Promise<null>(
+      (resolve) => (timer = setTimeout(() => resolve(null), Math.max(0, stopAt - Date.now()))),
+    );
     const done = await Promise.race([run, timeout]);
     clearTimeout(timer);
     if (!done) break;
@@ -392,7 +599,9 @@ export async function drainQueue(options: { budgetMs: number; maxJobs?: number; 
   return { ran, empty, snapshot: await queueSnapshot() };
 }
 
-export function sharedResearch(place: DiscoveredPlace, options: { clientKey?: string; mode?: JobMode } = {}) {
+export function sharedResearch(
+  place: DiscoveredPlace,
+  options: { clientKey?: string; mode?: JobMode } = {},
+) {
   return kickResearch(place, options);
 }
-

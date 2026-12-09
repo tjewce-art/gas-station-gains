@@ -24,9 +24,12 @@ type NodeModules = {
 };
 let nodeModules: Promise<NodeModules> | null = null;
 function loadNode(): Promise<NodeModules> {
-  nodeModules ??= Promise.all([import("node:dns"), import("node:http"), import("node:https"), import("node:zlib")]).then(
-    ([dns, http, https, zlib]) => ({ dns, http, https, zlib }),
-  );
+  nodeModules ??= Promise.all([
+    import("node:dns"),
+    import("node:http"),
+    import("node:https"),
+    import("node:zlib"),
+  ]).then(([dns, http, https, zlib]) => ({ dns, http, https, zlib }));
   return nodeModules;
 }
 
@@ -50,9 +53,17 @@ export const SAFE_FETCH_MAX_BYTES = 1_500_000;
 export const SAFE_FETCH_TIMEOUT_MS = 8_000;
 export const SAFE_FETCH_MAX_REDIRECTS = 3;
 const USER_AGENT = "GasStationGainsResearch/1.0 (+menu research)";
-const ALLOWED_TYPES = /^(text\/html|text\/plain|application\/xhtml\+xml|application\/json|application\/ld\+json|application\/pdf|text\/xml|application\/xml)/i;
+const ALLOWED_TYPES =
+  /^(text\/html|text\/plain|application\/xhtml\+xml|application\/json|application\/ld\+json|application\/pdf|text\/xml|application\/xml)/i;
 
-export type SafeFetchCode = "blocked_url" | "blocked_address" | "too_many_redirects" | "too_large" | "timeout" | "bad_type" | "network";
+export type SafeFetchCode =
+  | "blocked_url"
+  | "blocked_address"
+  | "too_many_redirects"
+  | "too_large"
+  | "timeout"
+  | "bad_type"
+  | "network";
 
 export class SafeFetchError extends Error {
   readonly code: SafeFetchCode;
@@ -132,7 +143,16 @@ export function screenUrl(raw: string | undefined | null): URL | null {
   if (url.username || url.password) return null;
   if (url.port && url.port !== "80" && url.port !== "443") return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return null;
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".lan") ||
+    host.endsWith(".home.arpa")
+  )
+    return null;
   // The WHATWG parser already normalizes decimal, octal and hex IPv4 forms to dotted quads.
   const bare = host.startsWith("[") ? host.slice(1, -1) : host;
   if (isIP(bare) && isBlockedAddress(bare)) return null;
@@ -142,7 +162,10 @@ export function screenUrl(raw: string | undefined | null): URL | null {
 
 type Resolver = (hostname: string) => Promise<{ address: string; family: number }[]>;
 
-const dnsCache = new Map<string, { at: number; addresses: Promise<{ address: string; family: number }[]> }>();
+const dnsCache = new Map<
+  string,
+  { at: number; addresses: Promise<{ address: string; family: number }[]> }
+>();
 const DNS_TTL_MS = 60_000;
 
 async function lookupOnce(hostname: string): Promise<{ address: string; family: number }[]> {
@@ -178,14 +201,24 @@ const systemResolver: Resolver = async (hostname) => {
 /** A lookup for http(s).request that only ever hands back screened addresses. */
 export function guardedLookup(resolver: Resolver = systemResolver): LookupFunction {
   return ((hostname: string, options: unknown, callback: (...args: unknown[]) => void) => {
-    const wantAll = typeof options === "object" && options !== null && (options as { all?: boolean }).all === true;
+    const wantAll =
+      typeof options === "object" &&
+      options !== null &&
+      (options as { all?: boolean }).all === true;
     const bare = hostname.startsWith("[") ? hostname.slice(1, -1) : hostname;
     const literal = isIP(bare);
-    const resolved = literal ? Promise.resolve([{ address: bare, family: literal }]) : resolver(hostname);
+    const resolved = literal
+      ? Promise.resolve([{ address: bare, family: literal }])
+      : resolver(hostname);
     resolved.then(
       (addresses) => {
         if (addresses.length === 0 || addresses.some((row) => isBlockedAddress(row.address))) {
-          callback(new SafeFetchError(`Refused ${hostname}: private or reserved address`, "blocked_address"));
+          callback(
+            new SafeFetchError(
+              `Refused ${hostname}: private or reserved address`,
+              "blocked_address",
+            ),
+          );
           return;
         }
         if (wantAll) callback(null, addresses);
@@ -211,7 +244,12 @@ type RawResponse = {
   body: AsyncIterable<Buffer>;
 };
 
-async function nodeTransport(url: URL, lookup: LookupFunction, signal: AbortSignal, accept: string): Promise<RawResponse> {
+async function nodeTransport(
+  url: URL,
+  lookup: LookupFunction,
+  signal: AbortSignal,
+  accept: string,
+): Promise<RawResponse> {
   const { http, https } = await loadNode();
   const client = url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
@@ -227,7 +265,8 @@ async function nodeTransport(url: URL, lookup: LookupFunction, signal: AbortSign
           "User-Agent": USER_AGENT,
         },
       },
-      (response) => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: response }),
+      (response) =>
+        resolve({ status: response.statusCode ?? 0, headers: response.headers, body: response }),
     );
     request.on("error", reject);
     request.end();
@@ -236,13 +275,14 @@ async function nodeTransport(url: URL, lookup: LookupFunction, signal: AbortSign
 
 function header(headers: RawResponse["headers"], name: string) {
   const value = headers[name];
-  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 }
 
 async function readCapped(raw: RawResponse, maxBytes: number): Promise<Buffer> {
   const encoding = header(raw.headers, "content-encoding").toLowerCase();
   const declared = Number(header(raw.headers, "content-length"));
-  if (!encoding && Number.isFinite(declared) && declared > maxBytes) throw new SafeFetchError("Response too large", "too_large");
+  if (!encoding && Number.isFinite(declared) && declared > maxBytes)
+    throw new SafeFetchError("Response too large", "too_large");
   const zlib = encoding ? (await loadNode()).zlib : null;
   const decoder = !zlib
     ? null
@@ -286,7 +326,8 @@ async function readCapped(raw: RawResponse, maxBytes: number): Promise<Buffer> {
 
 /** Fetches a public web page under the rules above. Throws SafeFetchError when refused. */
 export async function safeFetch(rawUrl: string, options: FetchOptions = {}): Promise<SafeResponse> {
-  const accept = options.accept ?? "text/html,application/xhtml+xml,application/pdf;q=0.8,*/*;q=0.1";
+  const accept =
+    options.accept ?? "text/html,application/xhtml+xml,application/pdf;q=0.8,*/*;q=0.1";
   const maxBytes = options.maxBytes ?? SAFE_FETCH_MAX_BYTES;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS);
@@ -306,10 +347,14 @@ export async function safeFetch(rawUrl: string, options: FetchOptions = {}): Pro
         if (controller.signal.aborted) throw new SafeFetchError("Timed out", "timeout");
         const cause = (error as { cause?: unknown })?.cause;
         if (cause instanceof SafeFetchError) throw cause;
-        throw new SafeFetchError(error instanceof Error ? error.message : "Network error", "network");
+        throw new SafeFetchError(
+          error instanceof Error ? error.message : "Network error",
+          "network",
+        );
       }
       if (raw.status >= 300 && raw.status < 400 && header(raw.headers, "location")) {
-        if (hop >= SAFE_FETCH_MAX_REDIRECTS) throw new SafeFetchError("Too many redirects", "too_many_redirects");
+        if (hop >= SAFE_FETCH_MAX_REDIRECTS)
+          throw new SafeFetchError("Too many redirects", "too_many_redirects");
         let next: URL | null = null;
         try {
           next = screenUrl(new URL(header(raw.headers, "location"), current).toString());
@@ -322,7 +367,8 @@ export async function safeFetch(rawUrl: string, options: FetchOptions = {}): Pro
         continue;
       }
       const contentType = header(raw.headers, "content-type");
-      if (contentType && !ALLOWED_TYPES.test(contentType)) throw new SafeFetchError(`Refused content type ${contentType}`, "bad_type");
+      if (contentType && !ALLOWED_TYPES.test(contentType))
+        throw new SafeFetchError(`Refused content type ${contentType}`, "bad_type");
       let body: Buffer;
       try {
         body = await readCapped(raw, maxBytes);
@@ -347,7 +393,10 @@ export async function safeFetch(rawUrl: string, options: FetchOptions = {}): Pro
 }
 
 /** JSON convenience wrapper with the same protections. */
-export async function safeFetchJson<T>(url: string, options: FetchOptions = {}): Promise<{ status: number; ok: boolean; data: T | null }> {
+export async function safeFetchJson<T>(
+  url: string,
+  options: FetchOptions = {},
+): Promise<{ status: number; ok: boolean; data: T | null }> {
   const response = await safeFetch(url, { ...options, accept: "application/json" });
   if (!response.ok) return { status: response.status, ok: false, data: null };
   try {

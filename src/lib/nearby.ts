@@ -2,7 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
 import { sharedResearch } from "./food-store";
 import { recordMetric } from "./perf";
-import { knownPlacesNear, PLACE_ID_PATTERN, rememberPlaces, resolvePlace, type PlaceRef } from "./place-registry";
+import {
+  knownPlacesNear,
+  PLACE_ID_PATTERN,
+  rememberPlaces,
+  resolvePlace,
+  type PlaceRef,
+} from "./place-registry";
 import { preloadState } from "./state-preload";
 
 export type NearbyPlace = DiscoveredPlace & {
@@ -10,7 +16,10 @@ export type NearbyPlace = DiscoveredPlace & {
   guess: boolean;
 };
 
-export type NearbyResponse = Omit<DiscoveryResult, "places"> & { places: NearbyPlace[]; ms?: number };
+export type NearbyResponse = Omit<DiscoveryResult, "places"> & {
+  places: NearbyPlace[];
+  ms?: number;
+};
 
 function toNearby(place: DiscoveredPlace): NearbyPlace {
   return {
@@ -35,7 +44,12 @@ export async function lookupNearby(lat: number, lng: number): Promise<NearbyResp
     const known = await knownPlacesNear(lat, lng);
     if (known.length > 0) {
       live = false;
-      result = { places: known, provider: result.provider, error: "The live map search did not answer. Showing places GSG found near this point earlier; some may have changed." };
+      result = {
+        places: known,
+        provider: result.provider,
+        error:
+          "The live map search did not answer. Showing places GSG found near this point earlier; some may have changed.",
+      };
     }
   }
   // Known places keep their original "seen" date: they are not re-recorded as fresh.
@@ -52,7 +66,8 @@ function coordinate(value: unknown, max: number) {
 
 export const findNearby = createServerFn({ method: "POST" })
   .validator((data: { lat: number; lng: number }) => {
-    if (!data || !coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a location");
+    if (!data || !coordinate(data.lat, 90) || !coordinate(data.lng, 180))
+      throw new Error("Need a location");
     return { lat: data.lat, lng: data.lng };
   })
   .handler(async ({ data }) => {
@@ -87,16 +102,32 @@ export const preloadStateMenus = createServerFn({ method: "POST" })
  * approximate coordinates; everything else comes from the server's own record.
  */
 export const loadPlaceMenu = createServerFn({ method: "POST" })
-  .validator((data: PlaceRef & { purpose?: "open" | "prefetch" }): PlaceRef & { purpose: "open" | "prefetch" } => {
-    if (!data || typeof data.id !== "string" || !PLACE_ID_PATTERN.test(data.id)) throw new Error("Need a place");
-    if (!coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a place");
-    return { id: data.id, lat: data.lat, lng: data.lng, purpose: data.purpose === "prefetch" ? "prefetch" : "open" };
-  })
+  .validator(
+    (
+      data: PlaceRef & { purpose?: "open" | "prefetch" },
+    ): PlaceRef & { purpose: "open" | "prefetch" } => {
+      if (!data || typeof data.id !== "string" || !PLACE_ID_PATTERN.test(data.id))
+        throw new Error("Need a place");
+      if (!coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a place");
+      return {
+        id: data.id,
+        lat: data.lat,
+        lng: data.lng,
+        purpose: data.purpose === "prefetch" ? "prefetch" : "open",
+      };
+    },
+  )
   .handler(async ({ data }) => {
     const client = await guard("menu");
     const place = await resolvePlace({ id: data.id, lat: data.lat, lng: data.lng });
     if (!place) {
-      return { evidence: "INSUFFICIENT" as const, orders: [], note: "This place could not be confirmed. Search the area again.", pending: false, research: "none" as const };
+      return {
+        evidence: "INSUFFICIENT" as const,
+        orders: [],
+        note: "This place could not be confirmed. Search the area again.",
+        pending: false,
+        research: "none" as const,
+      };
     }
     return sharedResearch(place, { clientKey: client, mode: data.purpose });
   });

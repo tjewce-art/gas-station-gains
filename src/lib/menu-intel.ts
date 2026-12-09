@@ -54,7 +54,11 @@ function numberOrNull(value: unknown) {
 const CHAIN_SOURCE = "https://healthyfastfood.org";
 
 /** Turns a chain listing into orders. Protein and calories must be published; other gaps stay unknown. */
-export function chainOrders(items: ChainItem[], slug: string, retrievedAt = new Date().toISOString()): Order[] {
+export function chainOrders(
+  items: ChainItem[],
+  slug: string,
+  retrievedAt = new Date().toISOString(),
+): Order[] {
   const skip = /beverage|drink|coffee|tea|dessert|sauce|condiment|frosty|cookie|brownie/i;
   const out: Order[] = [];
   for (const item of items) {
@@ -73,7 +77,10 @@ export function chainOrders(items: ChainItem[], slug: string, retrievedAt = new 
     if (fat == null) unknown.push("f");
     if (fiber == null) unknown.push("fiber");
     out.push({
-      id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60),
+      id: name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .slice(0, 60),
       intent: "hungry",
       title: name,
       minutes: "",
@@ -103,7 +110,9 @@ export function chainOrders(items: ChainItem[], slug: string, retrievedAt = new 
       extractorVersion: "listing/1",
     });
   }
-  return out.sort((a, b) => a.lines[0].cal / a.lines[0].p - b.lines[0].cal / b.lines[0].p).slice(0, 15);
+  return out
+    .sort((a, b) => a.lines[0].cal / a.lines[0].p - b.lines[0].cal / b.lines[0].p)
+    .slice(0, 15);
 }
 
 const chainMem = new Map<string, { at: number; result: MenuResearch }>();
@@ -124,7 +133,10 @@ export async function chainMenu(slug: string): Promise<MenuResearch | null> {
 }
 
 async function loadChainMenu(safe: string): Promise<MenuResearch | null> {
-  const { ok, data } = await safeFetchJson<{ items?: ChainItem[] }>(`${CHAIN_SOURCE}/api/v1/menus/${safe}`, { timeoutMs: 8000 });
+  const { ok, data } = await safeFetchJson<{ items?: ChainItem[] }>(
+    `${CHAIN_SOURCE}/api/v1/menus/${safe}`,
+    { timeoutMs: 8000 },
+  );
   if (!ok || !data) return null;
   const orders = chainOrders(data.items ?? [], safe);
   if (orders.length === 0) return null;
@@ -147,10 +159,13 @@ function rankOrders(orders: Order[], lane: "quick" | "lunch") {
 
 /** Final gate before anything leaves research: servable evidence with a source only; nutrition estimated after the item is established. */
 export function finish(result: MenuResearch): MenuResearch {
-  const orders = result.orders.filter((order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl));
+  const orders = result.orders.filter(
+    (order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl),
+  );
   return {
     ...result,
-    evidence: orders.length > 0 && isServableEvidence(result.evidence) ? result.evidence : "INSUFFICIENT",
+    evidence:
+      orders.length > 0 && isServableEvidence(result.evidence) ? result.evidence : "INSUFFICIENT",
     orders: tagOrders(orders.map((order) => withNutrition(order))),
   };
 }
@@ -185,7 +200,8 @@ export async function researchPlace(
       orders.push(order);
     }
     mark(place.id, branch, "first-ready", orders[0]?.title ?? "");
-    if (onPartial) await onPartial(finish({ evidence, orders: rankOrders(orders, lane), note, sourceUrl }));
+    if (onPartial)
+      await onPartial(finish({ evidence, orders: rankOrders(orders, lane), note, sourceUrl }));
   };
 
   let work: Promise<unknown>;
@@ -202,12 +218,16 @@ export async function researchPlace(
       (branch) => mark(place.id, branch, "start"),
     )
       .then((result) => {
-        for (const step of result.log ?? []) mark(place.id, step.stage, step.ok ? "ok" : "failed", step.detail.slice(0, 160));
+        for (const step of result.log ?? [])
+          mark(place.id, step.stage, step.ok ? "ok" : "failed", step.detail.slice(0, 160));
       })
       .catch(() => mark(place.id, "staged", "failed"));
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, RESEARCH_TIME_LIMIT_MS)))]);
+  await Promise.race([
+    work,
+    new Promise((resolve) => (timer = setTimeout(resolve, RESEARCH_TIME_LIMIT_MS))),
+  ]);
   clearTimeout(timer);
 
   if (orders.length === 0) {

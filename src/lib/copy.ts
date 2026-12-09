@@ -10,7 +10,8 @@ export const COPY = {
   noMatches: "No matching meals nearby.",
 } as const;
 
-const INTERNAL = /budget|identity locked|searches prepared|nothing was invented|api key|google places is not|cache|provider|owner approval|stage:|\b\d+ms\b|database|stack/i;
+const INTERNAL =
+  /budget|identity locked|searches prepared|nothing was invented|api key|google places is not|cache|provider|owner approval|stage:|\b\d+ms\b|database|stack/i;
 
 export function publicNote(raw: string | undefined): string {
   const text = (raw ?? "").replace(/\s+/g, " ").trim();
@@ -19,7 +20,8 @@ export function publicNote(raw: string | undefined): string {
     if (/confirm availability|not confirmed/i.test(text)) return COPY.confirm;
     return COPY.unavailable;
   }
-  if (/confirm availability|not confirmed|suggested order|typical order/i.test(text)) return COPY.unavailable;
+  if (/confirm availability|not confirmed|suggested order|typical order/i.test(text))
+    return COPY.unavailable;
   if (/published/i.test(text)) return COPY.published;
   if (/estimated|nutrition was not/i.test(text)) return COPY.estimated;
   if (/no menu|not enough|insufficient|no food/i.test(text)) return COPY.unavailable;

@@ -39,7 +39,8 @@ function metric(order: Order, goal: GoalId, lane: "lunch" | "quick"): number | n
   if (goal === "carb") return plate.known.c ? clamp((70 - plate.c) / 60) : null;
   if (goal === "fat") return plate.known.f ? clamp((35 - plate.f) / 30) : null;
   if (goal === "fiber") return plate.known.fiber ? clamp(plate.fiber / 12) : null;
-  if (goal === "calorie") return plate.p < 20 ? clamp(plate.p / 40) * 0.25 : clamp((750 - plate.cal) / 450);
+  if (goal === "calorie")
+    return plate.p < 20 ? clamp(plate.p / 40) * 0.25 : clamp((750 - plate.cal) / 450);
   if (goal === "value") {
     if (order.price == null || order.price <= 0) return null;
     return clamp((0.7 - order.price / plate.p) / 0.55);
@@ -54,11 +55,18 @@ function metric(order: Order, goal: GoalId, lane: "lunch" | "quick"): number | n
   return null;
 }
 
-export function goalMatch(order: Order, goals: GoalId[], lane: "lunch" | "quick" = "lunch"): number | null {
+export function goalMatch(
+  order: Order,
+  goals: GoalId[],
+  lane: "lunch" | "quick" = "lunch",
+): number | null {
   const selected = goals.length ? goals : (["overall"] as GoalId[]);
   const primary = metric(order, selected[0], lane);
   if (primary == null) return null;
-  const rest = selected.slice(1).map((goal) => metric(order, goal, lane)).filter((value): value is number => value != null);
+  const rest = selected
+    .slice(1)
+    .map((goal) => metric(order, goal, lane))
+    .filter((value): value is number => value != null);
   const extra = rest.length ? rest.reduce((sum, value) => sum + value, 0) / rest.length : primary;
   return Math.round((primary * 0.7 + extra * 0.3) * 1000) / 10;
 }
@@ -82,4 +90,3 @@ export function placeMatch(orders: Order[], goals: GoalId[], lane: "lunch" | "qu
   const performance = top.reduce((sum, row) => sum + row.gsg, 0) / top.length;
   return quality * 0.65 + breadth * 0.2 + performance * 0.15;
 }
-
