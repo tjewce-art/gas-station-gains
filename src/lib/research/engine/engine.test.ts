@@ -727,4 +727,9 @@ test("TST-ENG-18 an item's own parts (ingredients, modifiers, sizes) and lists o
   const html = `<main>${link("breakfast-combos", "Breakfast Combos")}${link("chicken-nuggets-more", "Chicken, Nuggets &amp; More")}${link("everyday-value", "Everyday Value")}${link("frosty", "Frosty")}${link("classics", "Classics")}</main>
   <section>${["Bacon Egg Swiss Croissant", "Sausage Egg Cheese Biscuit", "Honey Butter Chicken Biscuit", "Breakfast Baconator"].map((t) => `<a href="/us/menu/breakfast-combos/${t.toLowerCase().replace(/ /g, "-")}">${t}</a>`).join("")}</section>`;
   assert.deepEqual(linkedItems(html, page).map((i) => i.name).sort(), ["Bacon Egg Swiss Croissant", "Breakfast Baconator", "Honey Butter Chicken Biscuit", "Sausage Egg Cheese Biscuit"], "the section list includes this page itself: not items");
+  const index = "https://order.example.com/us/menu?site=menu";
+  const sections = ["chicken-nuggets-more|Chicken, Nuggets &amp; More", "everyday-value|Everyday Value", "frosty|Frosty", "kids-meal|Kids Meal", "breakfast-burrito|Breakfast Burrito"].map((x) => x.split("|")).map(([slug, text]) => link(slug, text)).join("");
+  assert.deepEqual(linkedItems(`<main>${sections}</main>`, index), [], "the menu index links to its sections");
+  const products = ["big-mac|Big Mac", "mcchicken|McChicken", "mcdouble|McDouble", "filet-o-fish|Filet-O-Fish"].map((x) => x.split("|")).map(([slug, text]) => `<a href="/menu/product/${slug}">${text}</a>`).join("");
+  assert.equal(linkedItems(`<main>${products}</main>`, "https://www.example.com/menu").length, 4, "dedicated item pages linked from the index are items");
 });

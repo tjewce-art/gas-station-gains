@@ -60,6 +60,15 @@ function withoutChrome(html: string) {
   return html.replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
 }
 
+function isMenuIndex(pageUrl: string) {
+  try {
+    const last = new URL(pageUrl).pathname.split("/").filter(Boolean).pop() ?? "";
+    return /^(menu|menus|full-menu|our-menu)(\.(html?|php|aspx?))?$/i.test(last);
+  } catch {
+    return false;
+  }
+}
+
 function samePath(url: URL, pageUrl: string) {
   try {
     const page = new URL(pageUrl);
@@ -98,6 +107,9 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
     if (!group.has(name.toLowerCase())) group.set(name.toLowerCase(), name);
     groups.set(parent, group);
     if (samePath(url, pageUrl)) sectionLists.add(parent);
+    // The menu's index page ("/menu") links to its sections; items are linked from those sections.
+    if (isMenuIndex(pageUrl) && samePath(new URL(parent.slice(parent.indexOf("/")), url), pageUrl) && !segs.slice(0, -1).some((g) => ITEM_SEGMENT.test(g)))
+      sectionLists.add(parent);
   }
   // A list that links to the page itself is the site's list of sections (the page is one of them), not items.
   for (const parent of sectionLists) groups.delete(parent);
