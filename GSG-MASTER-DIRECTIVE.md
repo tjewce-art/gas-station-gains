@@ -1210,3 +1210,72 @@ Received after DEC-028. Preserved verbatim below. Implementation sequence and de
 > Preserve all previously approved requirements and the expanded development roadmap.
 >
 > Phase 1 must remain pending full verification until the application has been tested against real establishments, real infrastructure and actual mobile devices.
+
+## OC-6 (2026-12-09)
+
+Owner message, preserved verbatim. Engineering response: DEC-030 (evidence provenance), DEC-031 (autonomous chain verification), DEC-032 (unconfirmed items not customer-facing).
+
+> OC-6 — AUTONOMOUS CHAIN VERIFICATION AND BETA PRIORITY
+>
+> The chain applicability milestone is accepted as an implemented and locally tested engineering milestone, pending live verification.
+>
+> Continue OC-5 item 2 and all previously approved development requirements, with the following additional directives:
+>
+> 1. Eliminate routine owner-dependent chain verification.
+>
+> GSG must scale nationally without requiring the owner to manually approve every chain, menu, location, equipment capability or coverage record.
+>
+> Develop autonomous evidence-based chain applicability verification using legitimate sources, including:
+>
+> - Official chain websites.
+> - Official location-specific menus.
+> - Official ordering pages.
+> - Official store directories.
+> - Published regional menu information.
+> - Franchise-specific menu information.
+> - Verified location capabilities.
+> - Other legitimate, attributable evidence.
+>
+> Do not require an explicit nationwide availability statement as the only method of establishing applicability.
+>
+> Develop evidence-based verification at national, regional, state and individual-location levels without weakening data integrity standards.
+>
+> Reserve manual review for genuinely ambiguous, conflicting or exceptional cases. Provide an administrative review queue for these exceptions.
+>
+> Never assume availability without sufficient evidence.
+>
+> 2. Customer-facing unconfirmed meals.
+>
+> Retain unconfirmed items internally for further research, revalidation and administrative review.
+>
+> Do not display unconfirmed items as customer-facing meal recommendations, even in collapsed sections.
+>
+> Confirmed items served at other times may remain visible in a clearly identified section, but must not count toward current availability or matching results.
+>
+> 3. Continue evidence infrastructure.
+>
+> Complete all remaining OC-5 evidence improvements, including source provenance, multiple-source support, revalidation history, conflicting evidence resolution, expiration and version history.
+>
+> 4. Prioritize a usable private beta.
+>
+> After completing the current foundational engineering milestones, prioritize establishing an isolated, functional, persistent private beta that the owner can access and test on an actual mobile phone.
+>
+> Include real restaurant discovery, live menu research, chain menu verification, nutritional information, filters, session restoration and performance measurements.
+>
+> Provide exact owner setup instructions for any required infrastructure configuration.
+>
+> 5. Preserve complete V1.0 scope.
+>
+> The private beta is an intermediate testing milestone, not a reduction in project scope.
+>
+> All previously approved requirements, directives, functionality, infrastructure, commercial capabilities and development phases remain in force.
+>
+> Continue development toward a complete, commercially viable GSG V1.0.
+>
+> Maintain the permanent requirements register, decision log, development status and test register.
+>
+> Do not silently remove, downgrade or abandon approved requirements.
+>
+> Continue committing and pushing completed milestones to the development branch.
+>
+> No paid service activation, production database changes, destructive operations or merging into main without explicit owner authorization.

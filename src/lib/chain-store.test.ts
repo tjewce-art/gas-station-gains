@@ -179,7 +179,7 @@ test("TST-CHN-21 per-location chain decisions are never frozen into the per-menu
   await sql.query("insert into gsg_place (id, name) values ('chn-21', 'x') on conflict (id) do nothing");
   await sql.query("insert into gsg_menu (place_id, evidence, note, orders_json, expires_at) values ('chn-21', 'OFFICIAL_CHAIN_APPLICABLE', '', '[]', now() + interval '1 day') on conflict (place_id) do nothing");
   const res = await storeItems("chn-21", 1, [{ ...order("Turkey Hoagie"), scope: "All US", locationCheck: "unconfirmed" }]);
-  assert.deepEqual(res, { stored: 0, rejected: [{ title: "Turkey Hoagie", rule: "chain_served_not_stored" }] });
+  assert.deepEqual({ stored: res.stored, rejected: res.rejected }, { stored: 0, rejected: [{ title: "Turkey Hoagie", rule: "chain_served_not_stored" }] });
 });
 
 const FIXTURE = `<!doctype html><html><head>
@@ -266,4 +266,81 @@ test("TST-CHN-25 items not served now (e.g. breakfast at noon) never fit, count 
   assert.equal(fitsProfile(unconfirmed, EMPTY_PROFILE), false);
   assert.equal(qualifyPlace([breakfast, unconfirmed], false, EMPTY_PROFILE), "unknown", "nothing servable now");
   assert.equal(qualifyPlace([breakfast, lunch], false, EMPTY_PROFILE), "matching");
+});
+
+test("TST-CHN-27 unconfirmed chain items never leave the server; only a count does (OC-6 §2)", async () => {
+  const { customerOrders } = await import("./order.ts");
+  const confirmed: Order = { ...order("Turkey Hoagie"), scope: "All US", locationCheck: "confirmed" };
+  const later: Order = { ...order("Egg Sizzli"), scope: "All US", locationCheck: "confirmed", servedNow: false };
+  const unconfirmed: Order = { ...order("Gobbler"), locationCheck: "unconfirmed" };
+  const listing: Order = { ...order("Big Mac"), evidence: "SECONDARY_SOURCED", identity: "chain-listing" };
+  const view = customerOrders([confirmed, later, unconfirmed, listing]);
+  assert.deepEqual(view.orders.map((o) => o.title), ["Turkey Hoagie", "Egg Sizzli"], "served-at-other-times items stay visible");
+  assert.equal(view.held, 2);
+});
+
+const STORE_PAGE = (state: string, items: string[]) => `<html><body><h1>Wawa Store #${state}</h1><p>12 Main St, Town, ${state} 19063</p>
+<p>Made-to-order kitchen. Freshly baked pastries.</p><ul>${items.map((i) => `<li>${i} $6.99</li>`).join("")}</ul></body></html>`;
+
+test("TST-CHN-29 official store pages confirm items autonomously, with no nationwide statement and no owner step", async () => {
+  const { researchStorePage, isStorePage } = await import("./chain-research.ts");
+  await reset("wawa");
+  const sql = await getSql();
+  await sql.query("delete from gsg_chain_location_menu where chain_slug = 'wawa'");
+  await sql.query("delete from gsg_review_item where chain_slug = 'wawa'");
+  await saveChainVersion({ slug: "wawa", sourceUrl: "https://www.wawa.com/menu", sourceName: "wawa.com", extractorVersion: "t/1", retrievedAt: new Date(NOW).toISOString(), items: [item("Turkey Hoagie"), item("Italian Hoagie"), item("Chicken Bowl"), item("Steak Quesadilla"), item("Holiday Gobbler", { participating: true })] }, NOW);
+  assert.equal(isStorePage("wawa", "https://www.wawa.com/"), false);
+  assert.equal(isStorePage("wawa", "https://www.wawa.com/menu"), false);
+  assert.equal(isStorePage("wawa", "https://www.wawa.com/stores/8123"), true);
+  assert.equal(isStorePage("wawa", "https://evil.example/stores/1"), false);
+
+  const stores = [["s1", "PA"], ["s2", "PA"], ["s3", "NJ"], ["s4", "NJ"], ["s5", "DE"]] as const;
+  for (const [id, st] of stores) {
+    const items = ["Turkey Hoagie", "Italian Hoagie", "Chicken Bowl", "Steak Quesadilla"].filter((t) => !(id === "s2" && t === "Chicken Bowl"));
+    const res = await researchStorePage("wawa", { id, website: `https://www.wawa.com/stores/${id}` }, { now: NOW, fetcher: async (url) => ({ url, status: 200, text: STORE_PAGE(st, items) }) });
+    assert.equal(res.status, "saved", `${id} saved`);
+  }
+  const stored = await storedLocation("s1", "wawa");
+  assert.equal(stored?.identity, "official_locator", "the store's own page ties it to the chain");
+  assert.equal(stored?.state, "PA");
+  assert.deepEqual(stored?.capabilities?.sort(), ["bakery", "made_to_order"]);
+  assert.equal(stored?.capabilitiesComplete, false, "page-read capabilities are positive-only");
+
+  // A different store, never read, in a sampled state: decided by corroboration.
+  clearChainCache();
+  const other = await serveChainMenu({ id: "osm:node/99", name: "Wawa", website: "https://www.wawa.com/stores/99", detail: "3 B St, Wilmington, DE 19801" }, { now: NOW, lookupState: async () => null });
+  const confirmed = other?.orders.filter((o) => o.locationCheck === "confirmed").map((o) => o.title).sort();
+  assert.deepEqual(confirmed, ["Italian Hoagie", "Steak Quesadilla", "Turkey Hoagie"], "all 5 store pages in 3 states agree on these; one PA page lacks the bowl");
+  assert.match(other?.orders.find((o) => o.title === "Turkey Hoagie")?.scope ?? "", /all 5 official store menus checked across 3 states/);
+  assert.equal(other?.orders.find((o) => o.title === "Holiday Gobbler")?.locationCheck, "unconfirmed", "stated restriction kept");
+
+  // A store whose own page was read is decided by that page.
+  const s2 = await serveChainMenu({ id: "s2", name: "Wawa", website: "https://www.wawa.com/stores/s2", detail: "" }, { now: NOW, lookupState: async () => null });
+  assert.ok(!s2?.orders.some((o) => o.title === "Chicken Bowl"), "not on this store's own page: not offered here");
+  assert.equal(s2?.orders.find((o) => o.title === "Turkey Hoagie")?.scope, "On this store's own official page");
+
+  // Disagreement about an unrestricted item goes to the review queue; routine items do not.
+  const { listReview, resolveReview, sourceHistory } = await import("./chain-store.ts");
+  const open = await listReview();
+  assert.ok(open.some((r) => r.kind === "mixed_availability" && r.item_key === "chicken-bowl"));
+  assert.ok(!open.some((r) => r.item_key === "turkey-hoagie"));
+  const id = open.find((r) => r.item_key === "chicken-bowl")!.id;
+  assert.equal(await resolveReview(Number(id), "resolved", "Franchise choice; leave to store pages", "test"), true);
+  await assert.rejects(sql.query("insert into gsg_review_item (kind, detail, status) values ('other', 'x', 'resolved')"), "a resolution needs who and what");
+
+  // Revalidation history: a re-read with the same content is recorded as unchanged.
+  await researchStorePage("wawa", { id: "s1", website: "https://www.wawa.com/stores/s1" }, { now: NOW + 1000, fetcher: async (url) => ({ url, status: 200, text: STORE_PAGE("PA", ["Turkey Hoagie", "Italian Hoagie", "Chicken Bowl", "Steak Quesadilla"]) }) });
+  const history = await sourceHistory("store:wawa:s1");
+  assert.deepEqual(history.map((h) => h.outcome), ["unchanged", "new"]);
+});
+
+test("TST-CHN-30 a store page full of items not on the chain menu is queued for review, not trusted blindly", async () => {
+  const { researchStorePage } = await import("./chain-research.ts");
+  const res = await researchStorePage("wawa", { id: "s9", website: "https://www.wawa.com/stores/s9" }, {
+    now: NOW,
+    fetcher: async (url) => ({ url, status: 200, text: STORE_PAGE("PA", ["Turkey Hoagie", "Chicken Bowl", "Steak Quesadilla", "Pork Roll Sandwich", "Scrapple Platter", "Crab Fries Bowl", "Tomato Pie Pizza"]) }),
+  });
+  assert.equal(res.status, "saved");
+  const { listReview } = await import("./chain-store.ts");
+  assert.ok((await listReview()).some((r) => r.kind === "location_menu_mismatch" && r.place_id === "s9"));
 });

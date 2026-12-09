@@ -217,6 +217,10 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-24 | Research reads only the chain's own domain; coverage never invented | CHN-04, SEC | PASS 2026-12-09 (fixture fetcher) |
 | TST-CHN-25 | Items not served now, and unconfirmed items, never fit, count or rank | CHN-04, FLT | PASS 2026-12-09 |
 | TST-CHN-26 | Live: read a real chain's official menu and serve it at real locations | CHN-04 | NOT RUN (session network blocks chain sites) |
+| TST-CHN-27 | Unconfirmed chain items never leave the server; only a count does; served-at-other-times items stay | CHN-11 | PASS 2026-12-09 |
+| TST-CHN-28 | Corroboration: agreeing official store menus confirm items nationally (≥5 stores, ≥3 states, all agree) or per state (≥3 agree); one absence blocks; stale pages ignored; restrictions kept | CHN-09 | PASS 2026-12-09 |
+| TST-CHN-29 | Official store pages (fixture) read autonomously: identity, state, positive-only capabilities, per-store items; an unread store confirmed by corroboration; mixed availability queued for review; resolution constraint; revalidation history | CHN-09, CHN-10, EVD-07 | PASS 2026-12-09 (fixture fetcher) |
+| TST-CHN-30 | A store page mostly off the chain menu is queued for review | CHN-10 | PASS 2026-12-09 |
 
 ## 11. Durable research queue and honest research status (OC-4 §4–§5; DEC-026)
 
@@ -264,3 +268,7 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-EVD-08 | Real Postgres: migration 0009 applies (twice, idempotent) over a database holding a legacy-labelled row, keeps it, refuses rewriting it or adding new ones; the owner-run restore script still restores and puts the check back | INT-14, INT-15 | PASS 2026-12-08 (local PostgreSQL 16) |
 | TST-EVD-09 | A menu stored before 0009 is checked once on first read; only passing meals are served; no second backfill; broken JSON yields nothing | EVD-03 | PASS 2026-12-08 |
 | TST-EVD-10 | Real `food-store` path through Vite SSR on PGLite: an old-style menu with one valid meal, one without retrieval time and one forged official chain listing serves only the valid meal; rejections logged | EVD-03, INT-24 | PASS 2026-12-08 (manual run; menu read 10 ms) |
+| TST-EVD-11 | Provenance: source name, SHA-256 fingerprint, extractor version stored; malformed fingerprint refused | EVD-07 | PASS 2026-12-09 |
+| TST-EVD-12 | Same item from several sources: one item, strongest source wins, others kept with authority; one source suffices | EVD-07 | PASS 2026-12-09 |
+| TST-EVD-13 | Conflicting nutrition: authority wins; conflict reported; official flag only when both official | EVD-07 | PASS 2026-12-09 |
+| TST-EVD-14 | Latest five versions kept, latest served; revalidation history new/unchanged/changed | EVD-07 | PASS 2026-12-09 |

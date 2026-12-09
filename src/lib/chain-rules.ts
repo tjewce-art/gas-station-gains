@@ -57,9 +57,29 @@ export type ChainVersionFacts = {
   versionId: string;
   sourceUrl: string;
   retrievedAt: string;
-  /** What the chain's own source says the menu covers. Null: not stated, so national items cannot be confirmed. */
+  /** What the chain's own source says the menu covers. Null: not stated (corroboration may still confirm an item). */
   coverage: { kind: "all_us" } | { kind: "states"; states: string[] } | null;
+  /**
+   * Per-item corroboration from the chain's own store pages (OC-6 §1, DEC-031):
+   * where official location menus agree that an item is offered. See computeSupport.
+   */
+  support?: Record<string, ItemSupport>;
 };
+
+/** Agreement of official location menus about one item. */
+export type ItemSupport = {
+  /** Offered on every sampled official store menu, with enough stores in enough states. */
+  national: boolean;
+  /** States where every sampled official store menu (enough of them) offers it. */
+  states: string[];
+  /** Stores sampled / stores offering it (for the customer-facing scope line and review). */
+  sampled: number;
+  offering: number;
+  stateCount: number;
+};
+
+/** Thresholds for corroboration. A single absence anywhere blocks national inference. */
+export const SUPPORT_RULES = { nationalMinStores: 5, nationalMinStates: 3, stateMinStores: 3, maxAgeMs: SCOPE_MAX_AGE_MS } as const;
 
 export type LocationException = { itemKey: string; kind: "offered" | "not_offered"; checkedAt: string };
 
@@ -68,8 +88,10 @@ export type LocationFacts = {
   identity: LocationIdentity | null;
   /** Two-letter state, or null when not yet known. */
   state: string | null;
-  /** Null: not known. An empty list means known to have none. */
+  /** Null: not known. Listed capabilities are known present. */
   capabilities: Capability[] | null;
+  /** True when the list is a complete record (absent = not present). Page-read lists are positive-only. */
+  capabilitiesComplete?: boolean;
   /** IANA time zone, when known. */
   timeZone?: string | null;
   exceptions?: LocationException[];
@@ -92,7 +114,7 @@ export type NotOfferedReason = "discontinued" | "location_exception" | "not_on_l
 export type ItemDecision =
   | {
       status: "confirmed";
-      method: "location_menu" | "location_exception" | "chain_coverage";
+      method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated";
       /** False when the item's daypart is not being served at this moment (known time zone). Null: unknown. */
       servedNow: boolean | null;
       timeNote?: string;
@@ -177,7 +199,7 @@ export function decideItem(rule: ItemRule, version: ChainVersionFacts, location:
   if (rule.discontinuedAt && Date.parse(rule.discontinuedAt) <= now) return { status: "not_offered", reason: "discontinued" };
   if (rule.season && !inSeason(rule.season, now, location.timeZone)) return { status: "not_offered", reason: "out_of_season" };
 
-  const confirmed = (method: "location_menu" | "location_exception" | "chain_coverage"): ItemDecision => ({
+  const confirmed = (method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated"): ItemDecision => ({
     status: "confirmed",
     method,
     servedNow: servedNow(rule.daypart, location.timeZone, now),
@@ -202,6 +224,7 @@ export function decideItem(rule: ItemRule, version: ChainVersionFacts, location:
   if (knownState && upper(rule.excludedStates).includes(state)) return { status: "not_offered", reason: "excluded_state" };
 
   const scope = rule.scope;
+  let method: "chain_coverage" | "corroborated" = "chain_coverage";
   if (scope.kind === "locations") {
     if (!scope.placeIds.includes(location.placeId)) return { status: "not_offered", reason: "out_of_scope" };
   } else if (scope.kind === "regional" || scope.kind === "states") {
@@ -209,10 +232,21 @@ export function decideItem(rule: ItemRule, version: ChainVersionFacts, location:
     if (!upper(scope.states).includes(state)) return { status: "not_offered", reason: "out_of_scope" };
   } else {
     const coverage = version.coverage;
-    if (!coverage) return { status: "unconfirmed", reason: "no_official_coverage" };
-    if (coverage.kind === "states") {
-      if (!knownState) return { status: "unconfirmed", reason: "unknown_state" };
-      if (!upper(coverage.states).includes(state)) return { status: "not_offered", reason: "out_of_scope" };
+    const support = version.support?.[rule.itemKey];
+    if (coverage?.kind === "all_us") {
+      // stated by the chain
+    } else if (coverage?.kind === "states" && knownState && upper(coverage.states).includes(state)) {
+      // stated by the chain for this state
+    } else if (support?.national) {
+      method = "corroborated";
+    } else if (support && knownState && upper(support.states).includes(state)) {
+      method = "corroborated";
+    } else if (coverage?.kind === "states" && knownState) {
+      return { status: "not_offered", reason: "out_of_scope" };
+    } else if (!knownState && (coverage?.kind === "states" || (support?.states.length ?? 0) > 0)) {
+      return { status: "unconfirmed", reason: "unknown_state" };
+    } else {
+      return { status: "unconfirmed", reason: "no_official_coverage" };
     }
   }
   if (rule.excludedStates?.length && !knownState) return { status: "unconfirmed", reason: "unknown_state" };
@@ -222,9 +256,11 @@ export function decideItem(rule: ItemRule, version: ChainVersionFacts, location:
 
   if (rule.requires?.length) {
     if (location.capabilities === null) return { status: "unconfirmed", reason: "capability_unknown" };
-    if (!rule.requires.every((need) => location.capabilities?.includes(need))) return { status: "not_offered", reason: "lacks_capability" };
+    if (!rule.requires.every((need) => location.capabilities?.includes(need))) {
+      return location.capabilitiesComplete ? { status: "not_offered", reason: "lacks_capability" } : { status: "unconfirmed", reason: "capability_unknown" };
+    }
   }
-  return confirmed("chain_coverage");
+  return confirmed(method);
 }
 
 export type Distributed<T> = {
@@ -338,4 +374,42 @@ const ZONE: Record<string, string> = {
 /** Time zone for a state that lies in one zone; null for split states (e.g. TX, FL, IN). */
 export function stateTimeZone(state: string | null | undefined): string | null {
   return state ? ZONE[state.toUpperCase()] ?? null : null;
+}
+
+// ---------------------------------------------------------------------------
+// Corroboration from official store menus (OC-6 §1, DEC-031). Each sample is one
+// store's own page on the chain's official domain. Agreement confirms an item;
+// any disagreement blocks the inference and, when the item carries no stated
+// restriction, is sent to the review queue.
+
+export type StoreMenuSample = { placeId: string; state: string | null; itemKeys: string[]; checkedAt: string };
+
+export type SupportConflict = { itemKey: string; state: string | null; offering: number; sampled: number };
+
+export function computeSupport(itemKeys: string[], samples: StoreMenuSample[], now = Date.now()) {
+  const recent = samples.filter((s) => {
+    const age = now - Date.parse(s.checkedAt);
+    return Number.isFinite(age) && age <= SUPPORT_RULES.maxAgeMs && s.itemKeys.length > 0;
+  });
+  const support: Record<string, ItemSupport> = {};
+  const conflicts: SupportConflict[] = [];
+  const byState = new Map<string, StoreMenuSample[]>();
+  for (const sample of recent) {
+    const st = (sample.state ?? "").toUpperCase();
+    if (!/^[A-Z]{2}$/.test(st)) continue;
+    byState.set(st, [...(byState.get(st) ?? []), sample]);
+  }
+  for (const key of itemKeys) {
+    const offering = recent.filter((s) => s.itemKeys.includes(key)).length;
+    const states: string[] = [];
+    for (const [st, list] of byState) {
+      const yes = list.filter((s) => s.itemKeys.includes(key)).length;
+      if (list.length >= SUPPORT_RULES.stateMinStores && yes === list.length) states.push(st);
+      else if (yes > 0 && yes < list.length) conflicts.push({ itemKey: key, state: st, offering: yes, sampled: list.length });
+    }
+    const stateCount = new Set(recent.filter((s) => s.itemKeys.includes(key)).map((s) => (s.state ?? "").toUpperCase()).filter(Boolean)).size;
+    const national = recent.length >= SUPPORT_RULES.nationalMinStores && offering === recent.length && stateCount >= SUPPORT_RULES.nationalMinStates;
+    if (offering > 0) support[key] = { national, states: states.sort(), sampled: recent.length, offering, stateCount };
+  }
+  return { support, conflicts, samples: recent.length };
 }

@@ -17,7 +17,7 @@
  */
 import { getSql } from "./db.ts";
 import type { LocationIdentity } from "./chain-applicability.ts";
-import { CAPABILITIES, type Capability, type ChainVersionFacts, type Daypart, type ItemRule, type LocationException, type LocationFacts } from "./chain-rules.ts";
+import { CAPABILITIES, computeSupport, type Capability, type ChainVersionFacts, type Daypart, type ItemRule, type LocationException, type LocationFacts, type StoreMenuSample } from "./chain-rules.ts";
 import type { Order } from "./order.ts";
 
 export const CHAIN_VERSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -71,10 +71,15 @@ function canonical(items: ChainItem[]) {
   );
 }
 
-/** SHA-256 hex of the menu's content (Web Crypto, available on Node and edge runtimes). */
-export async function fingerprintItems(items: ChainItem[]) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical(items)));
+/** SHA-256 hex (Web Crypto, available on Node and edge runtimes). */
+export async function sha256Hex(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** SHA-256 hex of the menu's content. */
+export async function fingerprintItems(items: ChainItem[]) {
+  return sha256Hex(canonical(items));
 }
 
 function itemSignature(item: ChainItem) {
@@ -109,6 +114,7 @@ export async function saveChainVersion(input: SaveVersionInput, now = Date.now()
     );
     if (input.coverage !== undefined) await recordCoverage(input.slug, input.coverage);
     clearChainCache(input.slug);
+    await recordSourceCheck(`chain:${input.slug}`, input.sourceUrl, fingerprint, "unchanged");
     return { outcome: "revalidated", versionId: prev.version_id };
   }
 
@@ -210,6 +216,7 @@ export async function saveChainVersion(input: SaveVersionInput, now = Date.now()
     [input.slug, versionId, retrievedAt],
   );
   clearChainCache(input.slug);
+  await recordSourceCheck(`chain:${input.slug}`, input.sourceUrl, fingerprint, prev ? "changed" : "new", `${versionId}: +${added} -${removed} ~${changed}`);
   return { outcome: "new_version", versionId, previous: prev?.version_id ?? null, added, removed, changed };
 }
 
@@ -329,6 +336,9 @@ export async function currentChainMenu(slug: string, now = Date.now()): Promise<
       },
       items: await loadItems(slug, row.version_id),
     };
+    // Corroboration from the chain's own store pages (DEC-031), computed once per cache period.
+    const samples = await locationSamples(slug);
+    if (samples.length > 0) menu.version.support = computeSupport(menu.items.map((i) => i.rule.itemKey), samples, now).support;
   }
   cache.set(slug, { at: now, menu });
   return menu;
@@ -384,15 +394,22 @@ export async function rememberLocation(input: RememberLocation) {
   );
 }
 
-/** Records a convenience store's preparation capabilities from a source (e.g. its official store page). */
-export async function recordCapabilities(placeId: string, slug: string, capabilities: Capability[], sourceUrl: string, checkedAt = new Date().toISOString()) {
+/**
+ * Records a store's preparation capabilities from a source (e.g. its official store
+ * page). `complete` only when the source lists every capability (absent = not
+ * present); a page that mentions some is positive-only. Known capabilities are merged.
+ */
+export async function recordCapabilities(placeId: string, slug: string, capabilities: Capability[], sourceUrl: string, checkedAt = new Date().toISOString(), complete = false) {
   const sql = await getSql();
   await sql.query(
-    `insert into gsg_chain_location (place_id, chain_slug, status, capabilities, capabilities_source_url, capabilities_checked_at)
-     values ($1, $2, 'unconfirmed', $3, $4, $5)
-     on conflict (place_id, chain_slug) do update set capabilities = excluded.capabilities,
-       capabilities_source_url = excluded.capabilities_source_url, capabilities_checked_at = excluded.capabilities_checked_at`,
-    [placeId, slug, capabilities, sourceUrl, checkedAt],
+    `insert into gsg_chain_location (place_id, chain_slug, status, capabilities, capabilities_source_url, capabilities_checked_at, capabilities_complete)
+     values ($1, $2, 'unconfirmed', $3, $4, $5, $6)
+     on conflict (place_id, chain_slug) do update set
+       capabilities = case when excluded.capabilities_complete then excluded.capabilities
+                           else (select array(select distinct unnest(coalesce(gsg_chain_location.capabilities, '{}') || excluded.capabilities))) end,
+       capabilities_source_url = excluded.capabilities_source_url, capabilities_checked_at = excluded.capabilities_checked_at,
+       capabilities_complete = excluded.capabilities_complete`,
+    [placeId, slug, capabilities, sourceUrl, checkedAt, complete],
   );
 }
 
@@ -411,21 +428,117 @@ export async function recordException(placeId: string, slug: string, itemKey: st
 /** Stored facts for one location of one chain. Null when nothing is stored yet. */
 export async function storedLocation(placeId: string, slug: string): Promise<Omit<LocationFacts, "placeId"> | null> {
   const sql = await getSql();
-  const rows = await sql.query<{ identity_method: string | null; state: string | null; time_zone: string | null; capabilities: string[] | null }>(
-    "select identity_method, state, time_zone, capabilities from gsg_chain_location where place_id = $1 and chain_slug = $2",
+  const rows = await sql.query<{ identity_method: string | null; state: string | null; time_zone: string | null; capabilities: string[] | null; capabilities_complete: boolean | null }>(
+    "select identity_method, state, time_zone, capabilities, capabilities_complete from gsg_chain_location where place_id = $1 and chain_slug = $2",
+    [placeId, slug],
+  );
+  const own = await sql.query<{ item_keys: string[]; checked_at: unknown }>(
+    "select item_keys, checked_at from gsg_chain_location_menu where place_id = $1 and chain_slug = $2",
     [placeId, slug],
   );
   const exceptions = await sql.query<{ item_key: string; kind: LocationException["kind"]; checked_at: unknown }>(
     "select item_key, kind, checked_at from gsg_chain_location_exception where place_id = $1 and chain_slug = $2",
     [placeId, slug],
   );
-  if (!rows[0] && exceptions.length === 0) return null;
+  if (!rows[0] && exceptions.length === 0 && own.length === 0) return null;
   const row = rows[0];
   return {
     identity: (row?.identity_method as LocationIdentity | null) ?? null,
     state: row?.state ?? null,
     timeZone: row?.time_zone ?? null,
     capabilities: row?.capabilities ? row.capabilities.filter((c): c is Capability => (CAPABILITIES as readonly string[]).includes(c)) : null,
+    capabilitiesComplete: Boolean(row?.capabilities_complete),
     exceptions: exceptions.map((e) => ({ itemKey: e.item_key, kind: e.kind, checkedAt: iso(e.checked_at) ?? new Date(0).toISOString() })),
+    ownMenu: own[0] ? { itemKeys: own[0].item_keys ?? [], checkedAt: iso(own[0].checked_at) ?? new Date(0).toISOString() } : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Official store menus (OC-6 §1, DEC-031), revalidation history and the review queue.
+
+export type LocationMenuInput = {
+  placeId: string;
+  slug: string;
+  sourceUrl: string;
+  sourceName: string;
+  fingerprint: string;
+  extractorVersion: string;
+  state: string | null;
+  itemKeys: string[];
+  unmatched: number;
+  checkedAt?: string;
+};
+
+/** Stores one store's official menu. Returns whether its content changed since the last read. */
+export async function saveLocationMenu(input: LocationMenuInput) {
+  const sql = await getSql();
+  const checkedAt = input.checkedAt ?? new Date().toISOString();
+  const prior = await sql.query<{ fingerprint: string }>("select fingerprint from gsg_chain_location_menu where place_id = $1 and chain_slug = $2", [input.placeId, input.slug]);
+  await sql.query(
+    `insert into gsg_chain_location_menu (place_id, chain_slug, source_url, source_name, fingerprint, extractor_version, state, item_keys, unmatched, checked_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     on conflict (place_id, chain_slug) do update set source_url = excluded.source_url, source_name = excluded.source_name, fingerprint = excluded.fingerprint,
+       extractor_version = excluded.extractor_version, state = coalesce(excluded.state, gsg_chain_location_menu.state), item_keys = excluded.item_keys,
+       unmatched = excluded.unmatched, checked_at = excluded.checked_at`,
+    [input.placeId, input.slug, input.sourceUrl, input.sourceName, input.fingerprint, input.extractorVersion, input.state, input.itemKeys, input.unmatched, checkedAt],
+  );
+  const outcome = !prior[0] ? "new" : prior[0].fingerprint === input.fingerprint ? "unchanged" : "changed";
+  await recordSourceCheck(`store:${input.slug}:${input.placeId}`, input.sourceUrl, input.fingerprint, outcome);
+  clearChainCache(input.slug);
+  return outcome;
+}
+
+/** Recent official store menus of a chain (samples for corroboration). */
+export async function locationSamples(slug: string, limit = 500): Promise<StoreMenuSample[]> {
+  const sql = await getSql();
+  const rows = await sql.query<{ place_id: string; state: string | null; item_keys: string[]; checked_at: unknown }>(
+    "select place_id, state, item_keys, checked_at from gsg_chain_location_menu where chain_slug = $1 order by checked_at desc limit $2",
+    [slug, limit],
+  );
+  return rows.map((r) => ({ placeId: r.place_id, state: r.state, itemKeys: r.item_keys ?? [], checkedAt: iso(r.checked_at) ?? new Date(0).toISOString() }));
+}
+
+/** Revalidation history: every read of a source, changed or not. */
+export async function recordSourceCheck(subject: string, sourceUrl: string, fingerprint: string | null, outcome: "unchanged" | "changed" | "new" | "failed", detail?: string) {
+  const sql = await getSql();
+  await sql.query("insert into gsg_source_check (subject, source_url, fingerprint, outcome, detail) values ($1, $2, $3, $4, $5)", [subject, sourceUrl, fingerprint, outcome, detail ?? null]);
+}
+
+export async function sourceHistory(subject: string, limit = 20) {
+  const sql = await getSql();
+  return sql.query<{ source_url: string; fingerprint: string | null; outcome: string; detail: string | null; checked_at: unknown }>(
+    "select source_url, fingerprint, outcome, detail, checked_at from gsg_source_check where subject = $1 order by checked_at desc, id desc limit $2",
+    [subject, limit],
+  );
+}
+
+export type ReviewKind = "mixed_availability" | "location_menu_mismatch" | "qualified_coverage" | "source_conflict" | "other";
+
+/** Opens (or refreshes) one review item. One open item per subject; routine work never waits on it. */
+export async function openReview(kind: ReviewKind, subject: { slug?: string; placeId?: string; itemKey?: string }, detail: string, evidenceUrls: string[] = []) {
+  const sql = await getSql();
+  await sql.query(
+    `insert into gsg_review_item (kind, chain_slug, place_id, item_key, detail, evidence_urls)
+     values ($1, $2, $3, $4, $5, $6)
+     on conflict (kind, coalesce(chain_slug, ''), coalesce(place_id, ''), coalesce(item_key, '')) where status = 'open'
+     do update set detail = excluded.detail, evidence_urls = excluded.evidence_urls, updated_at = now()`,
+    [kind, subject.slug ?? null, subject.placeId ?? null, subject.itemKey ?? null, detail.slice(0, 1000), evidenceUrls.slice(0, 20)],
+  );
+}
+
+export async function listReview(status: "open" | "resolved" | "dismissed" = "open", limit = 100) {
+  const sql = await getSql();
+  return sql.query<{ id: number; kind: string; chain_slug: string | null; place_id: string | null; item_key: string | null; detail: string; evidence_urls: string[]; created_at: unknown }>(
+    "select id, kind, chain_slug, place_id, item_key, detail, evidence_urls, created_at from gsg_review_item where status = $1 order by created_at limit $2",
+    [status, limit],
+  );
+}
+
+export async function resolveReview(id: number, status: "resolved" | "dismissed", resolution: string, by: string) {
+  const sql = await getSql();
+  const rows = await sql.query<{ id: number }>(
+    "update gsg_review_item set status = $2, resolution = $3, resolved_by = $4, resolved_at = now(), updated_at = now() where id = $1 and status = 'open' returning id",
+    [id, status, resolution, by],
+  );
+  return rows.length > 0;
 }

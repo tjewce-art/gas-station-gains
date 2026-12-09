@@ -86,7 +86,8 @@ test("TST-CHN-12 discontinued items are never offered", () => {
 test("TST-CHN-13 convenience-store preparation capabilities", () => {
   const mto = rule({ requires: ["made_to_order"] });
   assert.deepEqual(decideItem(mto, version, store, NOW), { status: "unconfirmed", reason: "capability_unknown" });
-  assert.deepEqual(decideItem(mto, version, { ...store, capabilities: ["roller_grill"] }, NOW), { status: "not_offered", reason: "lacks_capability" });
+  assert.deepEqual(decideItem(mto, version, { ...store, capabilities: ["roller_grill"], capabilitiesComplete: true }, NOW), { status: "not_offered", reason: "lacks_capability" });
+  assert.deepEqual(decideItem(mto, version, { ...store, capabilities: ["roller_grill"] }, NOW), { status: "unconfirmed", reason: "capability_unknown" }, "a page-read list is positive-only: absence is not evidence");
   assert.equal(decideItem(mto, version, { ...store, capabilities: ["made_to_order", "hot_food"] }, NOW).status, "confirmed");
   assert.equal(decideItem(rule(), version, { ...store, capabilities: [] }, NOW).status, "confirmed", "items needing nothing special");
 });
@@ -131,4 +132,41 @@ test("TST-CHN-16 states and time zones are taken from facts, never guessed", () 
   assert.equal(stateFromAddress("Main Street"), null);
   assert.equal(stateTimeZone("CO"), "America/Denver");
   assert.equal(stateTimeZone("TX"), null, "split states stay unknown");
+});
+
+test("TST-CHN-28 corroboration: official store menus that agree confirm an item without a nationwide statement", async () => {
+  const { computeSupport } = await import("./chain-rules.ts");
+  const at = new Date(NOW - 86_400_000).toISOString();
+  const sample = (id: string, state: string, keys: string[]) => ({ placeId: id, state, itemKeys: keys, checkedAt: at });
+  const samples = [
+    sample("a", "NY", ["hoagie", "bowl", "cheesesteak"]),
+    sample("b", "NY", ["hoagie", "bowl"]),
+    sample("c", "NY", ["hoagie", "bowl", "cheesesteak"]),
+    sample("d", "PA", ["hoagie", "bowl", "cheesesteak"]),
+    sample("e", "PA", ["hoagie", "cheesesteak"]),
+    sample("f", "PA", ["hoagie", "bowl", "cheesesteak"]),
+    sample("g", "NJ", ["hoagie", "bowl", "cheesesteak"]),
+  ];
+  const { support, conflicts } = computeSupport(["hoagie", "bowl", "cheesesteak", "gobbler"], samples, NOW);
+  assert.equal(support.hoagie.national, true, "7 stores, 3 states, all agree");
+  assert.equal(support.bowl.national, false, "one store lacks it: no national inference");
+  assert.deepEqual(support.cheesesteak.states, ["PA"], "NY is mixed; all three PA stores offer it");
+  assert.equal(decideItem(rule({ itemKey: "cheesesteak" }), { ...version, coverage: null, support }, { ...store, state: "PA" }, NOW).status, "confirmed");
+  assert.equal(decideItem(rule({ itemKey: "cheesesteak" }), { ...version, coverage: null, support }, store, NOW).status, "unconfirmed", "mixed in NY: not inferred");
+  assert.equal(support.gobbler, undefined);
+  assert.ok(conflicts.some((c) => c.itemKey === "bowl" && c.state === "PA"));
+  const noStatement = { ...version, coverage: null, support };
+  assert.equal(decideItem(rule({ itemKey: "hoagie" }), noStatement, store, NOW).status, "confirmed");
+  const d = decideItem(rule({ itemKey: "hoagie" }), noStatement, store, NOW);
+  assert.equal(d.status === "confirmed" && d.method, "corroborated");
+  assert.equal(decideItem(rule({ itemKey: "bowl" }), noStatement, store, NOW).status, "confirmed", "all three NY stores offer it");
+  assert.deepEqual(decideItem(rule({ itemKey: "bowl" }), noStatement, { ...store, state: "NJ" }, NOW), { status: "unconfirmed", reason: "no_official_coverage" }, "one NJ store is not enough");
+  assert.deepEqual(decideItem(rule({ itemKey: "hoagie", participating: true }), noStatement, store, NOW), { status: "unconfirmed", reason: "participating" }, "corroboration never overrides a stated restriction");
+  const few = computeSupport(["hoagie"], samples.slice(0, 3), NOW).support;
+  assert.equal(few.hoagie.national, false, "too few stores");
+  assert.deepEqual(few.hoagie.states, ["NY"], "state-level corroboration with 3 agreeing stores");
+  assert.equal(decideItem(rule({ itemKey: "hoagie" }), { ...version, coverage: null, support: few }, store, NOW).status, "confirmed");
+  assert.deepEqual(decideItem(rule({ itemKey: "hoagie" }), { ...version, coverage: null, support: few }, { ...store, state: "CA" }, NOW), { status: "unconfirmed", reason: "no_official_coverage" });
+  const stale = computeSupport(["hoagie"], samples.map((s) => ({ ...s, checkedAt: new Date(NOW - 40 * 86_400_000).toISOString() })), NOW).support;
+  assert.equal(stale.hoagie, undefined, "old store pages are not evidence");
 });

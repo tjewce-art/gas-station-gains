@@ -9,7 +9,7 @@ import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { EMPTY_PROFILE, budgetUnlock, fitsProfile, fuelCombos, qualifyPlace, smartAsk, type FuelProfile } from "@/lib/profile";
 import { scoreBreakdown } from "@/lib/rank";
-import { EVIDENCE_LABEL, INTENTS, applicabilityOf, isAvailableNow, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
+import { EVIDENCE_LABEL, INTENTS, isAvailableNow, isLocationConfirmed, isServableEvidence, plateTotals, type Intent, type Line, type Order } from "@/lib/order";
 
 /** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
@@ -17,9 +17,14 @@ function sourceOrders(orders: Order[] | undefined) {
 }
 
 /** Places of the same chain share one researched menu (RES-dedup). Independent places never share. */
-function sameBrand(places: NearbyPlace[], place: NearbyPlace) {
-  if (!place.menuSlug) return [place];
-  return places.filter((item) => item.menuSlug === place.menuSlug);
+/**
+ * Each location gets its own answer: chain items are decided per location
+ * (identity, state, hours, recorded exceptions; DEC-029), so one location's
+ * result is never copied to another location of the same chain. The server
+ * still researches a chain's menu once and reuses it.
+ */
+function sameBrand(_places: NearbyPlace[], place: NearbyPlace) {
+  return [place];
 }
 
 /** The server resolves identity, website and chain from its own registry. The client sends only the reference (SEC-03). */
@@ -88,7 +93,7 @@ function sum(lines: Line[]) {
 }
 
 /** `research` is the server's real job status: "active" only while a worker holds a live lease. */
-type MenuResult = { orders: Order[]; note: string; pending?: boolean; research?: "active" | "queued" | "done" | "failed" | "none" };
+type MenuResult = { orders: Order[]; note: string; pending?: boolean; research?: "active" | "queued" | "done" | "failed" | "none"; held?: number };
 
 function Home() {
   const [stateCode, setStateCode] = useState("");
@@ -118,7 +123,7 @@ function Home() {
   const [chainStat, setChainStat] = useState<{ ready: number; waiting: number; total: number } | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   const searchGen = useRef(0);
-  const menuCache = useRef<Record<string, { orders: Order[]; note: string }>>({});
+  const menuCache = useRef<Record<string, { orders: Order[]; note: string; held?: number }>>({});
   const pendingSince = useRef<Record<string, number>>({});
   const researchState = useRef<Record<string, MenuResult["research"]>>({});
   const inFlight = useRef<Set<string>>(new Set());
@@ -177,7 +182,7 @@ function Home() {
           lane?: "quick" | "lunch";
           nearId?: string | null;
           nearby?: NearbyPlace[] | null;
-          menus?: Record<string, { orders: Order[]; note: string }>;
+          menus?: Record<string, { orders: Order[]; note: string; held?: number }>;
           scroll?: number;
           intent?: Intent;
           openNow?: boolean;
@@ -195,7 +200,7 @@ function Home() {
         setNearId(session.nearId ?? null);
         setOpenNow(Boolean(session.openNow));
         if (session.menus) {
-          const menus: Record<string, { orders: Order[]; note: string }> = {};
+          const menus: Record<string, { orders: Order[]; note: string; held?: number }> = {};
           for (const [id, menu] of Object.entries(session.menus)) {
             // Menus saved by older versions may hold boards or unlabeled meals. Only sourced meals come back.
             const orders = sourceOrders(menu?.orders);
@@ -414,7 +419,7 @@ function Home() {
       if (result.pending && expired) timing.gaveUp = true;
     }
     for (const id of ids) {
-      menuCache.current[id] = { orders, note };
+      menuCache.current[id] = { orders, note, held: result.held ?? 0 };
       researchState.current[id] = result.research;
     }
     if (changed) setMenuTick((tick) => tick + 1);
@@ -453,7 +458,6 @@ function Home() {
   // Prioritized, bounded prefetch: the selected lane first, then nearest; one request per chain.
   useEffect(() => {
     if (!nearby?.length) return;
-    const seenBrand = new Set<string>();
     const picks = nearby
       .filter((place) => place.foodService !== "none")
       .sort((a, b) => {
@@ -462,10 +466,6 @@ function Home() {
       });
     const queue: NearbyPlace[] = [];
     for (const place of picks) {
-      if (place.menuSlug) {
-        if (seenBrand.has(place.menuSlug)) continue;
-        seenBrand.add(place.menuSlug);
-      }
       if (menuCache.current[place.id]?.orders.length) continue;
       queue.push(place);
       if (queue.length >= PREFETCH_MAX) break;
@@ -569,7 +569,7 @@ function Home() {
           setWorking((ids) => ids.filter((item) => item !== id));
           continue;
         }
-        const key = place.menuSlug ?? place.id;
+        const key = place.id;
         if (seen.has(key)) continue;
         seen.add(key);
         if (Date.now() - (pendingSince.current[id] ?? Date.now()) > POLL_GIVE_UP_MS) {
@@ -945,7 +945,7 @@ function NearList({
   profile: FuelProfile;
   pending: string[];
   research: Record<string, MenuResult["research"]>;
-  menus: Record<string, { orders: Order[]; note: string }>;
+  menus: Record<string, { orders: Order[]; note: string; held?: number }>;
   revision: number;
   empty: string[];
   onPick: (id: string) => void;
@@ -1001,11 +1001,13 @@ function NearList({
             ? row.fit === "matching"
               ? `${row.matches} fit`
               : confirmedCount === 0
-                ? "Chain menu found, not confirmed here"
+                ? "Chain menu found, checking this location"
                 : row.place.detail
             : searching
               ? research[row.place.id] === "queued" ? "Queued for research" : "Searching this menu"
-              : empty.includes(row.place.id)
+              : (menus[row.place.id]?.held ?? 0) > 0
+                ? "Chain menu found, checking this location"
+                : empty.includes(row.place.id)
                 ? "No menu found yet"
                 : "Tap to check the menu";
           return (
@@ -1370,7 +1372,6 @@ function PlaceView({
           <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
         ))}
         <OtherTimesMenu orders={orders} />
-        <UnconfirmedChainMenu orders={orders} />
       </div>
       {phone ? (
         <a
@@ -1404,43 +1405,6 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
               {order.title}
               {facts ? <span className="text-muted"> · {facts}</span> : null}
               {order.timeNote ? <span className="block text-xs text-muted">{order.timeNote}</span> : null}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
-  );
-}
-
-/**
- * Chain items not confirmed for this location (O-DEC-17, DEC-025): kept visible
- * for transparency, collapsed, labeled, and never counted, ranked or scored.
- */
-function UnconfirmedChainMenu({ orders }: { orders: Order[] }) {
-  const items = orders.filter((order) => applicabilityOf(order) === "chain_unconfirmed");
-  if (items.length === 0) return null;
-  return (
-    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="unconfirmed-chain">
-      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
-        Chain menu, not confirmed for this location ({items.length})
-      </summary>
-      <p className="mt-2 text-xs leading-relaxed text-muted">
-        These items are on the chain&apos;s menu, but nothing yet confirms this location sells them, so they are not counted, ranked or matched to your limits. Even confirmed menus do not tell us what is in stock right now.
-      </p>
-      <ul className="mt-2 flex flex-col gap-1">
-        {items.map((order) => {
-          const plate = sum(order.lines);
-          const facts = [plate.known.p ? `${plate.p}g protein` : "", plate.known.cal ? `${plate.cal} cal` : ""].filter(Boolean).join(" · ");
-          return (
-            <li key={order.id} className="text-sm text-fg">
-              {order.title}
-              {facts ? <span className="text-muted"> · {facts}</span> : null}
-              {order.locationNote ? <span className="block text-xs text-muted">{order.locationNote}</span> : null}
-              {order.sourceUrl ? (
-                <a className="ml-1 text-xs text-accent" href={order.sourceUrl} target="_blank" rel="noreferrer">
-                  source
-                </a>
-              ) : null}
             </li>
           );
         })}

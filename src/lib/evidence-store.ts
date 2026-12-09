@@ -23,7 +23,80 @@ export function ttlMs(evidence: string) {
   return 6 * 60 * 60 * 1000;
 }
 
-export type StoreResult = { stored: number; rejected: { title: string; rule: string }[] };
+export type SourceConflict = { title: string; kept: string; other: string; field: "cal" | "p"; kept_value: number; other_value: number; official: boolean };
+export type StoreResult = { stored: number; rejected: { title: string; rule: string }[]; conflicts: SourceConflict[]; outcome?: "new" | "changed" | "unchanged" };
+
+/** Versions of a menu kept for history (OC-5 item 2). Older ones are removed. */
+export const MENU_VERSIONS_KEPT = 5;
+
+/** Authority of a source, by evidence class (higher wins). */
+export function authorityOf(evidence: string | undefined) {
+  return evidence === "OFFICIAL_ESTABLISHMENT" ? 4 : evidence === "OFFICIAL_CHAIN_APPLICABLE" ? 3 : evidence === "INDEPENDENT_EVIDENCE" ? 2 : evidence === "SECONDARY_SOURCED" ? 1 : 0;
+}
+
+function hostName(url: string | undefined) {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** SHA-256 hex of an item's customer-visible content and source. */
+export async function itemFingerprint(order: Order) {
+  const text = JSON.stringify({ t: order.title, l: order.lines, p: order.price, u: order.sourceUrl, e: order.evidence });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function differs(a: number, b: number, tolerance: number) {
+  return Math.abs(a - b) > Math.max(tolerance * Math.max(a, b), 5);
+}
+
+/**
+ * Conflicting evidence resolution (OC-5 item 2; DEC-030). Items with the same name
+ * from several sources become one item: the most authoritative source wins (ties:
+ * the earlier one). The others are kept as supporting sources. When published
+ * calories or protein disagree beyond tolerance (15 % / 20 %), the conflict is
+ * returned; it is flagged for review only when both sources are official. One
+ * authoritative source is sufficient: nothing here requires a second one.
+ */
+export function resolveSources(orders: Order[]): { orders: Order[]; conflicts: SourceConflict[] } {
+  const groups = new Map<string, Order[]>();
+  for (const order of orders) {
+    const key = order.title.trim().toLowerCase().replace(/\s+/g, " ");
+    groups.set(key, [...(groups.get(key) ?? []), order]);
+  }
+  const conflicts: SourceConflict[] = [];
+  const out: Order[] = [];
+  const seen = new Set<string>();
+  for (const order of orders) {
+    const key = order.title.trim().toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const group = groups.get(key) ?? [order];
+    if (group.length === 1) {
+      out.push(order);
+      continue;
+    }
+    const ranked = [...group].sort((a, b) => authorityOf(b.evidence) - authorityOf(a.evidence));
+    const winner = ranked[0];
+    const sources = [...(winner.sources ?? [{ name: hostName(winner.sourceUrl), url: winner.sourceUrl ?? "", role: "menu" as const, retrievedAt: winner.retrievedAt }])];
+    for (const other of ranked.slice(1)) {
+      if (other.sourceUrl && !sources.some((src) => src.url === other.sourceUrl)) sources.push({ name: hostName(other.sourceUrl), url: other.sourceUrl, role: "menu", retrievedAt: other.retrievedAt });
+      const a = winner.lines[0];
+      const b = other.lines[0];
+      const bothPublished = winner.nutritionStatus === "published" && other.nutritionStatus === "published" && a && b;
+      if (bothPublished) {
+        const official = authorityOf(winner.evidence) >= 3 && authorityOf(other.evidence) >= 3;
+        if (differs(a.cal, b.cal, 0.15)) conflicts.push({ title: winner.title, kept: winner.sourceUrl ?? "", other: other.sourceUrl ?? "", field: "cal", kept_value: a.cal, other_value: b.cal, official });
+        else if (differs(a.p, b.p, 0.2)) conflicts.push({ title: winner.title, kept: winner.sourceUrl ?? "", other: other.sourceUrl ?? "", field: "p", kept_value: a.p, other_value: b.p, official });
+      }
+    }
+    out.push({ ...winner, sources: sources.filter((src) => src.url) });
+  }
+  return { orders: out, conflicts };
+}
 
 function ruleOf(error: unknown) {
   const e = error as { constraint?: string; message?: string; column?: string };
@@ -42,8 +115,10 @@ function ruleOf(error: unknown) {
  */
 export async function storeItems(menuKey: string, version: number, orders: Order[], now = Date.now()): Promise<StoreResult> {
   const sql = await getSql();
-  const result: StoreResult = { stored: 0, rejected: [] };
-  for (const [position, order] of orders.entries()) {
+  const resolved = resolveSources(orders);
+  const result: StoreResult = { stored: 0, rejected: [], conflicts: resolved.conflicts };
+  const prints: string[] = [];
+  for (const [position, order] of resolved.orders.entries()) {
     if (order.locationCheck) {
       // Per-location chain items are derived from the chain menu store (migration 0010)
       // at serve time; storing them per menu would freeze a time- and place-specific decision.
@@ -55,14 +130,17 @@ export async function storeItems(menuKey: string, version: number, orders: Order
     // Expiry runs from when the source was read, so re-storing an old item never extends its life.
     const readAt = retrievedIso ? new Date(retrievedIso).getTime() : now;
     const expires = new Date(readAt + ttlMs(String(order.evidence))).toISOString();
+    const itemId = `${position}:${order.id}`.slice(0, 120);
+    const fingerprint = await itemFingerprint(order);
+    const sourceName = order.sources?.find((src) => src.url === order.sourceUrl)?.name ?? hostName(order.sourceUrl);
     try {
       await sql.query(
-        `insert into gsg_menu_item (menu_key, version, item_id, position, title, evidence, identity, source_url, scope, retrieved_at, expires_at, order_json)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        `insert into gsg_menu_item (menu_key, version, item_id, position, title, evidence, identity, source_url, scope, retrieved_at, expires_at, order_json, source_name, fingerprint, extractor_version)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
         [
           menuKey,
           version,
-          `${position}:${order.id}`.slice(0, 120),
+          itemId,
           position,
           order.title ?? "",
           order.evidence ?? null,
@@ -72,14 +150,45 @@ export async function storeItems(menuKey: string, version: number, orders: Order
           retrievedIso,
           expires,
           JSON.stringify(order),
+          sourceName || null,
+          fingerprint,
+          order.extractorVersion ?? null,
         ],
       );
       result.stored += 1;
+      prints.push(fingerprint);
+      // Every supporting source, with its role and authority (multiple sources).
+      const sources = order.sources?.length ? order.sources : order.sourceUrl ? [{ name: sourceName, url: order.sourceUrl, role: "menu" as const, retrievedAt: retrievedIso ?? undefined }] : [];
+      for (const src of sources) {
+        const authority = src.url === order.sourceUrl ? authorityOf(order.evidence) : src.role === "nutrition" && /healthyfastfood/i.test(src.url) ? 1 : Math.min(authorityOf(order.evidence), 2);
+        await sql
+          .query(
+            `insert into gsg_item_source (menu_key, version, item_id, source_url, source_name, role, authority, retrieved_at)
+             values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing`,
+            [menuKey, version, itemId, src.url, src.name || hostName(src.url) || "unknown", src.role, authority, src.retrievedAt ?? null],
+          )
+          .catch(() => undefined); // a bad supporting source never removes the item
+      }
     } catch (error) {
       result.rejected.push({ title: String(order.title ?? "").slice(0, 80), rule: ruleOf(error) });
     }
   }
-  await sql.query("delete from gsg_menu_item where menu_key = $1 and version < $2", [menuKey, version]);
+  // Revalidation history: did this read change the menu?
+  const previous = await sql.query<{ fingerprint: string | null }>(
+    "select fingerprint from gsg_menu_item where menu_key = $1 and version = (select max(version) from gsg_menu_item where menu_key = $1 and version < $2)",
+    [menuKey, version],
+  );
+  const before = previous.map((r) => r.fingerprint ?? "").sort().join(",");
+  const after = [...prints].sort().join(",");
+  result.outcome = previous.length === 0 ? "new" : before === after ? "unchanged" : "changed";
+  const source = resolved.orders.find((o) => o.sourceUrl)?.sourceUrl;
+  if (source) {
+    await sql
+      .query("insert into gsg_source_check (subject, source_url, outcome, detail) values ($1, $2, $3, $4)", [`menu:${menuKey}`, source, result.outcome, `v${version}: ${result.stored} items`])
+      .catch(() => undefined);
+  }
+  // Menu version history: keep the latest versions, remove only older ones.
+  await sql.query("delete from gsg_menu_item where menu_key = $1 and version <= $2", [menuKey, version - MENU_VERSIONS_KEPT]);
   if (result.rejected.length > 0 && process.env.NODE_ENV !== "test") {
     console.log(JSON.stringify({ gsg_evidence_rejected: menuKey, version, count: result.rejected.length, rules: [...new Set(result.rejected.map((r) => r.rule))] }));
   }

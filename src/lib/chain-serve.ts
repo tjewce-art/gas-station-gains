@@ -68,9 +68,13 @@ async function defaultLookupState(place: ServePlace) {
 
 const lookups = ((globalThis as { __gsgStateLookups__?: Set<string> }).__gsgStateLookups__ ??= new Set());
 
-function scopeText(menu: ChainMenu, decision: Extract<ItemDecision, { status: "confirmed" }>, ruleScope: Order["scope"] | undefined) {
-  if (decision.method === "location_menu") return "This store's own menu";
+function scopeText(menu: ChainMenu, decision: Extract<ItemDecision, { status: "confirmed" }>, ruleScope: Order["scope"] | undefined, itemKey: string) {
+  if (decision.method === "location_menu") return "On this store's own official page";
   if (decision.method === "location_exception") return "Recorded for this store";
+  if (decision.method === "corroborated") {
+    const support = menu.version.support?.[itemKey];
+    return support ? `Offered on all ${support.sampled} official store menus checked across ${support.stateCount} ${support.stateCount === 1 ? "state" : "states"}` : "Confirmed by the chain's own store pages";
+  }
   if (ruleScope) return ruleScope;
   const coverage = menu.version.coverage;
   if (coverage?.kind === "states") return `Chain menu for ${coverage.states.join(", ")} (the chain's own statement)`;
@@ -96,7 +100,9 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
     state,
     timeZone,
     capabilities: stored?.capabilities ?? null,
+    capabilitiesComplete: stored?.capabilitiesComplete ?? false,
     exceptions: stored?.exceptions ?? [],
+    ownMenu: stored?.ownMenu ?? null,
   };
 
   const out = distribute(menu.items, menu.version, facts, now);
@@ -138,7 +144,8 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
   for (const { item, decision } of out.confirmed) {
     orders.push({
       ...base(item.order),
-      scope: scopeText(menu, decision, item.rule.scope.kind === "regional" ? `Regional item (${item.rule.scope.region})` : undefined),
+      scope: scopeText(menu, decision, item.rule.scope.kind === "regional" ? `Regional item (${item.rule.scope.region})` : undefined, item.rule.itemKey),
+      ...(decision.method === "location_menu" ? { identity: "official-domain" as const } : {}),
       locationCheck: "confirmed",
       servedNow: decision.servedNow,
       ...(decision.timeNote ? { timeNote: decision.timeNote } : {}),

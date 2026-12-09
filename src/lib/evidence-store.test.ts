@@ -42,7 +42,7 @@ async function menu(key: string) {
 test("TST-EVD-01 a complete evidence record is stored and served with the database's own values", async () => {
   await menu("evd-1");
   const res = await storeItems("evd-1", 1, [meal("a"), meal("b", { evidence: "SECONDARY_SOURCED", identity: "linked-from-official", sourceUrl: "https://orders.example.com/joes" })]);
-  assert.deepEqual(res, { stored: 2, rejected: [] });
+  assert.deepEqual({ stored: res.stored, rejected: res.rejected }, { stored: 2, rejected: [] });
   const served = await servableItems("evd-1");
   assert.deepEqual(served.map((o) => o.id), ["a", "b"], "ranked order kept");
   assert.equal(served[0].sourceUrl, "https://joes-diner.example/menu");
@@ -157,4 +157,56 @@ test("TST-EVD-09 a menu stored before migration 0009 is checked once on first re
   const again = await itemsWithBackfill("evd-9", 4, json);
   assert.deepEqual(again.map((o) => o.id), ["kept"], "no second backfill");
   assert.deepEqual(await itemsWithBackfill("evd-9b", 1, "not json"), []);
+});
+
+test("TST-EVD-11 provenance: source name, content fingerprint and extractor version are stored with each item", async () => {
+  await menu("evd-11");
+  await storeItems("evd-11", 1, [meal("a", { extractorVersion: "menu-stages/1" })]);
+  const sql = await getSql();
+  const [row] = await sql.query<{ source_name: string; fingerprint: string; extractor_version: string }>("select source_name, fingerprint, extractor_version from gsg_menu_item where menu_key = 'evd-11'");
+  assert.equal(row.source_name, "joes-diner.example");
+  assert.match(row.fingerprint, /^[0-9a-f]{64}$/);
+  assert.equal(row.extractor_version, "menu-stages/1");
+  await assert.rejects(sql.query("update gsg_menu_item set fingerprint = 'nope' where menu_key = 'evd-11'"), "fingerprint must be sha-256 hex");
+});
+
+test("TST-EVD-12 multiple sources: same item from several sources becomes one item, strongest source wins, others kept", async () => {
+  await menu("evd-12");
+  const official = meal("bowl", { title: "Chicken Bowl" });
+  const listing = meal("bowl2", { title: "chicken  bowl", evidence: "SECONDARY_SOURCED", identity: "name-and-locality", sourceUrl: "https://listing.example/joes" });
+  const res = await storeItems("evd-12", 1, [listing, official]);
+  assert.equal(res.stored, 1);
+  const served = await servableItems("evd-12");
+  assert.equal(served[0].sourceUrl, "https://joes-diner.example/menu", "official source wins over the earlier listing");
+  const sql = await getSql();
+  const sources = await sql.query<{ source_url: string; authority: number }>("select source_url, authority from gsg_item_source where menu_key = 'evd-12' order by authority desc");
+  assert.deepEqual(sources.map((s) => [s.source_url, s.authority]), [["https://joes-diner.example/menu", 4], ["https://listing.example/joes", 2]]);
+  const single = await storeItems("evd-12", 2, [official]);
+  assert.equal(single.stored, 1, "one authoritative source is enough");
+});
+
+test("TST-EVD-13 conflicting evidence: higher authority wins; disagreement is reported, flagged official only when both are official", async () => {
+  const { resolveSources } = await import("./evidence-store.ts");
+  const a = meal("a", { title: "Turkey Club", nutritionStatus: "published" });
+  const b = meal("b", { title: "Turkey Club", nutritionStatus: "published", evidence: "SECONDARY_SOURCED", identity: "name-and-locality", sourceUrl: "https://x.example/m", lines: [{ name: "Turkey Club", cal: 800, p: 40, c: 30, f: 15, basis: "menu" }] });
+  const out = resolveSources([b, a]);
+  assert.equal(out.orders.length, 1);
+  assert.equal(out.orders[0].sourceUrl, a.sourceUrl);
+  assert.equal(out.conflicts.length, 1);
+  assert.equal(out.conflicts[0].field, "cal");
+  assert.equal(out.conflicts[0].official, false);
+  const agree = resolveSources([a, { ...b, lines: [{ ...b.lines[0], cal: 520 }] }]);
+  assert.equal(agree.conflicts.length, 0, "within tolerance: supporting source, no conflict");
+});
+
+test("TST-EVD-14 version history kept (latest five); revalidation history records unchanged and changed reads", async () => {
+  await menu("evd-14");
+  for (let v = 1; v <= 7; v += 1) await storeItems("evd-14", v, [meal("a", v >= 6 ? { price: 11 } : {})]);
+  const sql = await getSql();
+  const versions = await sql.query<{ version: number }>("select distinct version from gsg_menu_item where menu_key = 'evd-14' order by version");
+  assert.deepEqual(versions.map((r) => Number(r.version)), [3, 4, 5, 6, 7]);
+  const served = await servableItems("evd-14");
+  assert.equal(served[0].price, 11, "only the latest version is served");
+  const checks = await sql.query<{ outcome: string }>("select outcome from gsg_source_check where subject = 'menu:evd-14' order by id");
+  assert.deepEqual(checks.map((c) => c.outcome), ["new", "unchanged", "unchanged", "unchanged", "unchanged", "changed", "unchanged"]);
 });

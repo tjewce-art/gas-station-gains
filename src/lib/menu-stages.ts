@@ -102,6 +102,9 @@ const SOURCE_LINE: Record<Evidence, string> = {
   INSUFFICIENT: "Not enough information",
 };
 
+/** Provenance: bumped whenever page extraction changes what is read. */
+export const MENU_EXTRACTOR_VERSION = "menu-stages/1";
+
 export function toOrders(dishes: FoundDish[], evidence: Evidence, identity: IdentityMethod, pageUrl: string, retrievedAt = new Date().toISOString()): Order[] {
   return dishes.map((dish) => ({
     id: dish.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60),
@@ -123,6 +126,7 @@ export function toOrders(dishes: FoundDish[], evidence: Evidence, identity: Iden
     price: dish.price,
     priceStatus: dish.price == null ? ("unavailable" as const) : dish.priceStatus === "verified" ? ("verified" as const) : ("listed" as const),
     nutritionStatus: "unavailable" as const,
+    extractorVersion: MENU_EXTRACTOR_VERSION,
     evidence,
     identity,
     sourceUrl: pageUrl,

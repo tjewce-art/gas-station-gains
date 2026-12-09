@@ -56,7 +56,8 @@ export function isServableEvidence(value: unknown): value is Evidence {
  * Whether a meal is confirmed for THIS location (owner decision O-DEC-17, DEC-025).
  * - establishment: the source is tied to this establishment.
  * - chain_verified: the chain's own menu, with recorded scope covering this location (CHN-04).
- * - chain_unconfirmed: a chain menu not confirmed for this location (e.g. a third-party
+ * - chain_unconfirmed: never sent to customers (OC-6 §2, DEC-032); kept in storage for
+ *   research, revalidation and review. A chain menu not confirmed for this location (e.g. a third-party
  *   national listing). Kept as chain intelligence for later verification, shown only
  *   separately and labeled, and never counted, ranked or used to satisfy a filter.
  * Applicability says the item is on this location's menu. It does not say the item is
@@ -74,6 +75,12 @@ export function applicabilityOf(order: Pick<Order, "identity" | "evidence" | "lo
 /** A servable, sourced meal confirmed for this location: the only kind that may qualify, count or rank. */
 export function isLocationConfirmed(order: Order) {
   return isServableEvidence(order.evidence) && Boolean(order.sourceUrl) && applicabilityOf(order) !== "chain_unconfirmed";
+}
+
+/** What may leave the server: unconfirmed chain items are withheld and only counted (DEC-032). */
+export function customerOrders(orders: Order[]) {
+  const shown = orders.filter((order) => applicabilityOf(order) !== "chain_unconfirmed");
+  return { orders: shown, held: orders.length - shown.length };
 }
 
 /**
@@ -128,6 +135,8 @@ export type Order = {
   timeNote?: string;
   /** e.g. "Prices vary by location". */
   priceNote?: string;
+  /** Which extractor read the item (provenance; bumped when extraction changes). */
+  extractorVersion?: string;
   /** Every source that supports this item, strongest first (EVD, OC-5). */
   sources?: { name: string; url: string; role: "menu" | "nutrition" | "applicability"; retrievedAt?: string }[];
 };

@@ -1,9 +1,13 @@
 /**
- * Records reviewed chain facts (OC-5 "Chain intelligence"; CHN-04, DEC-029).
+ * Administrative review of chain evidence (OC-5, OC-6; CHN-04, DEC-029, DEC-031).
  *
- * Coverage, store exceptions and store capabilities are never inferred: each one
- * is recorded here from a source a person has read, with that source's URL. The
- * database refuses a record without one (migration 0010).
+ * Routine chain verification is autonomous (official chain menus, official store
+ * pages, corroboration). This tool is for the exceptions only: working the review
+ * queue, and recording a fact a person has read that research cannot reach. Every
+ * record needs its source URL; the database refuses one without (migration 0010).
+ *
+ *   node --experimental-strip-types scripts/chain-facts.ts review [open|resolved|dismissed]
+ *   node --experimental-strip-types scripts/chain-facts.ts resolve <id> resolved|dismissed "<resolution>"
  *
  *   node --experimental-strip-types scripts/chain-facts.ts coverage <slug> all_us "<quoted statement>" <source-url>
  *   node --experimental-strip-types scripts/chain-facts.ts coverage <slug> states NJ,PA "<quoted statement>" <source-url>
@@ -17,7 +21,7 @@
  * it refuses, because an in-memory database would discard the record.
  */
 import { CAPABILITIES, type Capability, stateCode } from "../src/lib/chain-rules.ts";
-import { chainChanges, currentChainMenu, recordCapabilities, recordCoverage, recordException } from "../src/lib/chain-store.ts";
+import { chainChanges, currentChainMenu, listReview, recordCapabilities, recordCoverage, recordException, resolveReview } from "../src/lib/chain-store.ts";
 import { dbSource, getSql } from "../src/lib/db.ts";
 
 function fail(message: string): never {
@@ -67,8 +71,21 @@ async function main() {
     const caps = (list ?? "").split(",").filter(Boolean);
     const bad = caps.filter((c) => !(CAPABILITIES as readonly string[]).includes(c));
     if (bad.length) fail(`unknown capabilities: ${bad.join(", ")} (known: ${CAPABILITIES.join(", ")})`);
-    await recordCapabilities(placeId, slug, caps as Capability[], url(source));
+    // A person recording the full list from the source marks it complete.
+    await recordCapabilities(placeId, slug, caps as Capability[], url(source), new Date().toISOString(), true);
     console.log(`capabilities recorded: ${placeId} ${slug} ${caps.join(",") || "(none)"}`);
+    return;
+  }
+  if (command === "review") {
+    const status = (args[0] ?? "open") as "open" | "resolved" | "dismissed";
+    console.log(JSON.stringify(await listReview(status), null, 2));
+    return;
+  }
+  if (command === "resolve") {
+    const [id, status, resolution] = args;
+    if (status !== "resolved" && status !== "dismissed") fail("status must be resolved or dismissed");
+    if (!resolution) fail("a resolution text is required");
+    console.log((await resolveReview(Number(id), status, resolution, by)) ? `review ${id} ${status}` : `no open review ${id}`);
     return;
   }
   if (command === "show") {

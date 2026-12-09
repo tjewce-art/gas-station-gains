@@ -101,6 +101,7 @@ export function chainOrders(items: ChainItem[], slug: string, retrievedAt = new 
       retrievedAt,
       nutritionStatus: "published",
       nutritionLabel: "Published nutrition",
+      extractorVersion: "listing/1",
     });
   }
   return out.sort((a, b) => a.lines[0].cal / a.lines[0].p - b.lines[0].cal / b.lines[0].p).slice(0, 15);

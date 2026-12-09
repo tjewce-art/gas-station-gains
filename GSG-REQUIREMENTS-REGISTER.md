@@ -200,6 +200,7 @@
 | EVD-04 | Review source usage rights | O | NS | 1 | — | Rights review per source logged | — | Audit S6 | — |
 | EVD-05 | Do not purchase menu databases | A | — | all | — | None purchased | `research/providers.ts` | — | P6-06 |
 | EVD-06 | Do not activate unapproved paid data services | A | IU | all | — | Paid keys absent unless decision-logged | `discovery.ts`, `src/workers/optional-ai/` | Phase 1 (`056e912`, `76c1682`, `988ab21`): Google discovery needs `GSG_PAID_DISCOVERY_APPROVED=1`; AI needs spend approval + budget. Production env unverified (O-DEC-01) | P6-07 |
+| EVD-07 | Evidence provenance, multiple supporting sources, revalidation history, conflict resolution, expiration and version history (OC-5, OC-6 §3) | A | IU | 1 | EVD-03 | Source name, fingerprint, extractor version per item; all sources with role and authority; every source read logged; authority-based conflict resolution, official conflicts reviewed; five versions kept | `evidence-store.ts`, `chain-store.ts`, migration 0011 | DEC-030 (TST-EVD-11…14) | OC-5, OC-6 |
 
 ### DIR — National establishment directory (§14)
 
@@ -222,6 +223,9 @@
 | CHN-06 | Research each chain menu once; reuse across customers and locations | A | IU | 5 | CHN-01 | Second address triggers no new research | `food-store.ts` (`scheduleChainResearch`, `chain-official:` jobs), `chain-store.ts` | DEC-029: one stored version per chain serves every location in memory (TST-CHN-15: 5,000 locations, TST-CHN-19) | P3-04 |
 | CHN-07 | Central catalog refresh, not per customer | A | PT | 5 | PAR-03 | Scheduled refresh job | `food-store.ts` (`scheduleChainResearch`) | Revalidation queued when a version is within 7 days of expiry (30-day versions), on demand; a schedule independent of traffic needs the always-on worker (OC-5, task 10) | P3-08 |
 | CHN-08 | Never assume every product is available at every location | A | IU | 1 | CHN-04 | Location exceptions honored | `chain-rules.ts`, `chain-serve.ts` | DEC-025, DEC-029: participating, limited-time, capability-dependent and regional items stay unconfirmed unless the evidence covers the store; recorded not-offered exceptions hide the item (TST-CHN-01, 03, 08, 10, 13, 19) | — |
+| CHN-09 | Autonomous evidence-based chain applicability at national, regional, state and location levels; no routine owner approval (OC-6 §1) | A | IU | 1 | CHN-04 | Official store pages read in background; corroboration thresholds; stated restrictions never overridden; nothing assumed | `chain-research.ts` (`researchStorePage`), `chain-rules.ts` (`computeSupport`), `food-store.ts` (`scheduleStoreResearch`) | DEC-031 (TST-CHN-28…30). Live chain sites unverified (network blocked) | OC-6 |
+| CHN-10 | Administrative review queue for ambiguous, conflicting or exceptional chain evidence only (OC-6 §1) | A | IU | 1 | CHN-09 | Queue entries with evidence URLs; resolution needs who and what; routine work never waits | `chain-store.ts` (`openReview`, `listReview`, `resolveReview`), `scripts/chain-facts.ts`, migration 0011 | DEC-031 (TST-CHN-29, 30). Web admin view not built (CLI only) | OC-6 |
+| CHN-11 | Unconfirmed items retained internally, never shown to customers; served-at-other-times items visible but not counted (OC-6 §2) | A | IU | 1 | CHN-04 | Server strips unconfirmed items from every answer; status only | `order.ts` (`customerOrders`), `food-store.ts`, `index.tsx` | DEC-032 (TST-CHN-25, 27) | OC-6 |
 
 ### RES — Autonomous research engine (§16, §17)
 

@@ -10,21 +10,23 @@
  * - Restrictions are read from each item's own text and its section heading:
  *   participating locations, limited time, breakfast and late-night hours,
  *   convenience-store preparation needs. Text can only add restrictions.
- * - Coverage is recorded only from an explicit, unqualified statement on the
- *   chain's own page ("available at all U.S. locations"). Anything else leaves
- *   coverage unstated, so national items stay unconfirmed until a reviewed
- *   coverage record exists (scripts/chain-facts.mjs).
+ * - Coverage is recorded automatically from an explicit, unqualified statement on
+ *   the chain's own page ("available at all U.S. locations"). A qualified one
+ *   ("except airports") goes to the review queue. Without a statement, items are
+ *   confirmed by the chain's own store pages (researchStorePage, corroboration in
+ *   chain-rules.ts; OC-6 §1, DEC-031). No routine owner approval is needed.
  * - Third-party nutrition (the chain listing) may fill gaps, labelled as its own
  *   source. It never decides whether an item is on the menu or applies here.
  */
-import { restrictionsFromText, type ItemRule } from "./chain-rules.ts";
-import { saveChainVersion, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
+import { computeSupport, restrictionsFromText, stateCode, type Capability, type ItemRule } from "./chain-rules.ts";
+import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordSourceCheck, rememberLocation, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
 export const CHAIN_EXTRACTOR_VERSION = "chain-extract/1";
+export const STORE_EXTRACTOR_VERSION = "store-extract/1";
 
 const PRIMARY = /breakfast|sandwich|burger|wrap|bowl|salad|chicken|taco|burrito|sub\b|pizza|egg|platter|meal|combo|biscuit|bagel|quesadilla|nugget|tender|steak|grill|melt|hot dog|roller/i;
 const SKIP = /\b(?:drink|soda|coffee|latte|tea|shake|smoothie|juice|water|sauce|dip|dressing|cookie|brownie|donut|doughnut|muffin|pie|sundae|cone|candy|gum|chips?)\b/i;
@@ -84,6 +86,14 @@ function readStructured(html: string): RawItem[] {
  * unqualified one. "Participating", "select" or "may vary" anywhere in the
  * statement means it is not a coverage statement.
  */
+const COVERAGE_RE = /[^.!?]*\b(?:available|offered|served)\s+(?:at|in)\s+all\s+(?:U\.?\s?S\.?|United States|US)\s+(?:locations|restaurants|stores|shops)[^.!?]*[.!?]?/i;
+
+/** A coverage-like statement with a qualifier: for review, never applied automatically. */
+export function qualifiedCoverage(text: string): string | null {
+  const m = text.replace(/\s+/g, " ").match(COVERAGE_RE);
+  return m && /participat|select|may vary|varies|not available|except/i.test(m[0]) ? m[0].trim().slice(0, 300) : null;
+}
+
 export function detectCoverage(text: string, sourceUrl: string): ChainCoverage | null {
   const t = text.replace(/\s+/g, " ");
   const m = t.match(/[^.!?]*\b(?:available|offered|served)\s+(?:at|in)\s+all\s+(?:U\.?\s?S\.?|United States|US)\s+(?:locations|restaurants|stores|shops)[^.!?]*[.!?]?/i);
@@ -152,6 +162,7 @@ function orderFor(raw: RawItem, pageUrl: string, sourceName: string, retrievedAt
     retrievedAt,
     nutritionStatus: published ? "published" : "unavailable",
     nutritionLabel: published ? "Published nutrition" : "Nutrition unavailable",
+    extractorVersion: CHAIN_EXTRACTOR_VERSION,
     sources,
   };
 }
@@ -235,7 +246,102 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
       },
       options.now,
     );
+    const qualified = parsed.coverage ? null : qualifiedCoverage(pageText(page.text));
+    if (qualified) await openReview("qualified_coverage", { slug }, `Qualified coverage statement: "${qualified}"`, [page.url]);
     return { status: "saved", result, sourceUrl: page.url, items: parsed.items.length, coverage: Boolean(parsed.coverage) };
   }
+  for (const url of candidates.slice(0, 1)) await recordSourceCheck(`chain:${slug}`, url, null, "failed", "no official menu page found").catch(() => undefined);
   return { status: "no_menu_found" };
+}
+
+// ---------------------------------------------------------------------------
+// Official store pages (OC-6 §1, DEC-031): store directory entries, location
+// menus and ordering pages on the chain's own domain. Each one is evidence for
+// its own store and a sample that can corroborate the chain's menu elsewhere.
+
+/** A store-specific page on the chain's official domain (not the home page or the generic menu). */
+export function isStorePage(slug: string, url: string | undefined | null) {
+  if (!url || !onOfficialDomain(slug, url)) return false;
+  const path = new URL(url).pathname.replace(/\/+$/, "").toLowerCase();
+  if (!path || path === "/menu" || path === "/en-us" || path === "/en-us/menu") return false;
+  return /\d|store|location|restaurant|shop|order/.test(path);
+}
+
+const STORE_CAPABILITY: [Capability, RegExp][] = [
+  ["made_to_order", /made[- ]to[- ]order|built[- ]to[- ]order|\bkitchen\b|order (?:at|from) the touchscreen/i],
+  ["roller_grill", /roller[- ]grill|hot dogs?\b/i],
+  ["pizza", /\bpizza\b/i],
+  ["bakery", /\bbakery\b|fresh(?:ly)?[- ]baked/i],
+  ["hot_food", /\bhot (?:food|foods|case|breakfast)\b/i],
+  ["fryer", /\bfried chicken\b|\bwings\b|\bfries\b/i],
+  ["fresh_case", /fresh (?:case|food case|grab)|grab[- ]and[- ]go/i],
+];
+
+/** Capabilities a store page says the store has. Positive-only: an unmentioned capability stays unknown. */
+export function storeCapabilities(text: string): Capability[] {
+  return STORE_CAPABILITY.filter(([, re]) => re.test(text)).map(([cap]) => cap);
+}
+
+/** The store's state from its address on the page ("…, Media, PA 19063"). */
+export function storeState(text: string) {
+  const m = text.match(/,\s*([A-Z]{2})\s+\d{5}(?:-\d{4})?\b/);
+  return m ? stateCode(m[1]) : null;
+}
+
+export type StoreResearchResult =
+  | { status: "not_store_page" | "fetch_failed" | "off_domain" | "no_chain_menu" }
+  | { status: "identity_only" | "saved"; matched: number; unmatched: number; capabilities: Capability[]; state: string | null; reviews: number };
+
+/** Reads one store's own official page; stores identity, state, capabilities and (when it is a menu) its items. */
+export async function researchStorePage(slug: string, place: { id: string; website?: string }, options: { fetcher?: Fetcher; now?: number } = {}): Promise<StoreResearchResult> {
+  if (!isStorePage(slug, place.website)) return { status: "not_store_page" };
+  const fetcher = options.fetcher ?? defaultFetcher;
+  const page = await fetcher(place.website as string);
+  if (!page || page.status >= 400 || !page.text) {
+    await recordSourceCheck(`store:${slug}:${place.id}`, place.website as string, null, "failed").catch(() => undefined);
+    return { status: "fetch_failed" };
+  }
+  if (!onOfficialDomain(slug, page.url)) return { status: "off_domain" };
+  const menu = await currentChainMenu(slug, options.now);
+  if (!menu) return { status: "no_chain_menu" };
+  const now = options.now ?? Date.now();
+  const checkedAt = new Date(now).toISOString();
+  const text = pageText(page.text);
+  const state = storeState(text);
+  const capabilities = chainKind(slug) === "convenience" ? storeCapabilities(text) : [];
+
+  // The store's own page ties it to the chain (official locator).
+  await rememberLocation({ placeId: place.id, slug, identity: "official_locator", identitySourceUrl: page.url, state, status: "unconfirmed", reason: "store_page" });
+  if (capabilities.length) await recordCapabilities(place.id, slug, capabilities, page.url, checkedAt);
+
+  const names = [...readStructured(page.text).map((r) => r.name), ...extractDishes(page.text).map((d) => d.name)];
+  const chainKeys = new Set(menu.items.map((i) => i.rule.itemKey));
+  const seen = new Set<string>();
+  const matched: string[] = [];
+  let unmatched = 0;
+  for (const name of names) {
+    const key = keyOf(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (chainKeys.has(key)) matched.push(key);
+    else if (!SKIP.test(name)) unmatched += 1;
+  }
+  if (matched.length < 3) return { status: "identity_only", matched: matched.length, unmatched, capabilities, state, reviews: 0 };
+
+  const fingerprint = await sha256Hex(JSON.stringify({ matched: [...matched].sort(), unmatched }));
+  await saveLocationMenu({ placeId: place.id, slug, sourceUrl: page.url, sourceName: new URL(page.url).hostname.replace(/^www\./, ""), fingerprint, extractorVersion: STORE_EXTRACTOR_VERSION, state, itemKeys: matched, unmatched, checkedAt });
+
+  let reviews = 0;
+  if (unmatched > matched.length) {
+    await openReview("location_menu_mismatch", { slug, placeId: place.id }, `Store page lists ${unmatched} items not on the chain menu version ${menu.version.versionId} (${matched.length} matched). Franchise variation or an outdated chain version.`, [page.url, menu.version.sourceUrl]);
+    reviews += 1;
+  }
+  // Disagreement between official store pages about an unrestricted item is genuinely ambiguous.
+  const { conflicts } = computeSupport([...chainKeys], await locationSamples(slug), now);
+  const unrestricted = new Map(menu.items.filter((i) => !i.rule.participating && !i.rule.limitedTime && !i.rule.requires?.length).map((i) => [i.rule.itemKey, i.order.title]));
+  for (const c of conflicts.filter((c) => unrestricted.has(c.itemKey)).slice(0, 10)) {
+    await openReview("mixed_availability", { slug, itemKey: c.itemKey }, `${unrestricted.get(c.itemKey)}: on ${c.offering} of ${c.sampled} official store menus in ${c.state}; the chain menu states no restriction.`, [menu.version.sourceUrl]);
+    reviews += 1;
+  }
+  return { status: "saved", matched: matched.length, unmatched, capabilities, state, reviews };
 }
