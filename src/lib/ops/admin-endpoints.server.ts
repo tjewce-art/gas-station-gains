@@ -211,6 +211,8 @@ export async function adminBenchmarkRunResponse(request: Request) {
           menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)].length,
           jsonLd: (html.match(/application\/ld\+json/gi) ?? []).length,
           priceCount: (visible.match(/\$\s?\d+(\.\d\d)?/g) ?? []).length,
+          dataHints: [...new Set([...html.matchAll(/["']?((?:user|site|store|owner|location|merchant|restaurant)_?id)["']?\s*[:=]\s*["']?([\w-]{3,40})/gi)].map((m) => `${m[1]}=${m[2]}`))].slice(0, 8),
+          apiPaths: [...new Set([...html.matchAll(/(https?:)?\/\/([a-z0-9.-]+)(\/[^"'\s<>]*\/api\/[^"'\s<>?]{0,60})/gi)].map((m) => `${m[2]}${m[3]}`))].slice(0, 6),
           ordering: hosts(/href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square|menufy|slicelife|order)[^"']*)/gi),
         });
       } catch (e) {
