@@ -166,7 +166,7 @@ export function pendingChains(all: readonly string[], storedSubjects: Iterable<s
 }
 
 /** A run id that sorts by time and cannot collide within a minute. */
-export function newRunId(kind: "chains" | "independent", now = new Date(), random = Math.random) {
+export function newRunId(kind: "chains" | "independent" | "stores", now = new Date(), random = Math.random) {
   const stamp = now.toISOString().slice(0, 16).replace(/[-:T]/g, "");
   return `${kind}-${stamp}-${Math.floor(random() * 0x10000).toString(16).padStart(4, "0")}`;
 }

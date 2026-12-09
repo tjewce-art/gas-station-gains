@@ -115,13 +115,12 @@ export async function adminStatusResponse(request: Request) {
   });
 }
 
-const RUN_ID = /^(chains|independent)-\d{12}-[0-9a-f]{4}$/;
-const CHAIN_BATCH = 5;
+const RUN_ID = /^(chains|independent|stores)-\d{12}-[0-9a-f]{4}$/;
 const CHAIN_DEADLINE_MS = 40_000;
 const ENGINE_BATCH = 4;
 const INDEPENDENT_BATCH = 2;
 
-async function storeResult(runId: string, subject: string, kind: "chain" | "independent", result: unknown) {
+async function storeResult(runId: string, subject: string, kind: "chain" | "independent" | "stores", result: unknown) {
   const sql = await getSql();
   await sql.query(
     `insert into gsg_benchmark (run_id, subject, kind, result_json, build) values ($1, $2, $3, $4, $5)
@@ -179,7 +178,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
   } catch {
     return json({ ok: false, error: "bad request" }, 400);
   }
-  const kind = body.kind === "independent" ? "independent" : "chains";
+  const kind = body.kind === "independent" ? "independent" : body.kind === "stores" ? "stores" : "chains";
   const bench = await import("../research/benchmark");
   const runId = typeof body.run === "string" && body.run ? body.run : bench.newRunId(kind);
   if (!RUN_ID.test(runId) || !runId.startsWith(kind)) return json({ ok: false, error: "unknown run" }, 400);
@@ -230,6 +229,19 @@ export async function adminBenchmarkRunResponse(request: Request) {
       return null;
     }
   };
+  if (kind === "stores") {
+    // Official store directories of the benchmark chains (store confirmation diagnostics).
+    const { probeStoreDirectory } = await import("../chain-research");
+    const done = new Set(stored.map((x) => x.replace(/^stores:/, "")));
+    const todo = bench.BENCHMARK_CHAINS.filter((c) => !done.has(c)).slice(0, ENGINE_BATCH);
+    const results = await Promise.all(todo.map((slug) => probeStoreDirectory(slug, { fetcher }).catch((e) => ({ chain: slug, status: "error", error: String(e).slice(0, 160) }))));
+    for (const r of results) {
+      await storeResult(runId, `stores:${r.chain}`, "stores", r);
+      log(`stores:${r.chain}`, String(r.status), "ms" in r ? (r.ms as number) : 0);
+    }
+    const measured = stored.length + results.length;
+    return json({ ok: true, run: runId, kind, total: bench.BENCHMARK_CHAINS.length, measured, done: measured >= bench.BENCHMARK_CHAINS.length, results });
+  }
   const todo = bench.pendingChains(bench.BENCHMARK_CHAINS, stored, ENGINE_BATCH);
   const measure = async (slug: string): Promise<import("../research/benchmark").EngineBenchmark> => {
     const started = Date.now();

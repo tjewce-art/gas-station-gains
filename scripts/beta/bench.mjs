@@ -5,6 +5,7 @@
  *
  *   node scripts/beta/bench.mjs status
  *   node scripts/beta/bench.mjs chains [--chains a,b]       full or partial chain run
+ *   node scripts/beta/bench.mjs stores                        official store directories of the chains
  *   node scripts/beta/bench.mjs independent lat,lng[,label] ...
  *   node scripts/beta/bench.mjs results <run-id>
  *
@@ -95,6 +96,9 @@ async function main() {
     console.log(JSON.stringify({ status, build: json?.build, overall: json?.overall, checks: json?.checks?.map((/** @type {any} */ c) => `${c.state} ${c.id}`) }, null, 1));
   } else if (command === "chains") {
     const run = await drive(creds, { kind: "chains" });
+    console.log(`run ${run}`);
+  } else if (command === "stores") {
+    const run = await drive(creds, { kind: "stores" });
     console.log(`run ${run}`);
   } else if (command === "independent") {
     for (const spot of rest) {

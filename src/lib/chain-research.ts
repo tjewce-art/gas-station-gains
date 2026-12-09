@@ -26,6 +26,8 @@ import { robotsAllow } from "./robots.ts";
 import { loadIntel, recordResearch, scopeFor } from "./research/engine/intel-store.ts";
 import { researchSite, type SiteResearch } from "./research/engine/pipeline.ts";
 import { validateItems } from "./research/engine/validate.ts";
+import { linkedItems } from "./research/engine/links.ts";
+import { storeDirectory, storePageFacts } from "./research/engine/stores.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
@@ -361,6 +363,70 @@ export type StoreResearchResult =
   | { status: "not_store_page" | "fetch_failed" | "off_domain" | "no_chain_menu" | "robots_disallowed" }
   | { status: "identity_only" | "saved"; matched: number; unmatched: number; capabilities: Capability[]; state: string | null; reviews: number };
 
+/** Chain menu items a store page lists (JSON-LD, page dishes, item-link grids), by item key. */
+function storeMenuMatches(html: string, url: string, chainKeys: Set<string>) {
+  const names = [...readStructured(html).map((r) => r.name), ...extractDishes(html).map((d) => d.name), ...linkedItems(html, url).map((i) => i.name)];
+  const seen = new Set<string>();
+  const matched: string[] = [];
+  let unmatched = 0;
+  for (const name of names) {
+    const key = keyOf(name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (chainKeys.has(key)) matched.push(key);
+    else if (!SKIP.test(name)) unmatched += 1;
+  }
+  return { matched, unmatched };
+}
+
+/**
+ * Measures a chain's official store directory (diagnostics for the benchmark):
+ * how many store pages its sitemaps list, how many name a state, and whether
+ * sample store pages carry coordinates, an address state and chain menu items.
+ */
+export async function probeStoreDirectory(slug: string, options: { fetcher?: Fetcher } = {}) {
+  const started = Date.now();
+  const domains = officialDomains(slug);
+  if (domains.length === 0) return { chain: slug, status: "no_official_domain" as const };
+  const fetcher = options.fetcher ?? defaultFetcher;
+  const engineFetcher = async (url: string) => {
+    const t = Date.now();
+    const page = await fetcher(url);
+    return page ? { ...page, ms: Date.now() - t } : null;
+  };
+  const dir = await storeDirectory(`https://www.${domains[0]}/`, engineFetcher, { timeBudgetMs: 18_000 });
+  const menu = await currentChainMenu(slug).catch(() => null);
+  const chainKeys = new Set((menu?.items ?? []).map((i) => i.rule.itemKey));
+  const picks = dir.urls.length ? [dir.urls[0], dir.urls[Math.floor(dir.urls.length / 2)]].filter((u, i, a) => a.indexOf(u) === i) : [];
+  const samples = [];
+  for (const u of picks) {
+    if (!(await robotsAllow(u.url, fetcher))) {
+      samples.push({ url: u.url, status: "robots" as const });
+      continue;
+    }
+    const page = await fetcher(u.url);
+    if (!page || page.status >= 400 || !page.text) {
+      samples.push({ url: u.url, status: page?.status ?? null });
+      continue;
+    }
+    const facts = storePageFacts(page.text);
+    const { matched, unmatched } = storeMenuMatches(page.text, page.url, chainKeys);
+    samples.push({ url: page.url, status: page.status, geo: Boolean(facts.geo), state: storeState(facts.text), matched: matched.length, unmatched });
+  }
+  return {
+    chain: slug,
+    status: dir.urls.length ? ("stores_found" as const) : ("no_store_directory" as const),
+    stores: dir.urls.length,
+    withState: dir.urls.filter((u) => u.state).length,
+    robots: dir.robots,
+    sitemaps: dir.log.slice(0, 10),
+    examples: dir.urls.slice(0, 3).map((u) => u.url),
+    chainMenuItems: chainKeys.size,
+    samples,
+    ms: Date.now() - started,
+  };
+}
+
 /** Reads one store's own official page; stores identity, state, capabilities and (when it is a menu) its items. */
 export async function researchStorePage(slug: string, place: { id: string; website?: string }, options: { fetcher?: Fetcher; now?: number } = {}): Promise<StoreResearchResult> {
   if (!isStorePage(slug, place.website)) return { status: "not_store_page" };
@@ -387,18 +453,8 @@ export async function researchStorePage(slug: string, place: { id: string; websi
   await rememberLocation({ placeId: place.id, slug, identity: "official_locator", identitySourceUrl: page.url, state, status: "unconfirmed", reason: "store_page" });
   if (capabilities.length) await recordCapabilities(place.id, slug, capabilities, page.url, checkedAt);
 
-  const names = [...readStructured(page.text).map((r) => r.name), ...extractDishes(page.text).map((d) => d.name)];
   const chainKeys = new Set(menu.items.map((i) => i.rule.itemKey));
-  const seen = new Set<string>();
-  const matched: string[] = [];
-  let unmatched = 0;
-  for (const name of names) {
-    const key = keyOf(name);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    if (chainKeys.has(key)) matched.push(key);
-    else if (!SKIP.test(name)) unmatched += 1;
-  }
+  const { matched, unmatched } = storeMenuMatches(page.text, page.url, chainKeys);
   if (matched.length < 3) return { status: "identity_only", matched: matched.length, unmatched, capabilities, state, reviews: 0 };
 
   const fingerprint = await sha256Hex(JSON.stringify({ matched: [...matched].sort(), unmatched }));
