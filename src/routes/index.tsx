@@ -596,6 +596,7 @@ function Home() {
     <main className="mx-auto min-h-dvh w-full max-w-lg px-4 pt-4 pb-24">
       {near && shownOrders && shownOrders.length > 0 ? (
         <PlaceView
+          placeId={near.id}
           name={near.name}
           reality={shownReality}
           orders={shownOrders}
@@ -1189,6 +1190,7 @@ function PickRow({
   );
 }
 function PlaceView({
+  placeId,
   name,
   reality,
   orders,
@@ -1204,6 +1206,7 @@ function PlaceView({
   savedMeals,
   onSave,
 }: {
+  placeId: string;
   name: string;
   reality: string;
   orders: Order[];
@@ -1375,7 +1378,7 @@ function PlaceView({
           <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
         ))}
         <OtherTimesMenu orders={orders} />
-        <ReportProblem placeName={name} itemTitles={orders.map((order) => order.title)} />
+        <ReportProblem placeId={placeId} placeName={name} itemTitles={orders.map((order) => order.title)} />
       </div>
       {phone ? (
         <a
@@ -1404,9 +1407,10 @@ const REPORT_KINDS: { id: string; label: string }[] = [
 
 /**
  * Report a problem (OC-7 §20). Reports go to a moderation list; they never change
- * menus or nutrition by themselves. No account, location or contact details are sent.
+ * menus or nutrition by themselves. A "not sold here" item report hides that item at
+ * this place for a while and asks for a re-check (DEC-040). No account, location or contact details are sent.
  */
-function ReportProblem({ placeName, itemTitles = [] }: { placeName?: string; itemTitles?: string[] }) {
+function ReportProblem({ placeId, placeName, itemTitles = [] }: { placeId?: string; placeName?: string; itemTitles?: string[] }) {
   const [kind, setKind] = useState(placeName ? "unavailable_item" : "app_problem");
   const [item, setItem] = useState("");
   const [message, setMessage] = useState("");
@@ -1417,14 +1421,19 @@ function ReportProblem({ placeName, itemTitles = [] }: { placeName?: string; ite
       const response = await fetch("/api/feedback", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, placeName, itemTitle: item || undefined, message: message || undefined }),
+        body: JSON.stringify({ kind, placeId, placeName, itemTitle: item || undefined, message: message || undefined }),
       });
       setState(response.ok ? "sent" : "failed");
     } catch {
       setState("failed");
     }
   }
-  if (state === "sent") return <p className="text-sm text-muted" data-testid="report-sent">Thanks. Your report was saved for review.</p>;
+  if (state === "sent")
+    return (
+      <p className="text-sm text-muted" data-testid="report-sent">
+        {kind === "unavailable_item" && item ? "Thanks. That item is hidden here for now while we re-check this store." : "Thanks. Your report was saved for review."}
+      </p>
+    );
   return (
     <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="report-problem">
       <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">{placeName ? "Report a problem with this place" : "Report a problem"}</summary>

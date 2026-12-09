@@ -196,7 +196,7 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-03 | Restricted ("participating locations") items, expired scope, per-location official menu | CHN-04, CHN-08 | PASS 2026-12-08 |
 | TST-CHN-04 | 2,000 locations: one scope check, identity checks only where missing, zero menu researches | CHN-06 | PASS 2026-12-08 |
 | TST-CHN-05 | Browser, 390 px: place with only a chain listing shows "Chain menu found, not confirmed here", no "Fits", not counted "with meals"; detail says "No meal is confirmed for this location yet" with a collapsed labeled section; no errors | CHN-04, UX | PASS 2026-12-08 (dev build, headless browser) |
-| TST-CHN-06 | National item confirmed only with identity, the chain's own coverage and a fresh version | CHN-04 | PASS 2026-12-09 |
+| TST-CHN-06 | National item confirmed only with identity and a fresh version; with the chain's coverage statement as `chain_coverage`, otherwise as `official_menu` (DEC-040) with every restriction still applied | CHN-04 | PASS 2026-12-09 |
 | TST-CHN-07 | Regional and state-specific items; coverage limited to states; unknown state never guessed | CHN-02 | PASS 2026-12-09 |
 | TST-CHN-08 | Location-specific items and recorded location exceptions | CHN-02, CHN-08 | PASS 2026-12-09 |
 | TST-CHN-09 | The location's own official menu settles each item; exact prices only there | CHN-04 | PASS 2026-12-09 |
@@ -219,7 +219,7 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-26 | Live: read a real chain's official menu and serve it at real locations | CHN-04 | NOT RUN (session network blocks chain sites) |
 | TST-CHN-27 | Unconfirmed chain items never leave the server; only a count does; served-at-other-times items stay | CHN-11 | PASS 2026-12-09 |
 | TST-CHN-28 | Corroboration: agreeing official store menus confirm items nationally (≥5 stores, ≥3 states, all agree) or per state (≥3 agree); one absence blocks; stale pages ignored; restrictions kept | CHN-09 | PASS 2026-12-09 |
-| TST-CHN-29 | Official store pages (fixture) read autonomously: identity, state, positive-only capabilities, per-store items; an unread store confirmed by corroboration; mixed availability queued for review; resolution constraint; revalidation history | CHN-09, CHN-10, EVD-07 | PASS 2026-12-09 (fixture fetcher) |
+| TST-CHN-29 | Official store pages (fixture) read autonomously: identity, state, positive-only capabilities, per-store items; an unread store confirmed by corroboration; shown as `chain_menu` with the availability disclaimer (DEC-040); disagreeing items stay unconfirmed; mixed availability queued for review; resolution constraint; revalidation history | CHN-09, CHN-10, EVD-07 | PASS 2026-12-09 (fixture fetcher) |
 | TST-CHN-30 | A store page mostly off the chain menu is queued for review | CHN-10 | PASS 2026-12-09 |
 | TST-CHN-31 | Corroborated items are "inferred": retained, counted as inferred, withheld from customers (OC-7 §16) | CHN-09 | PASS 2026-12-09 (in TST-CHN-29) |
 | TST-SEC-ROB-01 | robots.txt: own-agent group, longest match, Allow ties, wildcard/anchor, 403 = disallow all, 404 = allow | SEC-ROB-01 | PASS 2026-12-09 |
@@ -312,4 +312,7 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-STO-05 | Located store page gives identity and state; items stay unconfirmed without store item evidence | RES-ENG-08, CHN-04 | PASS 2026-12-09 |
 | TST-CHN-32 | Dayparts: store hours win, regular-menu start, arrival time, unknown limited hours never count | HRS-01 | PASS 2026-12-09 |
 | TST-STO-06 | Store page serving hours stored for that store | HRS-01, RES-ENG-08 | PASS 2026-12-09 |
+| TST-SUP-01 | One "not sold here" report hides the item at that location for 24 h and requests one re-check; other locations unaffected | FBK-01 | PASS 2026-12-09 |
+| TST-SUP-02 | Two distinct reporters hide it for 7 days and open a review; repeats by one reporter do not extend it | FBK-01 | PASS 2026-12-09 |
+| TST-SUP-03 | Per-reporter daily cap and per-location cap stop mass hiding | FBK-01, SEC-04 | PASS 2026-12-09 |
 | TST-CHN-33 | Breakfast limit read from the item's own section, never from nearby navigation text | HRS-01, CHN-02 | PASS 2026-12-09 |

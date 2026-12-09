@@ -309,19 +309,22 @@ test("TST-CHN-29 official store pages confirm items autonomously, with no nation
   // A different store, never read, in a sampled state: decided by corroboration.
   clearChainCache();
   const other = await serveChainMenu({ id: "osm:node/99", name: "Wawa", website: "https://www.wawa.com/stores/99", detail: "3 B St, Wilmington, DE 19801" }, { now: NOW, lookupState: async () => null });
-  const inferred = other?.orders.filter((o) => o.locationCheck === "inferred").map((o) => o.title).sort();
-  assert.deepEqual(inferred, ["Italian Hoagie", "Steak Quesadilla", "Turkey Hoagie"], "all 5 store pages in 3 states agree on these; one PA page lacks the bowl");
-  assert.equal(other?.confirmed, 0, "inference from sampled stores is not direct verification (OC-7 §16)");
+  const chainMenu = other?.orders.filter((o) => o.availability === "chain_menu").map((o) => o.title).sort();
+  assert.deepEqual(chainMenu, ["Italian Hoagie", "Steak Quesadilla", "Turkey Hoagie"], "all 5 store pages in 3 states agree on these; one PA page lacks the bowl");
+  assert.equal(other?.confirmed, 0, "store-level availability is not confirmed by other stores (OC-7 §16)");
   assert.equal(other?.inferred, 3);
+  assert.equal(other?.chainMenu, 3);
   const { customerOrders } = await import("./order.ts");
-  assert.equal(customerOrders(other?.orders ?? []).orders.length, 0, "inferred items are retained internally, not shown as verified");
-  assert.match(other?.orders.find((o) => o.title === "Turkey Hoagie")?.scope ?? "", /all 5 official store menus checked across 3 states/);
+  assert.deepEqual(customerOrders(other?.orders ?? []).orders.map((o) => o.title).sort(), ["Italian Hoagie", "Steak Quesadilla", "Turkey Hoagie"], "DEC-040: official menu items shown at a verified store");
+  assert.equal(other?.orders.find((o) => o.title === "Turkey Hoagie")?.scope, "Official Wawa menu. Store verified; availability may vary by location.");
+  assert.equal(other?.orders.find((o) => o.title === "Chicken Bowl")?.locationNote, "Not every store of this chain carries it.", "store pages disagree: not shown");
   assert.equal(other?.orders.find((o) => o.title === "Holiday Gobbler")?.locationCheck, "unconfirmed", "stated restriction kept");
 
   // A store whose own page was read is decided by that page.
   const s2 = await serveChainMenu({ id: "s2", name: "Wawa", website: "https://www.wawa.com/stores/s2", detail: "" }, { now: NOW, lookupState: async () => null });
   assert.ok(!s2?.orders.some((o) => o.title === "Chicken Bowl"), "not on this store's own page: not offered here");
   assert.equal(s2?.orders.find((o) => o.title === "Turkey Hoagie")?.scope, "On this store's own official page");
+  assert.equal(s2?.orders.find((o) => o.title === "Turkey Hoagie")?.availability, "store_confirmed");
 
   // Disagreement about an unrestricted item goes to the review queue; routine items do not.
   const { listReview, resolveReview, sourceHistory } = await import("./chain-store.ts");

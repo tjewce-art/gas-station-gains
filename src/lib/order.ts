@@ -141,6 +141,13 @@ export type Order = {
    * intelligence only: shown separately, never counted, ranked or used for a filter.
    */
   locationCheck?: "confirmed" | "inferred" | "unconfirmed";
+  /**
+   * Chain items shown at a verified store (DEC-040): "store_confirmed" when this
+   * store's availability is confirmed (its own page, a recorded exception, or the
+   * chain's coverage statement); "chain_menu" when the item is authentically on
+   * the chain's official menu but this store's availability is not confirmed.
+   */
+  availability?: "store_confirmed" | "chain_menu";
   /** Why a chain item is not confirmed here (customer wording). */
   locationNote?: string;
   /** False when the item's daypart (e.g. breakfast) is not being served at this moment. */

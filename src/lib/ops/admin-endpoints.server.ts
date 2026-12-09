@@ -47,6 +47,11 @@ export async function feedbackResponse(request: Request) {
     "insert into gsg_feedback (kind, place_id, place_name, item_title, message, build, client_bucket) values ($1, $2, $3, $4, $5, $6, $7)",
     [kind, clip(body.placeId, 200), clip(body.placeName, 200), clip(body.itemTitle, 200), clip(body.message, 1000), process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local", bucket],
   );
+  // DEC-040: "not sold here" hides the item at this location for a while and asks for a re-check.
+  if (kind === "unavailable_item" && typeof body.placeId === "string" && typeof body.itemTitle === "string") {
+    const { reportUnavailable } = await import("../item-suppression");
+    await reportUnavailable(body.placeId.slice(0, 200), body.itemTitle.slice(0, 200), bucket).catch(() => undefined);
+  }
   return json({ ok: true });
 }
 

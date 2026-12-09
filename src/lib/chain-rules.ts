@@ -139,6 +139,8 @@ export type UnconfirmedReason =
   | "weak_identity"
   | "version_expired"
   | "no_official_coverage"
+  /** Official store pages disagree about the item (some sampled stores lack it). */
+  | "store_menus_vary"
   | "unknown_state"
   | "participating"
   | "limited_time"
@@ -156,7 +158,14 @@ export type NotOfferedReason =
 export type ItemDecision =
   | {
       status: "confirmed";
-      method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated";
+      /**
+       * location_menu / location_exception / chain_coverage: availability at this
+       * store is confirmed. official_menu: the item is authentically on the chain's
+       * official menu and the store is verified as this chain's, but this store's
+       * availability is not confirmed (owner Option B, DEC-040). corroborated: as
+       * official_menu, with other stores' official menus also listing it.
+       */
+      method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated" | "official_menu";
       /** False when the item's daypart is not being served at this moment (known time zone). Null: unknown. */
       servedNow: boolean | null;
       timeNote?: string;
@@ -339,7 +348,7 @@ export function decideItem(
 
   const daypart = effectiveDaypart(rule.daypart, location.dayparts);
   const confirmed = (
-    method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated",
+    method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated" | "official_menu",
   ): ItemDecision => ({
     status: "confirmed",
     method,
@@ -371,7 +380,7 @@ export function decideItem(
     return { status: "not_offered", reason: "excluded_state" };
 
   const scope = rule.scope;
-  let method: "chain_coverage" | "corroborated" = "chain_coverage";
+  let method: "chain_coverage" | "corroborated" | "official_menu" = "chain_coverage";
   if (scope.kind === "locations") {
     if (!scope.placeIds.includes(location.placeId))
       return { status: "not_offered", reason: "out_of_scope" };
@@ -398,8 +407,14 @@ export function decideItem(
       return { status: "not_offered", reason: "out_of_scope" };
     } else if (!knownState && (coverage?.kind === "states" || (support?.states.length ?? 0) > 0)) {
       return { status: "unconfirmed", reason: "unknown_state" };
+    } else if (support && support.offering < support.sampled) {
+      // Other stores' own official pages show the item is not carried everywhere.
+      return { status: "unconfirmed", reason: "store_menus_vary" };
     } else {
-      return { status: "unconfirmed", reason: "no_official_coverage" };
+      // Owner Option B (DEC-040): the chain's official national menu at a store
+      // verified as this chain's. Shown with an availability disclaimer; every
+      // stated restriction below still applies.
+      method = "official_menu";
     }
   }
   if (rule.excludedStates?.length && !knownState)

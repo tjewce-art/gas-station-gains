@@ -47,6 +47,9 @@ export type ServePlace = {
   miles?: number;
 };
 
+/** Shown with every official chain menu item whose store-level availability is not confirmed (DEC-040). */
+export const AVAILABILITY_DISCLAIMER = "Store verified; availability may vary by location.";
+
 /** Assumed average travel speed for the arrival estimate (an estimate, stated as such to the customer). */
 export const ARRIVAL_MPH = 25;
 
@@ -65,8 +68,10 @@ export type ChainServe = {
   orders: Order[];
   /** Directly verified for this store (its own page, a recorded exception, or the chain's own coverage statement). */
   confirmed: number;
-  /** Inferred from sampled stores (corroboration). Retained internally, not shown as verified. */
+  /** Inferred from sampled stores (corroboration). */
   inferred: number;
+  /** Shown as official chain menu items with the availability disclaimer (DEC-040): official_menu + corroborated. */
+  chainMenu: number;
   unconfirmed: number;
   notOffered: number;
   reasons: Record<string, number>;
@@ -79,6 +84,7 @@ const UNCONFIRMED_NOTE: Record<UnconfirmedReason, string> = {
   weak_identity: "This store's link to the chain is not confirmed yet.",
   version_expired: "The chain menu is due to be re-checked.",
   no_official_coverage: "The chain has not stated that this menu applies to every location.",
+  store_menus_vary: "Not every store of this chain carries it.",
   unknown_state: "Regional item; this store's state is not confirmed yet.",
   participating: "Offered at participating locations only.",
   limited_time: "Limited-time item; availability is not confirmed.",
@@ -209,22 +215,24 @@ export async function serveChainMenu(
 
   const orders: Order[] = [];
   for (const { item, decision } of out.confirmed) {
+    // Owner Option B (DEC-040): the official menu at a verified store is shown, with
+    // authenticity (official menu) kept distinct from store availability.
+    const chainMenuOnly = decision.method === "official_menu" || decision.method === "corroborated";
     orders.push({
       ...base(item.order),
-      scope: scopeText(
-        menu,
-        decision,
-        item.rule.scope.kind === "regional"
-          ? `Regional item (${item.rule.scope.region})`
-          : undefined,
-        item.rule.itemKey,
-      ),
+      scope: chainMenuOnly
+        ? `Official ${place.name} menu. ${AVAILABILITY_DISCLAIMER}`
+        : scopeText(
+            menu,
+            decision,
+            item.rule.scope.kind === "regional"
+              ? `Regional item (${item.rule.scope.region})`
+              : undefined,
+            item.rule.itemKey,
+          ),
       ...(decision.method === "location_menu" ? { identity: "official-domain" as const } : {}),
-      // Corroboration from sampled stores is inference, not direct verification (OC-7 §16, DEC-034).
-      locationCheck: decision.method === "corroborated" ? "inferred" : "confirmed",
-      ...(decision.method === "corroborated"
-        ? { locationNote: "Inferred from other stores of this chain; not verified for this store." }
-        : {}),
+      locationCheck: "confirmed",
+      availability: chainMenuOnly ? "chain_menu" : "store_confirmed",
       servedNow: decision.servedNow,
       ...(decision.timeNote ? { timeNote: decision.timeNote } : {}),
       ...(decision.priceVaries
@@ -249,8 +257,9 @@ export async function serveChainMenu(
     versionId: menu.version.versionId,
     sourceUrl: menu.version.sourceUrl,
     orders,
-    confirmed: out.confirmed.filter((c) => c.decision.method !== "corroborated").length,
+    confirmed: out.confirmed.filter((c) => c.decision.method !== "corroborated" && c.decision.method !== "official_menu").length,
     inferred: out.confirmed.filter((c) => c.decision.method === "corroborated").length,
+    chainMenu: out.confirmed.filter((c) => c.decision.method === "official_menu" || c.decision.method === "corroborated").length,
     unconfirmed: out.unconfirmed.length,
     notOffered: out.notOffered,
     reasons: out.reasons,

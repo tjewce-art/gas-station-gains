@@ -17,6 +17,7 @@
 import { isStorePage, menuCandidates, researchChainOfficial, researchStorePage } from "./chain-research";
 import { serveChainMenu } from "./chain-serve";
 import { currentChainMenu, openReview, storedLocation } from "./chain-store";
+import { itemKeyOf, suppressedAt } from "./item-suppression";
 import { franchiseKey, officialDomains } from "./chains";
 import { publicNote } from "./copy";
 import { getSql } from "./db";
@@ -169,19 +170,21 @@ const STORE_RECHECK_MS = 14 * 24 * 60 * 60 * 1000;
  * location menu or ordering page) when it has one and it has not been read
  * recently (OC-6 §1, DEC-031). Never waits for the read.
  */
-export async function scheduleStoreResearch(slug: string, place: DiscoveredPlace, now = Date.now()) {
+export async function scheduleStoreResearch(slug: string, place: DiscoveredPlace, now = Date.now(), options: { force?: boolean } = {}) {
   // Without a listed store page, the job looks for it in the chain's official store directory (DEC-038).
   if (!isStorePage(slug, place.website) && officialDomains(slug).length === 0) return "not_store_page" as const;
   // Store pages are matched against the chain's menu: read the chain first.
   if (!(await currentChainMenu(slug, now))) return "waiting_for_chain" as const;
   const stored = await storedLocation(place.id, slug);
-  if (stored?.ownMenu && now - Date.parse(stored.ownMenu.checkedAt) < STORE_RECHECK_MS) return "fresh" as const;
+  if (!options.force && stored?.ownMenu && now - Date.parse(stored.ownMenu.checkedAt) < STORE_RECHECK_MS) return "fresh" as const;
   const key = `${STORE_JOB_PREFIX}${slug}:${place.id}`;
   const sql = await getSql();
   const rows = await sql.query<{ status: string; finished_at: string | null }>("select status, finished_at from gsg_research_queue where key = $1", [key]);
   const row = rows[0];
   if (row && (row.status === "queued" || row.status === "active")) return "queued" as const;
-  if (row?.finished_at && now - new Date(row.finished_at).getTime() < STORE_RECHECK_MS) return "recent" as const;
+  // A forced re-check (customer report) still waits an hour after the last read.
+  const recheckMs = options.force ? 60 * 60 * 1000 : STORE_RECHECK_MS;
+  if (row?.finished_at && now - new Date(row.finished_at).getTime() < recheckMs) return "recent" as const;
   const queued = await enqueue(key, place, "prefetch");
   return queued === "backpressure" ? ("backpressure" as const) : ("queued" as const);
 }
@@ -299,18 +302,27 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
     void scheduleChainResearch(chainSlug, place)
       .then(() => scheduleStoreResearch(chainSlug, place))
       .catch(() => undefined);
-    const served = await serveChainMenu(place).catch(() => null);
+    const [served, hidden] = await Promise.all([serveChainMenu(place).catch(() => null), suppressedAt(place.id).catch(() => null)]);
+    if (served && hidden?.keys.size) served.orders = served.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
+    // A customer report asked for this store to be re-checked (DEC-040).
+    if (hidden?.revalidate) void scheduleStoreResearch(chainSlug, place, Date.now(), { force: true }).catch(() => undefined);
     if (served && served.orders.length > 0) {
-      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, inferred: served.inferred, unconfirmed: served.unconfirmed });
+      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, chainMenu: served.chainMenu, unconfirmed: served.unconfirmed });
       const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
-      const note = served.confirmed
-        ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`
-        : "Chain menu found. Checking that this location carries it.";
+      const note =
+        served.confirmed > 0 && served.chainMenu === 0
+          ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`
+          : served.confirmed + served.chainMenu > 0
+            ? `From ${host}, the chain's official menu. Availability varies by location; report an item this store doesn't have.`
+            : "Chain menu found. Checking that this location carries it.";
       return answer({ evidence: "OFFICIAL_CHAIN_APPLICABLE", orders: served.orders, note, sourceUrl: served.sourceUrl }, false, "done", note);
     }
   }
 
-  const fresh = await readMenu(key, false);
+  const [fresh, hiddenHere] = await Promise.all([readMenu(key, false), suppressedAt(place.id).catch(() => null)]);
+  if (fresh && hiddenHere?.keys.size) fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
+  // A customer report asked for a re-check: queue a fresh read in the background (DEC-040).
+  if (fresh && hiddenHere?.revalidate) void enqueue(key, place, "prefetch").catch(() => undefined);
   if (fresh) {
     recordMetric("menu_cached_ms", Date.now() - started, { hit: true, chain: key.startsWith("chain:") });
     return answer(fresh, false, "done");
