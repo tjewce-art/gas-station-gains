@@ -670,3 +670,34 @@ test("TST-ENG-16 item links ignore site chrome and section links; joined navigat
     0,
   );
 });
+
+test("TST-ENG-17 ingredient components are not menu items", () => {
+  const n = { cal: 30, p: 1, c: 5, f: 1, fiber: 1, sodium: 50 };
+  const v = validateItems([
+    ...["Onions", "Tomatoes", "Seasoned Beef"].map((name) => ({
+      name,
+      price: null,
+      nutrition: n,
+      category: "Ingredients",
+      description: null,
+      via: "next_data" as const,
+    })),
+    ...[
+      "Crunchwrap Supreme",
+      "Mexican Pizza",
+      "Chicken Quesadilla",
+      "Products Cantina Chicken Crispy Taco Combo",
+    ].map((name) => ({
+      name,
+      price: null,
+      nutrition: n,
+      category: "Specialties",
+      description: null,
+      via: "next_data" as const,
+    })),
+  ]);
+  assert.deepEqual(
+    v.valid.map((i) => i.name),
+    ["Crunchwrap Supreme", "Mexican Pizza", "Chicken Quesadilla"],
+  );
+});

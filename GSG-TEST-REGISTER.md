@@ -231,7 +231,7 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-ADM-02 | Admin auth: Bearer and cookie accepted; URL key ignored; cross-origin change refused; short token disables | ADM-01 | PASS 2026-12-09 |
 | TST-ADM-03 | Readiness checks: ready beta passes; refusal, production label, pending migrations fail; temporary DB warns | ADM-02, ADM-03 | PASS 2026-12-09 |
 | TST-BETA-01/02 | Build-log judge: isolated copy passes; production, refusal, skip, pending, missing line fail | ADM-03, OPS-BETA-01 | PASS 2026-12-09 |
-| TST-BETA-LIVE | `setup.mjs --verify` on the live beta build log | OPS-BETA-01, ADM-03 | PASS 2026-12-10 (`dc02346`: preview, isolated-preview, 11 applied, 0 pending) |
+| TST-BETA-LIVE | `setup.mjs --verify` on the live beta build log | OPS-BETA-01, ADM-03 | PASS 2026-12-09 (`dc02346`: preview, isolated-preview, 11 applied, 0 pending) |
 | TST-MIG-08 | Two parallel preview migrations on local Postgres 16: one applies 11 files, the other waits and reports up to date; production-labelled DB refused with exit 1 | MIG-08 | PASS 2026-12-09 (manual run) |
 | TST-ADM-E2E | Local production build + Postgres: status 404 without auth and with `?key=`; cross-origin sign-in 403; wrong password 401; cookie flags; all checks pass; 31-chain run completes in 7 batches and saves 31 rows; browser sign-in and dashboard run (chain sites unreachable from the session) | ADM-01..03, BEN-03 | PASS 2026-12-09 (local) |
 | TST-FBK-01 | Local production build: report and admin endpoints 404 without the admin token, 200 with it; feedback stored; bad kind 400; 11th report in a minute 429; benchmark answers with honest "unreachable" when the network is blocked | FBK-01, BEN-01, PERF-26 | PASS 2026-12-09 (manual, `vite preview`) |
@@ -287,3 +287,21 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-EVD-12 | Same item from several sources: one item, strongest source wins, others kept with authority; one source suffices | EVD-07 | PASS 2026-12-09 |
 | TST-EVD-13 | Conflicting nutrition: authority wins; conflict reported; official flag only when both official | EVD-07 | PASS 2026-12-09 |
 | TST-EVD-14 | Latest five versions kept, latest served; revalidation history new/unchanged/changed | EVD-07 | PASS 2026-12-09 |
+| TST-ENG-01 | JSON-LD menu with nutrition and prices | RES-ENG-02 | PASS 2026-12-09 |
+| TST-ENG-02 | Next.js data: nested categories, nutrient fact lists, price in cents | RES-ENG-02 | PASS 2026-12-09 |
+| TST-ENG-03 | State assignments, normalized caches, app-router fragments | RES-ENG-02 | PASS 2026-12-09 |
+| TST-ENG-04 | Navigation-like data is not a menu; junk rejected | RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-05 | Discovery by link text, path and sitemaps; intelligence ranking; no fixed /menu | RES-ENG-01 | PASS 2026-12-09 |
+| TST-ENG-06 | PDF compressed text streams and nutrition tables | RES-ENG-02 | PASS 2026-12-09 |
+| TST-ENG-07 | Pipeline: menu via the site's own link, nutrition merged from another page | RES-ENG-01 | PASS 2026-12-09 |
+| TST-ENG-08 | robots.txt, blocked sites and JS shells classified, not bypassed | RES-ENG-06 | PASS 2026-12-09 |
+| TST-ENG-09 | Source intelligence stored and reused; no page text stored | RES-ENG-04 | PASS 2026-12-09 |
+| TST-ENG-10 | Promotion copy, headings and sizes are not items | RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-11 | PDF stacked headers, names on own line, implausible rows rejected, no header = no mapping | RES-ENG-02, RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-12 | Articles, ingredient pages, locale copies and sibling floods deprioritized | RES-ENG-01 | PASS 2026-12-09 |
+| TST-ENG-13 | Stalled fetches end within budget; unanswered robots.txt = closed | RES-ENG-06 | PASS 2026-12-09 |
+| TST-ENG-14 | Item-link grids; sign-in walls reported as blocked | RES-ENG-02, RES-ENG-06 | PASS 2026-12-09 |
+| TST-ENG-15 | Compound headings, joined navigation, non-food, unbacked entries in backed lists | RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-16 | Item links ignore site chrome and section links; referral copy rejected | RES-ENG-02, RES-ENG-03 | PASS 2026-12-09 |
+| TST-ENG-17 | Ingredient components are not menu items | RES-ENG-03 | PASS 2026-12-09 |
+| TST-CHN-31 | Saved menu failing current validation is retired; valid menu survives failed research | RES-ENG-07 | PASS 2026-12-09 |

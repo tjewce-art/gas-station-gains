@@ -16,7 +16,7 @@ const JUNK =
 
 // Marketing and promotion copy: imperative openers, loyalty and ordering language.
 const PROMO_START =
-  /^(start|enjoy|get|earn|say|meet|share|refer|give|they|you|we|it|this|that|purchase|learn|try|order|add|save|join|download|buy|shop|see|view|find|discover|introducing|max|minimum|offer|every|under|and|or|with|for|free|app|tap|scan|sign|claim|redeem|use|grab|treat|celebrate|welcome|hurry|don't|now)\b/i;
+  /^(products|start|enjoy|get|earn|say|meet|share|refer|give|they|you|we|it|this|that|purchase|learn|try|order|add|save|join|download|buy|shop|see|view|find|discover|introducing|max|minimum|offer|every|under|and|or|with|for|free|app|tap|scan|sign|claim|redeem|use|grab|treat|celebrate|welcome|hurry|don't|now)\b/i;
 const PROMO_ANY =
   /\b(rewards?|points?|offer valid|valid (for|through|until)|delivery order|gift cards?|minimum order|per \$|spent|sign up|promo|coupon|terms|limited time only|while supplies last|participating|download the app|in the app|mobile order|members? only|exclusive offer|first order|% off|off your|spend|gives back|careers?)\b/i;
 const DANGLING = /\b(a|an|the|with|or|and|for|to|of|your|per|is|in|at|on|from|by|get|our)$/i;
@@ -28,6 +28,8 @@ const NON_FOOD =
 // Words that name a section of a menu; two or more in one long name means joined navigation text.
 const SECTION_WORD =
   /^(menu|menus|products|breakfast|lunch|dinner|bowls|burritos|tacos|drinks|beverages|desserts|sides|snacks|cravings|favorites|deals|combos|meals|salads|sandwiches|wraps|burgers|specials|bakery|catering|kids)$/i;
+const COMPONENT =
+  /\b(ingredients?|components?|condiments?|toppings?|sauces? (and|&) dressings?|add-?ins?|build your own)\b/i;
 const SIZE_ONLY =
   /^(small|medium|large|regular|kids?|mini|x-?large|extra large|single|double)\b.*\b(cup|size|drink|fountain|\d+\s?(oz|fl oz|ml)\.?)$/i;
 
@@ -58,7 +60,7 @@ export function categoryLike(name: string) {
   const significant = words.filter((w) => !/^(&|and|\+|n'|or)$/i.test(w));
   return (
     significant.length <= 4 &&
-    /^(hoagies|sandwiches|wraps|burgers|bowls|tacos|burritos|salads|subs|drinks|beverages|mocktails|cocktails|exclusives|sellers|favorites|essentials|classics|picks|deals|items|sides|goods|sweets|treats|snacks|desserts|specials|combos|meals|platters|paninis|quesadillas|omelets|bagels|biscuits|toasts|smoothies|shakes|coffees|teas|refreshers|lemonades)$/i.test(
+    /^(hoagies|sandwiches|wraps|burgers|bowls|tacos|burritos|salads|subs|drinks|beverages|mocktails|cocktails|exclusives|sellers|favorites|essentials|classics|picks|deals|items|sides|goods|sweets|treats|snacks|desserts|specials|combos|meals|platters|paninis|quesadillas|omelets|bagels|biscuits|toasts|smoothies|shakes|coffees|teas|refreshers|lemonades|condiments)$/i.test(
       last,
     )
   );
@@ -99,6 +101,11 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
       continue;
     }
     const key = item.name.toLowerCase().replace(/\s+/g, " ").trim();
+    // Ingredient and condiment components (a nutrition page's build-your-own parts) are not menu items.
+    if (item.category && COMPONENT.test(item.category)) {
+      rejected += 1;
+      continue;
+    }
     // A heading-like name is an item only with its own price or published nutrition.
     const heading = !item.nutrition && item.price == null && categoryLike(item.name);
     if (!plausibleName(item.name) || seen.has(key) || heading) {
