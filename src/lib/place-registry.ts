@@ -32,17 +32,19 @@ export async function rememberPlaces(places: DiscoveredPlace[], persist = true) 
   if (!persist || places.length === 0) return;
   try {
     const sql = await getSql();
-    for (const place of places) {
-      await sql.query(
-        `insert into gsg_place (id, name, address, lat, lng, cuisine, food_service, place_json, resolved_at, updated_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())
-         on conflict (id) do update set name = excluded.name, address = excluded.address, lat = excluded.lat, lng = excluded.lng,
-           cuisine = excluded.cuisine, food_service = excluded.food_service, place_json = excluded.place_json, resolved_at = now(), updated_at = now()`,
-        [place.id, place.name, place.detail, place.lat, place.lng, place.cuisine ?? null, place.foodService, JSON.stringify(place)],
-      );
-    }
-  } catch {
+    // One statement for the whole answer (up to ~300 places), not one round trip per place.
+    const rows = places.map((p) => ({ id: p.id, name: p.name, address: p.detail, lat: p.lat, lng: p.lng, cuisine: p.cuisine ?? null, food_service: p.foodService, place_json: JSON.stringify(p) }));
+    await sql.query(
+      `insert into gsg_place (id, name, address, lat, lng, cuisine, food_service, place_json, resolved_at, updated_at)
+       select distinct on (id) id, name, address, lat, lng, cuisine, food_service, place_json, now(), now()
+         from jsonb_to_recordset($1::jsonb) as x(id text, name text, address text, lat double precision, lng double precision, cuisine text, food_service text, place_json text)
+       on conflict (id) do update set name = excluded.name, address = excluded.address, lat = excluded.lat, lng = excluded.lng,
+         cuisine = excluded.cuisine, food_service = excluded.food_service, place_json = excluded.place_json, resolved_at = now(), updated_at = now()`,
+      [JSON.stringify(rows)],
+    );
+  } catch (error) {
     // Shared storage is optional for identity; the in-memory record and re-discovery still work.
+    console.warn("[gsg-place] remember failed", error instanceof Error ? error.message.slice(0, 160) : "");
   }
 }
 

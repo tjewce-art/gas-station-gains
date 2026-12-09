@@ -235,6 +235,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
     // A new run reads the map fresh once; later batches of the same run reuse that answer.
     let found = await discover(lat, lng, { fresh: body.fresh === true && stored.length === 0 });
     if (found.places.length === 0 && body.fresh === true) found = await discover(lat, lng);
+    if (found.places.length > 0) await (await import("../place-registry")).rememberPlaces(found.places);
     // Live map unavailable: measure the places GSG already found near this point (labelled in the result).
     if (found.places.length === 0) {
       const { knownPlacesNear } = await import("../place-registry");

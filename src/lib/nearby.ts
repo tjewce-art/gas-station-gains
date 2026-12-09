@@ -29,13 +29,18 @@ async function guard(action: string) {
 export async function lookupNearby(lat: number, lng: number): Promise<NearbyResponse> {
   const started = Date.now();
   let result = await discover(lat, lng);
+  let live = true;
   if (result.places.length === 0 && result.error) {
     // The live map search failed: places GSG already found around this same point, said plainly.
     const known = await knownPlacesNear(lat, lng);
-    if (known.length > 0)
+    if (known.length > 0) {
+      live = false;
       result = { places: known, provider: result.provider, error: "The live map search did not answer. Showing places GSG found near this point earlier; some may have changed." };
+    }
   }
-  await rememberPlaces(result.places);
+  // Known places keep their original "seen" date: they are not re-recorded as fresh.
+  if (live) await rememberPlaces(result.places);
+  else await rememberPlaces(result.places, false);
   const ms = Date.now() - started;
   recordMetric("discovery_ms", ms, { provider: result.provider, places: result.places.length });
   return { ...result, places: result.places.map(toNearby), ms };

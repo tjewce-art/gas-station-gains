@@ -64,6 +64,12 @@ test("TST-DISC-13 when the live map fails, only places already found around this
   const { rememberPlaces, knownPlacesNear } = await import("./place-registry.ts");
   const place = (id: string, lat: number, lng: number) => ({ id, name: id, miles: 0, lane: "lunch" as const, detail: "Nearby", lat, lng, kinds: ["restaurant"], foodService: "kitchen" as const, mapsUrl: "" });
   await rememberPlaces([place("osm-node-501", 35.001, -90.0), place("osm-node-502", 35.05, -90.0), place("osm-node-503", 35.3, -90.0)]);
+  // One batched statement handles a full answer, including a place listed twice.
+  const many = Array.from({ length: 300 }, (_, i) => place(`osm-node-9${i}`, 40.0 + i * 0.0001, -90.0));
+  const t0 = Date.now();
+  await rememberPlaces([...many, many[0]]);
+  assert.ok(Date.now() - t0 < 3000, `300 places stored in ${Date.now() - t0} ms`);
+  assert.equal((await knownPlacesNear(40.0, -90.0)).length, 40, "all stored; at most 40 offered");
   const known = await knownPlacesNear(35.0, -90.0);
   assert.deepEqual(known.map((p) => p.id), ["osm-node-501", "osm-node-502"], "within 6 miles of this point, nearest first; 20 miles away is excluded");
   assert.equal((await knownPlacesNear(36.0, -90.0)).length, 0, "another location's places are never offered");
