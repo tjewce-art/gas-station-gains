@@ -394,6 +394,8 @@ export async function researchSite(
   const kept: { url: string; text: string }[] = [];
 
   const collected = new Map<string, EngineItem>();
+  /** Pages on which a name appeared only as a link to its own page. */
+  const linkPages = new Map<string, number>();
   const menuSources = new Set<string>();
   const nutritionSources = new Set<string>();
   const nutritionByName = new Map<string, EngineItem>();
@@ -438,6 +440,7 @@ export async function researchSite(
         nutritionByName.set(k, item);
         nutritionSources.add(fetched.url);
       }
+      if (item.via === "item_links") linkPages.set(k, (linkPages.get(k) ?? 0) + 1);
       const prior = collected.get(k);
       // Same item from two pages of the site: keep every published field (price from one, nutrition from another).
       collected.set(
@@ -556,6 +559,11 @@ export async function researchSite(
   }
 
   // Nutrition from nutrition pages and PDFs joins menu items by name; it is published data from the site.
+  // A names-only link repeated on three or more pages of the site is navigation between sections, not an item.
+  for (const [k, pages] of linkPages) {
+    const item = collected.get(k);
+    if (pages >= 3 && item && item.price == null && !item.nutrition && !nutritionByName.has(k)) collected.delete(k);
+  }
   const items = [...collected.values()].map((item) =>
     item.nutrition
       ? item

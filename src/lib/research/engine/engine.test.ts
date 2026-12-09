@@ -733,3 +733,27 @@ test("TST-ENG-18 an item's own parts (ingredients, modifiers, sizes) and lists o
   const products = ["big-mac|Big Mac", "mcchicken|McChicken", "mcdouble|McDouble", "filet-o-fish|Filet-O-Fish"].map((x) => x.split("|")).map(([slug, text]) => `<a href="/menu/product/${slug}">${text}</a>`).join("");
   assert.equal(linkedItems(`<main>${products}</main>`, "https://www.example.com/menu").length, 4, "dedicated item pages linked from the index are items");
 });
+
+test("TST-ENG-19 pipeline: section links repeated on every category page are navigation, not items", async () => {
+  const sections: [string, string][] = [["burgers", "Burgers"], ["chicken-sandwiches", "Chicken Sandwiches"], ["breakfast-combos", "Breakfast Combos"], ["everyday-value", "Everyday Value"], ["frosty", "Frosty"], ["kids-meal", "Kids' Meal"], ["breakfast-burrito", "Breakfast Burrito"]];
+  const nav = (self: string) => sections.filter(([s]) => s !== self).map(([s, t]) => `<a href="/menu/${s}">${t}</a>`).join("");
+  const page = (self: string, names: string[]) =>
+    next({ props: { pageProps: { items: names.map((name, i) => ({ name, price: 5 + i, description: `${name} sandwich` })) } } }).replace("<body>", `<body><main>${nav(self)}</main>`);
+  const pages: Record<string, { text: string; type?: string }> = {
+    "https://www.burger.example/robots.txt": { text: "User-agent: *\n", type: "text/plain" },
+    "https://www.burger.example/": { text: `<a href="/menu/burgers">Burgers menu</a><a href="/menu/chicken-sandwiches">Chicken menu</a><a href="/menu/breakfast-combos">Breakfast menu</a>` },
+    "https://www.burger.example/menu/burgers": { text: page("burgers", ["Dave's Single", "Dave's Double", "Baconator"]) },
+    "https://www.burger.example/menu/chicken-sandwiches": { text: page("chicken-sandwiches", ["Spicy Chicken Sandwich", "Classic Chicken Sandwich", "Asiago Ranch Club"]) },
+    "https://www.burger.example/menu/breakfast-combos": {
+      text: page("breakfast-combos", ["Breakfast Baconator Combo", "Sausage Biscuit Combo", "Honey Butter Chicken Biscuit Combo"]).replace(
+        "</main>",
+        `</main><section>${["Sausage Biscuit", "Egg Cheese Biscuit", "Honey Butter Biscuit", "Sausage Gravy Biscuit", "French Toast Sticks", "Seasoned Potatoes"].map((t) => `<a href="/menu/breakfast-combos/${t.toLowerCase().replace(/ /g, "-")}">${t}</a>`).join("")}</section>`,
+      ),
+    },
+  };
+  const { fetcher } = site(pages);
+  const r = await researchSite("https://www.burger.example/", { fetcher });
+  const names = r.items.map((i) => i.name);
+  assert.ok(names.includes("Baconator") && names.includes("Asiago Ranch Club"), names.join(", "));
+  assert.ok(!names.some((n) => /^(Everyday Value|Frosty|Kids' Meal|Breakfast Burrito)$/i.test(n)), `navigation kept: ${names.join(", ")}`);
+});
