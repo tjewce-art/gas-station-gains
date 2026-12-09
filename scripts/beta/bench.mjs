@@ -118,7 +118,7 @@ async function main() {
     }
   } else if (command === "site") {
     for (const name of rest) {
-      const { json } = await beta(creds, "/api/admin/benchmark", { kind: "site", name });
+      const { json } = await beta(creds, "/api/admin/benchmark", { kind: "site", name, sample: process.env.SAMPLE === "1" });
       console.log(JSON.stringify(json));
     }
   } else if (command === "probe") {
