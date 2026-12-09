@@ -75,24 +75,26 @@ async function zipIndexLoad() {
 }
 
 /**
- * The state of the nearest ZIP centroid, and whether a ZIP of another state lies within
- * `borderMiles` (the search circle may then cross a state line).
+ * The state of the nearest ZIP centroid, and the distance in miles to the nearest ZIP centroid
+ * of another state (how close a state line may be; centroids are approximate).
  */
-export async function stateAt(lat: number, lng: number, borderMiles = RADIUS_MILES) {
+export async function stateAt(lat: number, lng: number) {
   const index = await zipIndexLoad();
   let best: { state: string; d: number } | null = null;
-  const nearby: { state: string; d: number }[] = [];
   const cos = Math.cos((lat * Math.PI) / 180);
+  const near: { state: string; d: number }[] = [];
   for (const row of Object.values(index)) {
     const dy = (row[0] - lat) * 69;
     if (Math.abs(dy) > 40) continue;
     const dx = (row[1] - lng) * 69 * cos;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (!best || d < best.d) best = { state: row[3], d };
-    if (d <= borderMiles) nearby.push({ state: row[3], d });
+    if (d <= 40) near.push({ state: row[3], d });
   }
   if (!best) return null;
-  return { state: best.state, border: nearby.some((z) => z.state !== best.state) };
+  const state = best.state;
+  const other = near.filter((z) => z.state !== state).reduce((m, z) => Math.min(m, z.d), Infinity);
+  return { state, otherStateMiles: other };
 }
 
 export async function geocodePlace(
@@ -626,6 +628,28 @@ async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<Disc
   };
 }
 
+/** A directory record as a discovered place (distance is added by the caller). */
+export function directoryPlace(row: import("./directory.ts").DirectoryRow) {
+  const kinds = row.kinds.split(",").filter(Boolean);
+  const cuisine = inferCuisine(row.name, kinds, row.category ?? "");
+  return {
+    id: row.id,
+    name: row.name,
+    lane: laneFor(kinds, cuisine),
+    detail: row.address || "Nearby",
+    phone: row.phone ?? undefined,
+    lat: row.lat,
+    lng: row.lng,
+    website: row.website ?? undefined,
+    brandWikidata: row.brand_wikidata ?? undefined,
+    cuisine,
+    kinds,
+    foodService: foodServiceFor(kinds, cuisine),
+    chainSlug: recognizedChain(row.name, row.brand ?? "") ?? undefined,
+    ...(row.legacy_ids.length ? { aliases: row.legacy_ids } : {}),
+  } satisfies Omit<DiscoveredPlace, "miles" | "mapsUrl">;
+}
+
 /**
  * Imported directory inside its coverage (Cycle 2, DEC-047): no public map server involved.
  * Null outside coverage. Near a state line, map places across the line are added when the map
@@ -654,31 +678,23 @@ export async function fromDirectory(
   const rows = await near(lat, lng, RADIUS_MILES);
   const seen = new Set<string>();
   const found: DiscoveredPlace[] = [];
-  for (const row of rows) {
-    const kinds = row.kinds.split(",").filter(Boolean);
-    const cuisine = inferCuisine(row.name, kinds, row.category ?? "");
-    consider(found, seen, lat, lng, {
-      id: row.id,
-      name: row.name,
-      lane: laneFor(kinds, cuisine),
-      detail: row.address || "Nearby",
-      phone: row.phone ?? undefined,
-      lat: row.lat,
-      lng: row.lng,
-      website: row.website ?? undefined,
-      brandWikidata: row.brand_wikidata ?? undefined,
-      cuisine,
-      kinds,
-      foodService: foodServiceFor(kinds, cuisine),
-      chainSlug: recognizedChain(row.name, row.brand ?? "") ?? undefined,
-      ...(row.legacy_ids.length ? { aliases: row.legacy_ids } : {}),
-    });
-  }
+  for (const row of rows) consider(found, seen, lat, lng, directoryPlace(row));
   let places = mergeDuplicates(found.sort((a, b) => a.miles - b.miles));
   let error: string | undefined;
-  if (where.border) {
-    const map = await fromMap(lat, lng, trace);
-    const across = map.places.filter(
+  // Only the nearest places are shown. The map is asked for places across a state line only when
+  // the line may be nearer than the farthest place shown (ZIP centroids: 1.5 mi margin), and for
+  // at most 3 s, so a city near a border is not slowed by public map servers.
+  const shown = [...pickLane(places, "quick"), ...pickLane(places, "lunch")];
+  const farthest = shown.reduce((m, p) => Math.max(m, p.miles), 0);
+  const crossing =
+    where.otherStateMiles - 1.5 <
+    Math.min(RADIUS_MILES, shown.length >= 30 ? farthest : RADIUS_MILES);
+  if (crossing) {
+    const map = await Promise.race([
+      fromMap(lat, lng, trace),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+    ]);
+    const across = (map?.places ?? []).filter(
       (p) =>
         !places.some(
           (d) =>
@@ -686,8 +702,8 @@ export async function fromDirectory(
             milesBetween(d.lat, d.lng, p.lat, p.lng) < 0.15,
         ),
     );
-    if (map.provider === "none" || map.error)
-      error = `Places across the state line may be missing: GSG's directory covers ${box.region} only and the map search did not fully answer.`;
+    if (!map || map.provider === "none" || map.error)
+      error = `Places across the state line may be missing: GSG's directory covers ${box.region} only and the map search did not answer in time.`;
     places = mergeDuplicates([...places, ...across].sort((a, b) => a.miles - b.miles));
   }
   return {

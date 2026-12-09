@@ -260,3 +260,20 @@ export async function directoryTown(
   const label = town.replace(/\b\w/g, (c) => c.toUpperCase());
   return { lat: Number(row.lat), lng: Number(row.lng), label: `${label}, ${row.region}` };
 }
+
+/** Directory records by id (admin benchmark: ids come from GSG's own directory, never URLs). */
+export async function directoryByIds(ids: string[]): Promise<DirectoryRow[]> {
+  if (ids.length === 0) return [];
+  const sql = await getSql();
+  const rows = await sql.query<DirectoryRow>(
+    `select id, name, lat, lng, category, kinds, address, locality, postcode, phone, website, brand,
+            brand_wikidata, confidence, open, legacy_ids from gsg_directory where id = any($1::text[])`,
+    [ids],
+  );
+  return rows.map((r) => ({
+    ...r,
+    lat: Number(r.lat),
+    lng: Number(r.lng),
+    legacy_ids: r.legacy_ids ?? [],
+  }));
+}

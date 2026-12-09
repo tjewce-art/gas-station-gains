@@ -135,6 +135,18 @@ async function main() {
       if (status !== 200 || !json?.ok) throw new Error(`discovery failed: HTTP ${status}`);
       for (const r of json.results) console.log(JSON.stringify(r));
     }
+  } else if (command === "dirbench") {
+    // Independent benchmark of named directory places: dirbench <ids.json> <out.jsonl> (ids: ["ov-…", …]).
+    const { readFileSync, appendFileSync, existsSync } = await import("node:fs");
+    const ids = JSON.parse(readFileSync(rest[0], "utf8"));
+    const out = rest[1];
+    const done = new Set(existsSync(out) ? readFileSync(out, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l).id) : []);
+    const todo = ids.filter((id) => !done.has(id));
+    for (let i = 0; i < todo.length; i += 2) {
+      const { status, json } = await beta(creds, "/api/admin/benchmark", { kind: "directory-bench", ids: todo.slice(i, i + 2) });
+      if (status !== 200 || !json?.ok) { console.log(`batch ${i} failed: HTTP ${status}`); continue; }
+      for (const r of json.results) { appendFileSync(out, JSON.stringify(r) + "\n"); console.log(`${r.outcome.padEnd(30)} ${r.items} items, ${r.eligible} useful, ${r.researchMs} ms  ${r.place}`); }
+    }
   } else if (command === "get") {
     // Plain GET of beta paths through Vercel Authentication (no admin header): page, manifest, icon checks.
     for (const path of rest) {

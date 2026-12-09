@@ -252,6 +252,71 @@ export async function adminBenchmarkRunResponse(request: Request) {
     }
     return json({ ok: true, kind: "discovery", results });
   }
+  if (body.kind === "directory-bench" && Array.isArray(body.ids)) {
+    // Cycle 2 independent benchmark: named places from GSG's own directory (ids only, never URLs),
+    // researched fresh, with every stage measured and one classified outcome per place.
+    const ids = (body.ids as unknown[]).filter((id): id is string => typeof id === "string" && /^ov-[0-9a-f-]{36}$/.test(id)).slice(0, 2);
+    const { directoryByIds } = await import("../directory");
+    const { directoryPlace } = await import("../discovery");
+    const { researchPlace } = await import("../menu-intel");
+    const { rememberPlaces } = await import("../place-registry");
+    const { safeFetch } = await import("../safe-fetch");
+    const { eligibleMeal } = await import("../rank");
+    const { plateTotals } = await import("../order");
+    const { classify } = await import("../research/independent-bench");
+    const results = [];
+    for (const row of await directoryByIds(ids)) {
+      const place = { ...directoryPlace(row), miles: 0, mapsUrl: "" };
+      await rememberPlaces([place]);
+      let probe: import("../research/independent-bench").SiteProbe | null = null;
+      let probeMs = 0;
+      if (place.website) {
+        const t = Date.now();
+        try {
+          const res = await safeFetch(place.website, { timeoutMs: 8_000, maxBytes: 4_000_000 });
+          const html = res.text;
+          const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+          const digits = (row.phone ?? "").replace(/\D/g, "").slice(-7);
+          const house = (row.address ?? "").match(/^\d+/)?.[0];
+          probe = {
+            status: res.status,
+            finalHost: new URL(res.url).hostname,
+            visibleChars: visible.length,
+            scripts: (html.match(/<script/gi) ?? []).length,
+            builder: /wix\.com|wixstatic/i.test(html) ? "wix" : /squarespace/i.test(html) ? "squarespace" : /square\.site|squareup/i.test(html) ? "square" : /wp-content/i.test(html) ? "wordpress" : /godaddy|img1\.wsimg/i.test(html) ? "godaddy" : /popmenu/i.test(html) ? "popmenu" : /bentobox/i.test(html) ? "bentobox" : null,
+            pdfs: [...html.matchAll(/href=["']([^"']+\.pdf[^"']*)/gi)].length,
+            menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)].length,
+            menuLinks: [...html.matchAll(/<a[^>]+href=["'][^"']*menu[^"']*["']/gi)].length,
+            ordering: [...new Set([...html.matchAll(/href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square\.site|squareup|menufy|slicelife|beyondmenu|order\.online|menusifu|hungerrush|orderyoyo|gloriafood)[^"']*)/gi)].map((m) => { try { return new URL(m[1]).hostname; } catch { return ""; } }).filter(Boolean))].slice(0, 4),
+            parked: /domain (is )?for sale|this domain (may be|is) (for sale|parked)|buy this domain|parkingcrew|sedoparking|domain has expired/i.test(visible),
+            corroborated: Boolean((digits.length === 7 && visible.replace(/\D/g, "").includes(digits)) || (house && new RegExp(`\\b${house}\\b`).test(visible))),
+          };
+        } catch (e) {
+          probe = { error: e instanceof Error ? e.message.slice(0, 120) : "failed" };
+        }
+        probeMs = Date.now() - t;
+      }
+      const started = Date.now();
+      const research = await researchPlace(place).catch((e: unknown) => ({ evidence: "INSUFFICIENT", orders: [] as import("../order").Order[], note: String(e).slice(0, 120), sourceUrl: undefined }));
+      const researchMs = Date.now() - started;
+      const usableOrders = research.orders.filter((o) => { const t = plateTotals(o.lines); return t.known.p && t.known.cal && t.p > 0 && t.cal > 0; });
+      const eligible = research.orders.filter((o) => eligibleMeal(o, place.lane));
+      const trace = (await import("../research-trace")).recentTraces().filter((t) => t.id === place.id).at(-1)?.rows.slice(-16).map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [];
+      const verdict = classify({ website: place.website ?? null, probe, items: research.orders.length, usable: usableOrders.length, eligible: eligible.length, trace: [research.note ?? "", ...trace].join(" ") });
+      results.push({
+        id: row.id, place: row.name, lane: place.lane, category: row.category, locality: row.locality, website: place.website ?? null,
+        probe, probeMs, researchMs, evidence: research.evidence, note: (research.note ?? "").slice(0, 160),
+        items: research.orders.length, usable: usableOrders.length, eligible: eligible.length,
+        published: research.orders.filter((o) => o.nutritionStatus === "published").length,
+        estimated: research.orders.filter((o) => o.nutritionStatus === "estimated").length,
+        sources: [...new Set(research.orders.map((o) => o.sourceUrl).filter(Boolean))].slice(0, 3),
+        sample: eligible.slice(0, 4).map((o) => o.title),
+        trace, ...verdict,
+      });
+      console.log("[gsg-benchmark]", JSON.stringify({ kind: "directory-bench", build: build(), id: row.id, outcome: verdict.outcome, ms: researchMs }));
+    }
+    return json({ ok: true, kind: "directory-bench", results });
+  }
   const kind = body.kind === "independent" ? "independent" : body.kind === "stores" ? "stores" : "chains";
   const bench = await import("../research/benchmark");
   const runId = typeof body.run === "string" && body.run ? body.run : bench.newRunId(kind);
