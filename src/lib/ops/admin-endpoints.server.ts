@@ -249,8 +249,13 @@ export async function adminBenchmarkRunResponse(request: Request) {
     for (const place of todo) {
       const slug = franchiseKey(place.name) as string;
       const started = Date.now();
-      const located = await locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 100)}` }));
-      const store = "method" in located ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(() => null) : null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<{ url: null; reason: string }>((resolve) => {
+        timer = setTimeout(() => resolve({ url: null, reason: "deadline" }), CHAIN_DEADLINE_MS);
+      });
+      const located = await Promise.race([locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 100)}` })), late]);
+      clearTimeout(timer);
+      const store = "method" in located && Date.now() - started < 45_000 ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(() => null) : null;
       const result = { place: place.name, chain: slug, listedWebsite: place.website ?? null, located, store, ms: Date.now() - started };
       results.push(result);
       await storeResult(runId, `locate:${place.id}`, "stores", result);
