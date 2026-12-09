@@ -257,9 +257,13 @@ export async function serveChainMenu(
     versionId: menu.version.versionId,
     sourceUrl: menu.version.sourceUrl,
     orders,
-    confirmed: out.confirmed.filter((c) => c.decision.method !== "corroborated" && c.decision.method !== "official_menu").length,
+    confirmed: out.confirmed.filter(
+      (c) => c.decision.method !== "corroborated" && c.decision.method !== "official_menu",
+    ).length,
     inferred: out.confirmed.filter((c) => c.decision.method === "corroborated").length,
-    chainMenu: out.confirmed.filter((c) => c.decision.method === "official_menu" || c.decision.method === "corroborated").length,
+    chainMenu: out.confirmed.filter(
+      (c) => c.decision.method === "official_menu" || c.decision.method === "corroborated",
+    ).length,
     unconfirmed: out.unconfirmed.length,
     notOffered: out.notOffered,
     reasons: out.reasons,

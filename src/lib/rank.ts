@@ -22,7 +22,22 @@ function totals(order: Order) {
 
 function proteinKey(title: string) {
   const name = title.toLowerCase();
-  const keys = ["turkey", "tuna", "salmon", "shrimp", "gyro", "brisket", "burger", "steak", "pork", "lamb", "egg", "chicken", "beef", "tofu"];
+  const keys = [
+    "turkey",
+    "tuna",
+    "salmon",
+    "shrimp",
+    "gyro",
+    "brisket",
+    "burger",
+    "steak",
+    "pork",
+    "lamb",
+    "egg",
+    "chicken",
+    "beef",
+    "tofu",
+  ];
   return keys.find((key) => name.includes(key)) ?? name.slice(0, 24);
 }
 
@@ -62,7 +77,11 @@ export function efficiencyLabel(ratio: number) {
   return "Poor efficiency";
 }
 
-export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", weights = GSG_WEIGHTS): ScoreCard {
+export function scoreBreakdown(
+  order: Order,
+  lane: "lunch" | "quick" = "lunch",
+  weights = GSG_WEIGHTS,
+): ScoreCard {
   const food = totals(order);
   const empty: ScoreCard = {
     total: 0,
@@ -78,17 +97,39 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
   const ratio = food.cal / food.p;
   const efficiency = clamp((24 - ratio) / 16);
   const protein = clamp((food.p - 5) / 55);
-  const plants = /broccoli|salad|vegetable|greens|spinach|edamame|bean/.test(order.title.toLowerCase());
+  const plants = /broccoli|salad|vegetable|greens|spinach|edamame|bean/.test(
+    order.title.toLowerCase(),
+  );
   // Unknown fiber or fat earns nothing: an unknown value is never rewarded as if it were zero (NUT-03).
   const fiberPart = food.known.fiber ? clamp(food.fiber / 8) : 0;
   const fatPart = food.known.f ? clamp(1 - food.f / 45) : 0;
   const quality = fiberPart * 0.5 + (plants ? 1 : 0.35) * 0.3 + fatPart * 0.2;
   const complete = isPrimaryMeal(order.title) && food.p >= 25 ? 1 : food.p >= 20 ? 0.55 : 0.2;
   const parts: ScorePart[] = [
-    { id: "efficiency", label: "Protein efficiency", earned: Math.round(efficiency * weights.efficiency * 1000) / 10, max: weights.efficiency * 100 },
-    { id: "protein", label: "Total protein", earned: Math.round(protein * weights.protein * 1000) / 10, max: weights.protein * 100 },
-    { id: "quality", label: "Nutritional quality", earned: Math.round(quality * weights.quality * 1000) / 10, max: weights.quality * 100 },
-    { id: "completeness", label: "Meal completeness", earned: Math.round(complete * weights.completeness * 1000) / 10, max: weights.completeness * 100 },
+    {
+      id: "efficiency",
+      label: "Protein efficiency",
+      earned: Math.round(efficiency * weights.efficiency * 1000) / 10,
+      max: weights.efficiency * 100,
+    },
+    {
+      id: "protein",
+      label: "Total protein",
+      earned: Math.round(protein * weights.protein * 1000) / 10,
+      max: weights.protein * 100,
+    },
+    {
+      id: "quality",
+      label: "Nutritional quality",
+      earned: Math.round(quality * weights.quality * 1000) / 10,
+      max: weights.quality * 100,
+    },
+    {
+      id: "completeness",
+      label: "Meal completeness",
+      earned: Math.round(complete * weights.completeness * 1000) / 10,
+      max: weights.completeness * 100,
+    },
   ];
   let perGram: number | null = null;
   let perDollar: number | null = null;
@@ -96,7 +137,12 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
     perGram = order.price / food.p;
     perDollar = food.p / order.price;
     const value = clamp((0.7 - perGram) / 0.55);
-    parts.push({ id: "value", label: "Protein value", earned: Math.round(value * weights.value * 1000) / 10, max: weights.value * 100 });
+    parts.push({
+      id: "value",
+      label: "Protein value",
+      earned: Math.round(value * weights.value * 1000) / 10,
+      max: weights.value * 100,
+    });
   } else {
     parts.push({ id: "value", label: "Protein value", earned: null, max: weights.value * 100 });
   }
@@ -110,7 +156,12 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
       max: weights.convenience * 100,
     });
   } else {
-    parts.push({ id: "convenience", label: "Ordering convenience", earned: null, max: weights.convenience * 100 });
+    parts.push({
+      id: "convenience",
+      label: "Ordering convenience",
+      earned: null,
+      max: weights.convenience * 100,
+    });
   }
   const known = parts.filter((part) => part.earned != null);
   const earned = known.reduce((sum, part) => sum + (part.earned ?? 0), 0);
@@ -128,7 +179,16 @@ export function scoreBreakdown(order: Order, lane: "lunch" | "quick" = "lunch", 
   if (plants) why.push("Includes vegetables.");
   if (perGram != null && perGram <= 0.4) why.push("Strong protein for the price.");
   if (Number.isFinite(minutes) && minutes > 0 && minutes <= 8) why.push("Quick to order.");
-  return { total, rating: performanceRating(total), ratio, efficiency: efficiencyLabel(ratio), parts, why: why.slice(0, 4), perGram, perDollar };
+  return {
+    total,
+    rating: performanceRating(total),
+    ratio,
+    efficiency: efficiencyLabel(ratio),
+    parts,
+    why: why.slice(0, 4),
+    perGram,
+    perDollar,
+  };
 }
 
 export function gsgScore(order: Order, lane: "lunch" | "quick" = "lunch", weights = GSG_WEIGHTS) {
@@ -165,7 +225,9 @@ export function recommendMeals(orders: Order[], lane: "lunch" | "quick" = "lunch
     if (lane === "lunch") return isPrimaryMeal(order.title) && protein >= 20;
     return protein >= 12;
   });
-  const pool = eligible.length ? eligible : fed.filter((order) => totals(order).p >= (lane === "lunch" ? 20 : 12));
+  const pool = eligible.length
+    ? eligible
+    : fed.filter((order) => totals(order).p >= (lane === "lunch" ? 20 : 12));
   const ranked = pool
     .map((order) => ({ order, score: gsgScore(order, lane) }))
     .sort((a, b) => b.score - a.score || totals(b.order).p - totals(a.order).p);
@@ -191,12 +253,20 @@ export function applyDistinctions(orders: Order[], _lane: "lunch" | "quick" = "l
     const food = totals(order);
     return food.p > 0 ? food.cal / food.p : 99;
   };
-  const value = (order: Order) => (order.price != null && order.price > 0 && protein(order) > 0 ? order.price / protein(order) : null);
-  const highest = orders.reduce((best, order) => (protein(order) > protein(best) ? order : best), orders[0]);
-  const leanest = orders.filter((order) => protein(order) >= 25).reduce<Order | null>((best, order) => {
-    if (!best || ratio(order) < ratio(best)) return order;
-    return best;
-  }, null);
+  const value = (order: Order) =>
+    order.price != null && order.price > 0 && protein(order) > 0
+      ? order.price / protein(order)
+      : null;
+  const highest = orders.reduce(
+    (best, order) => (protein(order) > protein(best) ? order : best),
+    orders[0],
+  );
+  const leanest = orders
+    .filter((order) => protein(order) >= 25)
+    .reduce<Order | null>((best, order) => {
+      if (!best || ratio(order) < ratio(best)) return order;
+      return best;
+    }, null);
   const priced = orders.filter((order) => value(order) != null);
   const cheapest = priced.reduce<Order | null>((best, order) => {
     if (!best || (value(order) ?? 99) < (value(best) ?? 99)) return order;
@@ -209,10 +279,24 @@ export function applyDistinctions(orders: Order[], _lane: "lunch" | "quick" = "l
   };
   return orders.map((order) => {
     let next = order;
-    if (order === orders[0]) next = mark(next, "best-overall", "Best overall", "Highest score in this list.");
-    if (order === highest && protein(order) >= 40) next = mark(next, "highest-protein", "Highest protein", `${protein(order)}g protein.`);
-    if (leanest && order === leanest && ratio(order) <= 10) next = mark(next, "best-efficiency", "Best protein efficiency", `About 1:${Math.round(ratio(order))}.`);
-    if (cheapest && order === cheapest) next = mark(next, "best-value", "Best protein value", "Lowest price per gram of protein here.");
+    if (order === orders[0])
+      next = mark(next, "best-overall", "Best overall", "Highest score in this list.");
+    if (order === highest && protein(order) >= 40)
+      next = mark(next, "highest-protein", "Highest protein", `${protein(order)}g protein.`);
+    if (leanest && order === leanest && ratio(order) <= 10)
+      next = mark(
+        next,
+        "best-efficiency",
+        "Best protein efficiency",
+        `About 1:${Math.round(ratio(order))}.`,
+      );
+    if (cheapest && order === cheapest)
+      next = mark(
+        next,
+        "best-value",
+        "Best protein value",
+        "Lowest price per gram of protein here.",
+      );
     return next;
   });
 }

@@ -14,7 +14,12 @@ test("sides and drinks are not primary meals", () => {
 });
 
 test("recovered dishes get nutrition instead of zeros", () => {
-  for (const name of ["General Tso Chicken", "Beef with Broccoli", "Pork Fried Rice", "Shrimp Lo Mein"]) {
+  for (const name of [
+    "General Tso Chicken",
+    "Beef with Broccoli",
+    "Pork Fried Rice",
+    "Shrimp Lo Mein",
+  ]) {
     const estimate = estimateDish(name);
     assert.ok(estimate, name);
     assert.ok(estimate.p > 0 && estimate.kcal > 0, name);
@@ -33,5 +38,8 @@ test("a default 12 minute guess is not Quick Fuel", () => {
     bestValue: false,
     published: false,
   });
-  assert.equal(badges.some((badge) => badge.id === "quick"), false);
+  assert.equal(
+    badges.some((badge) => badge.id === "quick"),
+    false,
+  );
 });
