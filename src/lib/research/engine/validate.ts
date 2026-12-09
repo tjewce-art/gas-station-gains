@@ -22,6 +22,12 @@ const PROMO_ANY =
 const DANGLING = /\b(a|an|the|with|or|and|for|to|of|your|per|is|in|at|on|from|by|get|our)$/i;
 const CATEGORY_WORDS =
   /^(menu|menus|featured|best sellers?|favorites?|new( items)?|specials?|value( menu)?|deals?|combos?|meals?|sides?|drinks?|beverages?|desserts?|sweets?|snacks?|breakfast|lunch|dinner|kids( menu)?|catering|extras?|sauces?|add-?ons?|supplements?|grab and go|bakery|coffee|tea|hot drinks|cold drinks|smoothies|bowls|tacos|burritos|salads|sandwiches|wraps|burgers|chicken|pizza|subs|hoagies|quesadillas|bagels|biscuits|paninis|omelets)$/i;
+// Things a store sells or offers that are not food or drink.
+const NON_FOOD =
+  /\b(propane|tank exchange|lottery|car ?wash|fuel|diesel|gasoline|unleaded|e-?85|atm|cigarettes?|cigars?|tobacco|vapes?|vaping|lighters?|motor oil|antifreeze|windshield|phone cards?|prepaid cards?|money orders?|apparel|t-?shirts?|hats?|merch(andise)?|gift ?cards?|gift sets?|tumblers?|air (and|&) water)\b/i;
+// Words that name a section of a menu; two or more in one long name means joined navigation text.
+const SECTION_WORD =
+  /^(menu|menus|products|breakfast|lunch|dinner|bowls|burritos|tacos|drinks|beverages|desserts|sides|snacks|cravings|favorites|deals|combos|meals|salads|sandwiches|wraps|burgers|specials|bakery|catering|kids)$/i;
 const SIZE_ONLY =
   /^(small|medium|large|regular|kids?|mini|x-?large|extra large|single|double)\b.*\b(cup|size|drink|fountain|\d+\s?(oz|fl oz|ml)\.?)$/i;
 
@@ -42,8 +48,11 @@ export function categoryLike(name: string) {
   // One plural word ("Sizzlis", "Smoothies"), or a short phrase ending in a category word
   // ("Breakfast Hoagies", "Zero Proof Mocktails", "Member Exclusives"). "French Fries" stays an item.
   if (words.length === 1 && /[a-z]s$/i.test(last)) return true;
+  if (words.length >= 4 && words.filter((w) => SECTION_WORD.test(w)).length >= 2) return true;
+  // Connectors do not make a heading longer: "Hoagies & Specialty Sandwiches", "Rolls and Baked Goods".
+  const significant = words.filter((w) => !/^(&|and|\+|n'|or)$/i.test(w));
   return (
-    words.length <= 3 &&
+    significant.length <= 4 &&
     /^(hoagies|sandwiches|wraps|burgers|bowls|tacos|burritos|salads|subs|drinks|beverages|mocktails|cocktails|exclusives|sellers|favorites|essentials|classics|picks|deals|items|sides|goods|sweets|treats|snacks|desserts|specials|combos|meals|platters|paninis|quesadillas|omelets|bagels|biscuits|toasts|smoothies|shakes|coffees|teas|refreshers|lemonades)$/i.test(
       last,
     )
@@ -56,6 +65,10 @@ export function plausibleName(name: string) {
   if (JUNK.test(n)) return false;
   if (PROMO_START.test(n) || PROMO_ANY.test(n) || DANGLING.test(n) || SIZE_ONLY.test(n))
     return false;
+  if (NON_FOOD.test(n)) return false;
+  // Running copy: an exclamation anywhere, a price offer ("All Yours for $3"), or a long sentence.
+  if (/!/.test(n) || /\bfor \$\d/i.test(n)) return false;
+  if (n.split(/\s+/).length >= 9 && /\b(are|is|was|will|you|your|our|we)\b/i.test(n)) return false;
   // Sentence fragments: lowercase start, or ending punctuation of running copy.
   if (/^[a-z]/.test(n) || /[.!?:]$/.test(n.replace(/\b(oz|pc|lb|st|jr|sr|no)\.$/i, "")))
     return false;
@@ -68,7 +81,15 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
   const seen = new Set<string>();
   const kept: EngineItem[] = [];
   let rejected = 0;
+  // In a list where most entries carry their own published nutrition or price, an
+  // entry with neither is a heading, a filter label or a link, not an item.
+  const backed = items.filter((i) => i.nutrition || i.price != null).length;
+  const requireBacking = items.length >= 5 && backed / items.length >= 0.6;
   for (const item of items) {
+    if (requireBacking && !item.nutrition && item.price == null) {
+      rejected += 1;
+      continue;
+    }
     const key = item.name.toLowerCase().replace(/\s+/g, " ").trim();
     // A heading-like name is an item only with its own price or published nutrition.
     const heading = !item.nutrition && item.price == null && categoryLike(item.name);

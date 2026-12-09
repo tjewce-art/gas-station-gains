@@ -581,3 +581,61 @@ test("TST-ENG-14 item-link grids: links named after their own pages are items; n
   );
   assert.ok(r.attempts.some((a) => a.reason === "redirected to sign-in (not bypassed)"));
 });
+
+test("TST-ENG-15 accuracy: compound headings, joined navigation, non-food and unbacked entries in backed lists", () => {
+  const names = [
+    "Hoagies & Specialty Sandwiches",
+    "Rolls and Baked Goods",
+    "Snack & Go Wraps",
+    "Veggie Cravings Bowls Breakfast Products Quesarito",
+    "Check It Out! NEW Built-to-Order® Sandwich Wraps",
+    "Holiday Flavors, All Yours for $3",
+    "Propane Tank Exchange",
+    "Snack & Go Wraps Are the Perfect Size for a Busy Day",
+  ];
+  const junk = validateItems(
+    names.map((name) => ({
+      name,
+      price: null,
+      nutrition: null,
+      category: null,
+      description: null,
+      via: "html" as const,
+    })),
+  );
+  assert.equal(junk.valid.length, 0);
+  const n = { cal: 300, p: 10, c: 40, f: 9, fiber: 2, sodium: 400 };
+  const backed = validateItems(
+    [
+      "Feel Energized",
+      "Manage Weight",
+      "Chicken Flatbread",
+      "Egg Clouds",
+      "Banana Smoothie",
+      "Turkey Toast",
+      "Veggie Wrap",
+    ].map((name, i) => ({
+      name,
+      price: null,
+      nutrition: i < 2 ? null : n,
+      category: null,
+      description: null,
+      via: "embedded_json" as const,
+    })),
+  );
+  assert.deepEqual(
+    backed.valid.map((i) => i.name),
+    ["Chicken Flatbread", "Egg Clouds", "Banana Smoothie", "Turkey Toast", "Veggie Wrap"],
+  );
+  const kept = validateItems(
+    ["Hoagie", "Italian Hoagie", "Turkey Club Sandwich", "French Fries"].map((name) => ({
+      name,
+      price: null,
+      nutrition: null,
+      category: null,
+      description: null,
+      via: "html" as const,
+    })),
+  );
+  assert.equal(kept.valid.length, 4, "single items are not headings");
+});
