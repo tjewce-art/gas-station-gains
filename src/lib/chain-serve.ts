@@ -19,12 +19,43 @@
  * time note and left out of fits and counts until they are served.
  */
 import type { LocationIdentity } from "./chain-applicability.ts";
-import { type ItemDecision, type LocationFacts, type UnconfirmedReason, distribute, stateCode, stateFromAddress, stateTimeZone } from "./chain-rules.ts";
-import { type ChainMenu, currentChainMenu, rememberLocation, storedLocation } from "./chain-store.ts";
+import {
+  type ItemDecision,
+  type LocationFacts,
+  type UnconfirmedReason,
+  distribute,
+  stateCode,
+  stateFromAddress,
+  stateTimeZone,
+} from "./chain-rules.ts";
+import {
+  type ChainMenu,
+  currentChainMenu,
+  rememberLocation,
+  storedLocation,
+} from "./chain-store.ts";
 import { franchiseKey, onOfficialDomain } from "./chains.ts";
 import type { Order } from "./order.ts";
 
-export type ServePlace = { id: string; name: string; website?: string; detail?: string; lat?: number; lng?: number };
+export type ServePlace = {
+  id: string;
+  name: string;
+  website?: string;
+  detail?: string;
+  lat?: number;
+  lng?: number;
+  miles?: number;
+};
+
+/** Assumed average travel speed for the arrival estimate (an estimate, stated as such to the customer). */
+export const ARRIVAL_MPH = 25;
+
+/** Estimated arrival: straight-line miles at ARRIVAL_MPH plus two minutes; now when the distance is unknown. */
+export function arrivalAt(place: ServePlace, now: number) {
+  if (typeof place.miles !== "number" || !Number.isFinite(place.miles) || place.miles < 0)
+    return now;
+  return now + Math.round((place.miles / ARRIVAL_MPH) * 60 + 2) * 60_000;
+}
 
 export type ChainServe = {
   slug: string;
@@ -69,23 +100,35 @@ async function defaultLookupState(place: ServePlace) {
   return stateCode(where.state);
 }
 
-const lookups = ((globalThis as { __gsgStateLookups__?: Set<string> }).__gsgStateLookups__ ??= new Set());
+const lookups = ((globalThis as { __gsgStateLookups__?: Set<string> }).__gsgStateLookups__ ??=
+  new Set());
 
-function scopeText(menu: ChainMenu, decision: Extract<ItemDecision, { status: "confirmed" }>, ruleScope: Order["scope"] | undefined, itemKey: string) {
+function scopeText(
+  menu: ChainMenu,
+  decision: Extract<ItemDecision, { status: "confirmed" }>,
+  ruleScope: Order["scope"] | undefined,
+  itemKey: string,
+) {
   if (decision.method === "location_menu") return "On this store's own official page";
   if (decision.method === "location_exception") return "Recorded for this store";
   if (decision.method === "corroborated") {
     const support = menu.version.support?.[itemKey];
-    return support ? `Offered on all ${support.sampled} official store menus checked across ${support.stateCount} ${support.stateCount === 1 ? "state" : "states"}` : "Confirmed by the chain's own store pages";
+    return support
+      ? `Offered on all ${support.sampled} official store menus checked across ${support.stateCount} ${support.stateCount === 1 ? "state" : "states"}`
+      : "Confirmed by the chain's own store pages";
   }
   if (ruleScope) return ruleScope;
   const coverage = menu.version.coverage;
-  if (coverage?.kind === "states") return `Chain menu for ${coverage.states.join(", ")} (the chain's own statement)`;
+  if (coverage?.kind === "states")
+    return `Chain menu for ${coverage.states.join(", ")} (the chain's own statement)`;
   return "All US locations (the chain's own statement)";
 }
 
 /** The chain's shared menu decided for one location, or null when the place is not a known chain with a stored menu. */
-export async function serveChainMenu(place: ServePlace, options: ServeOptions = {}): Promise<ChainServe | null> {
+export async function serveChainMenu(
+  place: ServePlace,
+  options: ServeOptions = {},
+): Promise<ChainServe | null> {
   const slug = franchiseKey(place.name);
   if (!slug) return null;
   const now = options.now ?? Date.now();
@@ -93,7 +136,9 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
   if (!menu || menu.items.length === 0) return null;
 
   const stored = await storedLocation(place.id, slug).catch(() => null);
-  const websiteIdentity: LocationIdentity | null = onOfficialDomain(slug, place.website) ? "official_domain" : null;
+  const websiteIdentity: LocationIdentity | null = onOfficialDomain(slug, place.website)
+    ? "official_domain"
+    : null;
   const identity: LocationIdentity | null = websiteIdentity ?? stored?.identity ?? "name_only";
   const state = stored?.state ?? stateFromAddress(place.detail);
   const timeZone = stored?.timeZone ?? stateTimeZone(state);
@@ -106,12 +151,15 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
     capabilitiesComplete: stored?.capabilitiesComplete ?? false,
     exceptions: stored?.exceptions ?? [],
     ownMenu: stored?.ownMenu ?? null,
+    dayparts: stored?.dayparts ?? null,
   };
 
-  const out = distribute(menu.items, menu.version, facts, now);
+  // Dayparts are judged at the customer's estimated arrival, in the store's local time.
+  const out = distribute(menu.items, menu.version, facts, arrivalAt(place, now));
 
   // Remember new facts (cheap, shared by every later request for this location).
-  const learned = (websiteIdentity && stored?.identity !== websiteIdentity) || (state && !stored?.state);
+  const learned =
+    (websiteIdentity && stored?.identity !== websiteIdentity) || (state && !stored?.state);
   if (learned || !stored) {
     void rememberLocation({
       placeId: place.id,
@@ -128,12 +176,28 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
     lookups.add(place.id);
     const lookup = options.lookupState ?? defaultLookupState;
     void lookup(place)
-      .then((found) => (found ? rememberLocation({ placeId: place.id, slug, identity: null, state: found, timeZone: stateTimeZone(found), status: "unconfirmed" }) : undefined))
+      .then((found) =>
+        found
+          ? rememberLocation({
+              placeId: place.id,
+              slug,
+              identity: null,
+              state: found,
+              timeZone: stateTimeZone(found),
+              status: "unconfirmed",
+            })
+          : undefined,
+      )
       .catch(() => {})
       .finally(() => lookups.delete(place.id));
   }
 
-  const source = { name: menu.version.sourceName, url: menu.version.sourceUrl, role: "menu" as const, retrievedAt: menu.version.retrievedAt };
+  const source = {
+    name: menu.version.sourceName,
+    url: menu.version.sourceUrl,
+    role: "menu" as const,
+    retrievedAt: menu.version.retrievedAt,
+  };
   const base = (order: Order): Order => ({
     ...order,
     evidence: "OFFICIAL_CHAIN_APPLICABLE",
@@ -147,14 +211,28 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
   for (const { item, decision } of out.confirmed) {
     orders.push({
       ...base(item.order),
-      scope: scopeText(menu, decision, item.rule.scope.kind === "regional" ? `Regional item (${item.rule.scope.region})` : undefined, item.rule.itemKey),
+      scope: scopeText(
+        menu,
+        decision,
+        item.rule.scope.kind === "regional"
+          ? `Regional item (${item.rule.scope.region})`
+          : undefined,
+        item.rule.itemKey,
+      ),
       ...(decision.method === "location_menu" ? { identity: "official-domain" as const } : {}),
       // Corroboration from sampled stores is inference, not direct verification (OC-7 §16, DEC-034).
       locationCheck: decision.method === "corroborated" ? "inferred" : "confirmed",
-      ...(decision.method === "corroborated" ? { locationNote: "Inferred from other stores of this chain; not verified for this store." } : {}),
+      ...(decision.method === "corroborated"
+        ? { locationNote: "Inferred from other stores of this chain; not verified for this store." }
+        : {}),
       servedNow: decision.servedNow,
       ...(decision.timeNote ? { timeNote: decision.timeNote } : {}),
-      ...(decision.priceVaries ? { priceNote: "Prices vary by location", priceStatus: item.order.price == null ? "unavailable" : "listed" } : {}),
+      ...(decision.priceVaries
+        ? {
+            priceNote: "Prices vary by location",
+            priceStatus: item.order.price == null ? "unavailable" : "listed",
+          }
+        : {}),
     });
   }
   for (const { item, decision } of out.unconfirmed) {

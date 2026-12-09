@@ -310,3 +310,5 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-STO-03 | Matching: state must agree; coordinates or address (page or official URL) must agree; main page first | RES-ENG-08 | PASS 2026-12-09 |
 | TST-STO-04 | Directory read once and shared; matched store remembered; non-matching pages never accepted | RES-ENG-08 | PASS 2026-12-09 |
 | TST-STO-05 | Located store page gives identity and state; items stay unconfirmed without store item evidence | RES-ENG-08, CHN-04 | PASS 2026-12-09 |
+| TST-CHN-32 | Dayparts: store hours win, regular-menu start, arrival time, unknown limited hours never count | HRS-01 | PASS 2026-12-09 |
+| TST-STO-06 | Store page serving hours stored for that store | HRS-01, RES-ENG-08 | PASS 2026-12-09 |

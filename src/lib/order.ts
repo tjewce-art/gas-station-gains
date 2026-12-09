@@ -65,9 +65,12 @@ export function isServableEvidence(value: unknown): value is Evidence {
  */
 export type Applicability = "establishment" | "chain_verified" | "chain_unconfirmed";
 
-export function applicabilityOf(order: Pick<Order, "identity" | "evidence" | "locationCheck">): Applicability {
+export function applicabilityOf(
+  order: Pick<Order, "identity" | "evidence" | "locationCheck">,
+): Applicability {
   // Inferred (corroborated from sampled stores) is not direct verification: treated as unconfirmed (OC-7 §16, DEC-034).
-  if (order.locationCheck === "unconfirmed" || order.locationCheck === "inferred") return "chain_unconfirmed";
+  if (order.locationCheck === "unconfirmed" || order.locationCheck === "inferred")
+    return "chain_unconfirmed";
   if (order.evidence === "OFFICIAL_CHAIN_APPLICABLE") return "chain_verified";
   if (order.identity === "chain-listing") return "chain_unconfirmed";
   return "establishment";
@@ -75,7 +78,11 @@ export function applicabilityOf(order: Pick<Order, "identity" | "evidence" | "lo
 
 /** A servable, sourced meal confirmed for this location: the only kind that may qualify, count or rank. */
 export function isLocationConfirmed(order: Order) {
-  return isServableEvidence(order.evidence) && Boolean(order.sourceUrl) && applicabilityOf(order) !== "chain_unconfirmed";
+  return (
+    isServableEvidence(order.evidence) &&
+    Boolean(order.sourceUrl) &&
+    applicabilityOf(order) !== "chain_unconfirmed"
+  );
 }
 
 /** What may leave the server: unconfirmed chain items are withheld and only counted (DEC-032). */
@@ -85,20 +92,21 @@ export function customerOrders(orders: Order[]) {
 }
 
 /**
- * Confirmed for this location AND served at this moment. A breakfast-only item
- * after breakfast hours stays on the menu (with its time note) but does not fit,
- * count or rank until it is served again (DEC-029). Unknown hours count as served.
+ * Confirmed for this location AND served at the customer's estimated arrival. A
+ * breakfast-only item outside breakfast hours stays on the menu (with its time
+ * note) but does not fit, count or rank (DEC-029). An item limited to a daypart
+ * whose hours or local time are unknown does not count either: it is shown with
+ * its note, never presented as available (DEC-039).
  */
 export function isAvailableNow(order: Order) {
-  return isLocationConfirmed(order) && order.servedNow !== false;
+  if (!isLocationConfirmed(order)) return false;
+  if (order.servedNow === true) return true;
+  return order.servedNow == null && !order.timeNote;
 }
 
 /** How the source was tied to this establishment (INT-18). */
 export type IdentityMethod =
-  | "official-domain"
-  | "linked-from-official"
-  | "name-and-locality"
-  | "chain-listing";
+  "official-domain" | "linked-from-official" | "name-and-locality" | "chain-listing";
 
 export type PriceStatus = "verified" | "listed" | "estimated" | "unavailable";
 
@@ -119,7 +127,12 @@ export type Order = {
   scope?: string;
   retrievedAt?: string;
   nutritionStatus?: "published" | "estimated" | "unavailable";
-  nutritionLabel?: "Published nutrition" | "Calculated nutrition" | "Estimated nutrition" | "Limited-confidence estimate" | "Nutrition unavailable";
+  nutritionLabel?:
+    | "Published nutrition"
+    | "Calculated nutrition"
+    | "Estimated nutrition"
+    | "Limited-confidence estimate"
+    | "Nutrition unavailable";
   tags?: { id: string; label: string; why: string }[];
   priceStatus?: PriceStatus;
   /**
@@ -139,7 +152,12 @@ export type Order = {
   /** Which extractor read the item (provenance; bumped when extraction changes). */
   extractorVersion?: string;
   /** Every source that supports this item, strongest first (EVD, OC-5). */
-  sources?: { name: string; url: string; role: "menu" | "nutrition" | "applicability"; retrievedAt?: string }[];
+  sources?: {
+    name: string;
+    url: string;
+    role: "menu" | "nutrition" | "applicability";
+    retrievedAt?: string;
+  }[];
 };
 
 export const INTENTS: { id: Intent; label: string; hint: string }[] = [
@@ -153,7 +171,14 @@ export function knownNutrient(line: Line, key: NutrientKey) {
   return !line.unknown?.includes(key);
 }
 
-export type PlateTotals = { cal: number; p: number; c: number; f: number; fiber: number; known: Record<NutrientKey, boolean> };
+export type PlateTotals = {
+  cal: number;
+  p: number;
+  c: number;
+  f: number;
+  fiber: number;
+  known: Record<NutrientKey, boolean>;
+};
 
 /**
  * Sums a meal's lines. A nutrient is known only when every line knows it (NUT-03).

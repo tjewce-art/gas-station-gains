@@ -170,3 +170,31 @@ test("TST-CHN-28 corroboration: official store menus that agree confirm an item 
   const stale = computeSupport(["hoagie"], samples.map((s) => ({ ...s, checkedAt: new Date(NOW - 40 * 86_400_000).toISOString() })), NOW).support;
   assert.equal(stale.hoagie, undefined, "old store pages are not evidence");
 });
+
+test("TST-CHN-32 dayparts: store hours override chain hours, regular menu start, arrival time, unknown hours never count", async () => {
+  const { storeDayparts, effectiveDaypart, servedNow } = await import("./chain-rules.ts");
+  const { isAvailableNow } = await import("./order.ts");
+  const { arrivalAt } = await import("./chain-serve.ts");
+  assert.deepEqual(storeDayparts("Hours: 5:00 AM - 11:00 PM. Breakfast 5:00 AM - 10:30 AM. Lunch menu starts at 10:30 AM."), {
+    breakfast: { start: "05:00", end: "10:30" },
+    lunch: { start: "10:30", end: null },
+  });
+  assert.deepEqual(storeDayparts("Breakfast served until 11 am"), { breakfast: { start: null, end: "11:00" } });
+  const chainBreakfast = { label: "breakfast" as const, start: null, end: "10:30" };
+  const store = { breakfast: { start: "06:00", end: "11:00" }, lunch: { start: "11:00", end: null } };
+  assert.deepEqual(effectiveDaypart(chainBreakfast, store), { label: "breakfast", start: "06:00", end: "11:00" }, "the store's own hours win");
+  assert.deepEqual(effectiveDaypart(undefined, store), { label: "lunch", start: "11:00", end: null }, "regular items wait for the stated regular-menu start");
+  assert.equal(effectiveDaypart(undefined, null), undefined);
+  const nyc = "America/New_York";
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 9, h + 5, m); // EST = UTC-5
+  assert.equal(servedNow({ label: "lunch", start: "11:00", end: null }, nyc, at(10, 45)), false);
+  assert.equal(servedNow({ label: "lunch", start: "11:00", end: null }, nyc, at(11, 5)), true);
+  assert.equal(servedNow({ label: "breakfast", start: "06:00", end: "11:00" }, nyc, at(10, 50)), true);
+  // 10:50 now, 6 miles away: arrival about 10:66 -> 11:06, after breakfast ends.
+  const arrival = arrivalAt({ id: "p", name: "x", miles: 6 }, at(10, 50));
+  assert.equal(servedNow({ label: "breakfast", start: "06:00", end: "11:00" }, nyc, arrival), false, "judged at the estimated arrival, not now");
+  const base = { id: "a", intent: "hungry" as const, title: "Egg Biscuit", minutes: "", lines: [], price: null, note: "", evidence: "OFFICIAL_CHAIN_APPLICABLE" as const, sourceUrl: "https://www.chain.example/menu", locationCheck: "confirmed" as const };
+  assert.equal(isAvailableNow({ ...base, servedNow: null, timeNote: "Breakfast menu; hours vary by location" }), false, "unknown breakfast hours never count as available");
+  assert.equal(isAvailableNow({ ...base, servedNow: null }), true, "an all-day item with unknown hours is not limited");
+  assert.equal(isAvailableNow({ ...base, servedNow: true, timeNote: "Breakfast, until 10:30 AM local time" }), true);
+});

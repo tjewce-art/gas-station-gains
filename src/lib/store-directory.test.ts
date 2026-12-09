@@ -127,3 +127,9 @@ test("TST-STO-05 a located store page ties the store to the chain through the ex
   assert.equal(stored?.identity, "official_locator");
   assert.equal(stored?.state, "PA");
 });
+
+test("TST-STO-06 a store page's own serving hours are stored for that store", async () => {
+  pages["https://www.wawa.com/locations/pa/media/123-state-st"] += "<p>Breakfast 5:00 AM - 10:30 AM</p>";
+  await researchStorePage("wawa", { id: "osm:node/1", website: "https://www.wawa.com/locations/pa/media/123-state-st" }, { fetcher, now: NOW });
+  assert.deepEqual((await storedLocation("osm:node/1", "wawa"))?.dayparts, { breakfast: { start: "05:00", end: "10:30" } });
+});

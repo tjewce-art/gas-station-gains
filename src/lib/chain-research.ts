@@ -18,8 +18,8 @@
  * - Third-party nutrition (the chain listing) may fill gaps, labelled as its own
  *   source. It never decides whether an item is on the menu or applies here.
  */
-import { computeSupport, restrictionsFromText, stateCode, type Capability, type ItemRule } from "./chain-rules.ts";
-import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordSourceCheck, rememberLocation, retireInvalidCurrent, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
+import { computeSupport, restrictionsFromText, stateCode, storeDayparts, type Capability, type ItemRule } from "./chain-rules.ts";
+import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordDayparts, recordSourceCheck, rememberLocation, retireInvalidCurrent, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
 import { robotsAllow } from "./robots.ts";
@@ -247,7 +247,10 @@ function rawsFromEngine(research: SiteResearch): { raws: RawItem[]; sourceOf: Ma
     const raw: RawItem = {
       name,
       price: item.price,
-      context: [item.name, item.description ?? "", item.category ?? "", page ? contextFor(page.text, item.name) : ""].join(" "),
+      // The item's own category (its section) is the most precise context; the page
+      // window is used only without one, so a neighbouring section heading (e.g. a
+      // "Breakfast" link in the navigation) cannot restrict an item wrongly.
+      context: [item.name, item.description ?? "", item.category ?? "", !item.category && page ? contextFor(page.text, item.name) : ""].join(" "),
       nutrition: n && (n.cal != null || n.p != null) ? { cal: n.cal, p: n.p, c: n.c, f: n.f, fiber: n.fiber } : null,
       structured: item.via !== "html" && item.via !== "item_links",
     };
@@ -453,6 +456,9 @@ export async function researchStorePage(slug: string, place: { id: string; websi
   // The store's own page ties it to the chain (official locator).
   await rememberLocation({ placeId: place.id, slug, identity: "official_locator", identitySourceUrl: page.url, state, status: "unconfirmed", reason: "store_page" });
   if (capabilities.length) await recordCapabilities(place.id, slug, capabilities, page.url, checkedAt);
+  // The store's own serving hours (breakfast, late night, regular menu start) override the chain's.
+  const dayparts = storeDayparts(text);
+  if (Object.keys(dayparts).length) await recordDayparts(place.id, slug, dayparts, page.url);
 
   const chainKeys = new Set(menu.items.map((i) => i.rule.itemKey));
   const { matched, unmatched } = storeMenuMatches(page.text, page.url, chainKeys);
