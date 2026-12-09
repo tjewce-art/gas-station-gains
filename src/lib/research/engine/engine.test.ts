@@ -639,3 +639,34 @@ test("TST-ENG-15 accuracy: compound headings, joined navigation, non-food and un
   );
   assert.equal(kept.valid.length, 4, "single items are not headings");
 });
+
+test("TST-ENG-16 item links ignore site chrome and section links; joined navigation and referral copy are rejected", () => {
+  const page = `<header><a href="/us/en-us/search.html">Search</a></header>
+    <footer><a href="/us/en-us/about/accessibility.html">Accessibility</a><a href="/us/en-us/about/contact-us.html">Contact Us</a><a href="/us/en-us/about/careers.html">Careers</a><a href="/us/en-us/about/search.html">Search</a></footer>
+    <a href="/us/en-us/full-menu/mcvalue.html">McValue</a><a href="/us/en-us/full-menu/happy-meal.html">Happy Meal</a><a href="/us/en-us/full-menu/breakfast.html">Breakfast</a><a href="/us/en-us/full-menu/snack-wrap.html">Snack Wrap</a>
+    <a href="/us/en-us/product/big-mac.html">Big Mac</a><a href="/us/en-us/product/mcdouble.html">McDouble</a><a href="/us/en-us/product/mcchicken.html">McChicken</a><a href="/us/en-us/product/egg-mcmuffin.html">Egg McMuffin</a><a href="/us/en-us/product/chicken-mcnuggets-4-piece.html">4 piece</a>`;
+  assert.deepEqual(
+    linkedItems(page, "https://www.mcd.example/us/en-us/full-menu.html").map((i) => i.name),
+    ["Big Mac", "McDouble", "McChicken", "Egg McMuffin"],
+  );
+  const rows = [
+    "Veggie Cravings Bowls Breakfast Products Quesarito",
+    "Share your code",
+    "They spend $5",
+    "RaceTrac Gives Back",
+    "RaceTrac Roller Grill",
+  ];
+  assert.equal(
+    validateItems(
+      rows.map((name) => ({
+        name,
+        price: null,
+        nutrition: { cal: 400, p: 10, c: 50, f: 12, fiber: 3, sodium: 500 },
+        category: null,
+        description: null,
+        via: "html" as const,
+      })),
+    ).valid.filter((i) => i.name !== "RaceTrac Roller Grill").length,
+    0,
+  );
+});

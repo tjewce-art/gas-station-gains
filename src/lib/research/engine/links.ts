@@ -33,7 +33,7 @@ export function slugMatches(text: string, slug: string) {
 
 function anchorText(a: string, inner: string) {
   const text = decodeEntities(inner.replace(/<[^>]+>/g, " "))
-    .replace(/[®™©*†]+/g, "")
+    .replace(/[®™©*†^]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
   if (text) return text;
@@ -42,15 +42,27 @@ function anchorText(a: string, inner: string) {
     inner.match(/\balt=["']([^"']{2,80})["']/i)?.[1] ??
     "";
   return decodeEntities(attr)
-    .replace(/[®™©*†]+/g, "")
+    .replace(/[®™©*†^]+/g, "")
     .trim();
 }
 
 export const MIN_LINKED_ITEMS = 4;
 
+/** Path segments that name item pages ("/product/big-mac", "/menu-items/..."). */
+const ITEM_SEGMENT = /^(products?|items?|menu-?items?|dish(es)?|p)$/i;
+/** Path segments of menu sections, whose children may be items. */
+const MENU_SEGMENT = /menu|food|meals?|drinks?|beverages?|breakfast|lunch|dinner|catalog/i;
+const UNIT_WORD =
+  /^(piece|pieces|pc|pcs|count|ct|oz|fl|ml|small|medium|large|regular|size|kids?|mini)$/i;
+
+/** Site chrome (navigation, header, footer) links to pages named after themselves too; never items. */
+function withoutChrome(html: string) {
+  return html.replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
+}
+
 export function linkedItems(html: string, pageUrl: string): EngineItem[] {
   const groups = new Map<string, Map<string, string>>();
-  for (const m of html.matchAll(
+  for (const m of withoutChrome(html).matchAll(
     /<a\b([^>]*\bhref=["']([^"'#?][^"']*)["'][^>]*)>([\s\S]{0,1500}?)<\/a>/gi,
   )) {
     let url: URL;
@@ -65,6 +77,10 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
     const slug = segs[segs.length - 1].replace(/\.(html?|php|aspx?)$/i, "");
     const name = anchorText(m[1], m[3]);
     if (!name || name.length > 70 || !slugMatches(name, slug)) continue;
+    // A name needs a real word, not only a count or size ("4 piece", "Medium").
+    if (!name.split(/\s+/).some((w) => /^[A-Za-z][A-Za-z'’.-]{2,}$/.test(w) && !UNIT_WORD.test(w)))
+      continue;
+    if (!segs.slice(0, -1).some((g) => ITEM_SEGMENT.test(g) || MENU_SEGMENT.test(g))) continue;
     if (!plausibleName(name) || categoryLike(name)) continue;
     const parent = url.hostname + "/" + segs.slice(0, -1).join("/");
     const group = groups.get(parent) ?? new Map<string, string>();
@@ -84,8 +100,15 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
     }
   })();
   const out: EngineItem[] = [];
-  for (const group of groups.values()) {
-    if (group.size < MIN_LINKED_ITEMS) continue;
+  const big = [...groups.entries()].filter(([, g]) => g.size >= MIN_LINKED_ITEMS);
+  // Where the site has dedicated item pages, links to menu sections on the same page are categories.
+  const itemGroups = big.filter(([parent]) =>
+    parent
+      .split("/")
+      .slice(1)
+      .some((g) => ITEM_SEGMENT.test(g)),
+  );
+  for (const [, group] of itemGroups.length ? itemGroups : big) {
     for (const name of group.values())
       out.push({
         name,

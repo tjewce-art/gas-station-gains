@@ -562,6 +562,11 @@ export async function researchSite(
       : { ...item, nutrition: nutritionByName.get(key(item.name))?.nutrition ?? null },
   );
   if (items.length === 0 && nutritionByName.size >= 3) items.push(...nutritionByName.values());
+  // The merged menu is validated as a whole too: pages each pass on their own, but
+  // a names-only list from one page (filter labels, headings) must not ride along
+  // with a nutrition-backed menu from another.
+  const whole = validateItems(items);
+  items.splice(0, items.length, ...whole.valid);
   const validated = items.length >= 3;
   const extracted = sawRawItems;
   const sourceDiscovered =

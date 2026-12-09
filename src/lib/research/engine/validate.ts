@@ -16,9 +16,9 @@ const JUNK =
 
 // Marketing and promotion copy: imperative openers, loyalty and ordering language.
 const PROMO_START =
-  /^(start|enjoy|get|earn|say|meet|purchase|learn|try|order|add|save|join|download|buy|shop|see|view|find|discover|introducing|max|minimum|offer|every|under|and|or|with|for|free|app|tap|scan|sign|claim|redeem|use|grab|treat|celebrate|welcome|hurry|don't|now)\b/i;
+  /^(start|enjoy|get|earn|say|meet|share|refer|give|they|you|we|it|this|that|purchase|learn|try|order|add|save|join|download|buy|shop|see|view|find|discover|introducing|max|minimum|offer|every|under|and|or|with|for|free|app|tap|scan|sign|claim|redeem|use|grab|treat|celebrate|welcome|hurry|don't|now)\b/i;
 const PROMO_ANY =
-  /\b(rewards?|points?|offer valid|valid (for|through|until)|delivery order|gift cards?|minimum order|per \$|spent|sign up|promo|coupon|terms|limited time only|while supplies last|participating|download the app|in the app|mobile order|members? only|exclusive offer|first order|% off|off your)\b/i;
+  /\b(rewards?|points?|offer valid|valid (for|through|until)|delivery order|gift cards?|minimum order|per \$|spent|sign up|promo|coupon|terms|limited time only|while supplies last|participating|download the app|in the app|mobile order|members? only|exclusive offer|first order|% off|off your|spend|gives back|careers?)\b/i;
 const DANGLING = /\b(a|an|the|with|or|and|for|to|of|your|per|is|in|at|on|from|by|get|our)$/i;
 const CATEGORY_WORDS =
   /^(menu|menus|featured|best sellers?|favorites?|new( items)?|specials?|value( menu)?|deals?|combos?|meals?|sides?|drinks?|beverages?|desserts?|sweets?|snacks?|breakfast|lunch|dinner|kids( menu)?|catering|extras?|sauces?|add-?ons?|supplements?|grab and go|bakery|coffee|tea|hot drinks|cold drinks|smoothies|bowls|tacos|burritos|salads|sandwiches|wraps|burgers|chicken|pizza|subs|hoagies|quesadillas|bagels|biscuits|paninis|omelets)$/i;
@@ -42,6 +42,11 @@ export type Validation = {
 export function categoryLike(name: string) {
   const n = name.replace(/[®™*†]/g, "").trim();
   if (/\b(menu|menus)$/i.test(n)) return true;
+  if (
+    /\b(roller grill|hot food|fresh food|grab (and|&|n) go|food service|kitchen)$/i.test(n) &&
+    n.split(/\s+/).length <= 4
+  )
+    return true;
   if (CATEGORY_WORDS.test(n)) return true;
   const words = n.split(/\s+/);
   const last = words[words.length - 1];
@@ -68,6 +73,9 @@ export function plausibleName(name: string) {
   if (NON_FOOD.test(n)) return false;
   // Running copy: an exclamation anywhere, a price offer ("All Yours for $3"), or a long sentence.
   if (/!/.test(n) || /\bfor \$\d/i.test(n)) return false;
+  // Joined navigation text: a long name made of several menu-section words.
+  const words = n.split(/\s+/);
+  if (words.length >= 5 && words.filter((w) => SECTION_WORD.test(w)).length >= 3) return false;
   if (n.split(/\s+/).length >= 9 && /\b(are|is|was|will|you|your|our|we)\b/i.test(n)) return false;
   // Sentence fragments: lowercase start, or ending punctuation of running copy.
   if (/^[a-z]/.test(n) || /[.!?:]$/.test(n.replace(/\b(oz|pc|lb|st|jr|sr|no)\.$/i, "")))
