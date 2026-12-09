@@ -7,6 +7,10 @@
 | Current phase | **Phase 1 accepted by the owner as a significant engineering milestone, subject to live verification (OC-4). Not fully verified, not commercially ready.** OC-4 work done offline: database safety (DEC-024), chain integrity (DEC-025), durable research queue (DEC-026), real-device timing and beta path (DEC-027). Next milestone: a secure, accurate, fast, genuinely usable hosted beta. |
 | Production | Unchanged by engineering (`main` = `536dbfd`). Content and env vars *unverified* (O-DEC-01). Preview builds of `056e912`/`76c1682` do not render; fixed in `988ab21`. Vercel reports the Previews of `884fdae`, `9f8e04c`, `5b47dda` and `de95271` (first with the `vercel-build` command) as deployed successfully; their pages are unverified from this session (network blocked). |
 
+## 0. Current state (2026-12-09, DEC-044)
+
+Private beta stabilized and handed to the owner for physical-device testing. Development stopped at the owner's instruction after hosted verification. Next assignment: the owner's device test results; discovery provider evaluation (Foursquare, Overture) is handled separately.
+
 ## 1. Milestones
 
 | # | Date | Milestone | Commit | Notes |
