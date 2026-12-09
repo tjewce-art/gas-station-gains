@@ -542,3 +542,34 @@ export async function resolveReview(id: number, status: "resolved" | "dismissed"
   );
   return rows.length > 0;
 }
+
+/**
+ * Retires the current version when its own items no longer pass today's
+ * validation (an older extractor saved headings or promotion copy). A status
+ * change only: the version and its items stay in history, and the next
+ * successful research saves a new current version.
+ */
+export async function retireInvalidCurrent(
+  slug: string,
+  stillValid: (items: { name: string; price: number | null; published: boolean }[]) => boolean,
+  now = Date.now(),
+): Promise<string | null> {
+  const sql = await getSql();
+  const rows = await sql.query<{ version_id: string; source_url: string }>(
+    "select version_id, source_url from gsg_chain_menu_version where chain_slug = $1 and status = 'current' limit 1",
+    [slug],
+  );
+  const prev = rows[0];
+  if (!prev) return null;
+  const items = await loadItems(slug, prev.version_id);
+  const view = items.map((i) => ({ name: i.order.title, price: i.order.price ?? null, published: i.order.nutritionStatus === "published" }));
+  if (stillValid(view)) return null;
+  const at = new Date(now).toISOString();
+  await sql.query(
+    "update gsg_chain_menu_version set status = 'superseded', superseded_at = $3 where chain_slug = $1 and version_id = $2 and status = 'current'",
+    [slug, prev.version_id, at],
+  );
+  clearChainCache(slug);
+  await recordSourceCheck(`chain:${slug}`, prev.source_url, null, "failed", `${prev.version_id} retired: items no longer pass validation`);
+  return prev.version_id;
+}

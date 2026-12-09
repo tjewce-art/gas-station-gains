@@ -348,3 +348,23 @@ test("TST-CHN-30 a store page full of items not on the chain menu is queued for 
   const { listReview } = await import("./chain-store.ts");
   assert.ok((await listReview()).some((r) => r.kind === "location_menu_mismatch" && r.place_id === "s9"));
 });
+
+test("TST-CHN-31 a saved menu that today's validation rejects is retired (status change, history kept)", async () => {
+  const slug = "sheetz";
+  clearChainCache();
+  const junk = ["Start your morning with a", "Earn 1 point per spent.", "Hoagies & Specialty Sandwiches", "Propane Tank Exchange"].map((t) => item(t));
+  const saved = await saveChainVersion({ slug, sourceUrl: "https://www.sheetz.com/menu", sourceName: "sheetz.com", extractorVersion: "old", retrievedAt: new Date(NOW).toISOString(), items: junk }, NOW);
+  assert.equal(saved.outcome, "new_version");
+  const offline = async () => null;
+  const r = await researchChainOfficial(slug, { fetcher: offline, now: NOW + 1000 });
+  assert.equal(r.status, "no_menu_found");
+  assert.equal(await currentChainMenu(slug, NOW + 2000), null, "no current menu remains");
+  const sql = await getSql();
+  const rows = await sql.query<{ status: string }>("select status from gsg_chain_menu_version where chain_slug = $1", [slug]);
+  assert.deepEqual(rows.map((x) => x.status), ["superseded"], "the version is kept as history");
+
+  const good = ["Turkey Shorti Sandwich", "Chicken Bowl", "Breakfast Burrito"].map((t) => item(t));
+  await saveChainVersion({ slug: "kfc", sourceUrl: "https://www.kfc.com/menu", sourceName: "kfc.com", extractorVersion: "old", retrievedAt: new Date(NOW).toISOString(), items: good }, NOW);
+  await researchChainOfficial("kfc", { fetcher: offline, now: NOW + 1000 });
+  assert.ok(await currentChainMenu("kfc", NOW + 2000), "a valid menu survives a failed research run");
+});

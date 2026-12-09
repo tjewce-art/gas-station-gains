@@ -19,12 +19,13 @@
  *   source. It never decides whether an item is on the menu or applies here.
  */
 import { computeSupport, restrictionsFromText, stateCode, type Capability, type ItemRule } from "./chain-rules.ts";
-import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordSourceCheck, rememberLocation, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
+import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordSourceCheck, rememberLocation, retireInvalidCurrent, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
 import { robotsAllow } from "./robots.ts";
 import { loadIntel, recordResearch, scopeFor } from "./research/engine/intel-store.ts";
 import { researchSite, type SiteResearch } from "./research/engine/pipeline.ts";
+import { validateItems } from "./research/engine/validate.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
@@ -259,6 +260,18 @@ function rawsFromEngine(research: SiteResearch): { raws: RawItem[]; sourceOf: Ma
  * saves the menu as a version (or revalidates the current one). Learned sources
  * are reused for every later run and every location of the chain.
  */
+/** A saved menu that today's validator rejects is retired, never kept as current (DEC-037). */
+async function retireIfInvalid(slug: string, now?: number) {
+  await retireInvalidCurrent(
+    slug,
+    (items) =>
+      validateItems(
+        items.map((i) => ({ name: i.name, price: i.price, nutrition: i.published ? { cal: 0, p: null, c: null, f: null, fiber: null, sodium: null } : null, category: null, description: null, via: "html" as const })),
+      ).valid.length >= 3,
+    now,
+  ).catch(() => null);
+}
+
 export async function researchChainOfficial(slug: string, options: { fetcher?: Fetcher; listing?: Order[]; now?: number } = {}): Promise<ChainResearchResult> {
   const domains = officialDomains(slug);
   if (domains.length === 0) return { status: "no_official_domain" };
@@ -278,6 +291,7 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   const sources = research.menuSources.filter((url) => onOfficialDomain(slug, url));
   if (!research.stages.validated || sources.length === 0) {
     await recordSourceCheck(`chain:${slug}`, research.site, null, "failed", `engine: ${research.failure ?? "no official menu found"}`).catch(() => undefined);
+    await retireIfInvalid(slug, options.now);
     return { status: "no_menu_found", research };
   }
   const { raws, sourceOf } = rawsFromEngine(research);
@@ -285,7 +299,10 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   const sourceUrl = sources[0];
   const sourceName = new URL(sourceUrl).hostname.replace(/^www\./, "");
   const items = chainItemsFromRaws(raws, sourceUrl, sourceName, retrievedAt, listing, chainKind(slug), (raw) => sourceOf.get(raw) ?? sourceUrl);
-  if (items.length < 3) return { status: "no_menu_found", research };
+  if (items.length < 3) {
+    await retireIfInvalid(slug, options.now);
+    return { status: "no_menu_found", research };
+  }
   const allText = (research.pages ?? []).map((p) => ({ url: p.url, text: pageText(p.text) }));
   const coverage = allText.map((p) => detectCoverage(p.text, p.url)).find(Boolean) ?? null;
   const result = await saveChainVersion(
