@@ -252,6 +252,7 @@
 | RES-ENG-06 | Access rules respected: robots.txt (RFC 9309, unanswered = closed), bot checks and sign-in walls reported, never bypassed; every fetch bounded by the time budget | A | IU | 1 | SEC-ROB-01 | Tests for each case | `pipeline.ts` | DEC-037; TST-ENG-08, -13, -14 | OC-8 §7 |
 | BEN-04 | Hosted benchmarks run autonomously without the owner starting each test; credentials read at run time, held in memory only | A | IU | 1 | BEN-03 | `node scripts/beta/bench.mjs chains` completes and stores a run | `scripts/beta/bench.mjs` | DEC-037; runs 2–6 on 2026-12-09 | OC-8 §6 |
 | RES-ENG-07 | A saved chain menu that current validation rejects is retired (status change, history kept); a valid menu survives a failed research run | A | IU | 1 | — | Test with junk and valid versions | `chain-store.ts retireInvalidCurrent` | DEC-037; TST-CHN-31 | OC-8 §7 |
+| RES-ENG-08 | Chain locations matched to their own official store pages through the chain's store directory (shared index, read once per chain); a match needs the page's own coordinates or address to agree | A | IU | 1 | CHN-04 | Live matches in several states; no match accepted on URL similarity alone | `store-directory.ts`, `research/engine/stores.ts`, migration 0014 | DEC-038; TST-STO-01…05; live locate runs 2026-12-09 | OC-6 §1, OC-8 |
 
 ### RES — Autonomous research engine (§16, §17)
 

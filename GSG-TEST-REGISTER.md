@@ -305,3 +305,8 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-ENG-16 | Item links ignore site chrome and section links; referral copy rejected | RES-ENG-02, RES-ENG-03 | PASS 2026-12-09 |
 | TST-ENG-17 | Ingredient components are not menu items | RES-ENG-03 | PASS 2026-12-09 |
 | TST-CHN-31 | Saved menu failing current validation is retired; valid menu survives failed research | RES-ENG-07 | PASS 2026-12-09 |
+| TST-STO-01 | Store URLs: directory paths and hosts, state, index pages excluded | RES-ENG-08 | PASS 2026-12-09 |
+| TST-STO-02 | Directory from robots sitemaps, store sitemaps first, robots per host | RES-ENG-08, RES-ENG-06 | PASS 2026-12-09 |
+| TST-STO-03 | Matching: state must agree; coordinates or address (page or official URL) must agree; main page first | RES-ENG-08 | PASS 2026-12-09 |
+| TST-STO-04 | Directory read once and shared; matched store remembered; non-matching pages never accepted | RES-ENG-08 | PASS 2026-12-09 |
+| TST-STO-05 | Located store page gives identity and state; items stay unconfirmed without store item evidence | RES-ENG-08, CHN-04 | PASS 2026-12-09 |

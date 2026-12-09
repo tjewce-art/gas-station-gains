@@ -181,7 +181,7 @@ export function rankStoreUrls(
     if (score >= 3) scored.push({ u, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score || a.u.url.length - b.u.url.length)
     .slice(0, limit)
     .map((s) => s.u);
 }

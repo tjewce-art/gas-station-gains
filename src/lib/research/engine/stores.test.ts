@@ -112,6 +112,8 @@ test("TST-STO-03 matching: state must agree; a page is this store only when its 
     [],
     "another state never matches",
   );
+  const sub = ["https://locations.chain.example/ok/tulsa/101-e-2nd-st/breakfast", "https://locations.chain.example/ok/tulsa/101-e-2nd-st"].map((u) => storeUrlInfo(u, "https://www.chain.example")!);
+  assert.equal(rankStoreUrls(sub, { state: "OK", town: "Tulsa", address: "101 E 2nd St" })[0].url, sub[1].url, "the store's main page before its sub-pages");
   const page = `<script type="application/ld+json">{"@type":"Restaurant","geo":{"@type":"GeoCoordinates","latitude":39.9168,"longitude":-75.3877}}</script>`;
   assert.equal(storePageMatches(page, { lat: 39.9171, lng: -75.388 }).match, true);
   assert.equal(
