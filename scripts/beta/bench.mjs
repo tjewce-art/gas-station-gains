@@ -120,8 +120,8 @@ async function main() {
       const [lat, lng, ...label] = spot.split(",");
       return { lat: Number(lat), lng: Number(lng), label: label.join(",") };
     });
-    for (let i = 0; i < points.length; i += 6) {
-      const { status, json } = await beta(creds, "/api/admin/benchmark", { kind: "discovery", points: points.slice(i, i + 6) });
+    for (let i = 0; i < points.length; i += 3) {
+      const { status, json } = await beta(creds, "/api/admin/benchmark", { kind: "discovery", points: points.slice(i, i + 3) });
       if (status !== 200 || !json?.ok) throw new Error(`discovery failed: HTTP ${status}`);
       for (const r of json.results) console.log(JSON.stringify(r));
     }

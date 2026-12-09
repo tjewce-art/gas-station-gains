@@ -184,25 +184,39 @@ function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
   return "lunch";
 }
 
-async function overpass(query: string): Promise<{ elements: OsmElement[]; answered: boolean }> {
+export type MapTrace = { mirror: string; ring: number; outcome: string; ms: number }[];
+
+async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ elements: OsmElement[]; answered: boolean }> {
   const mirrors = [
     "https://overpass-api.de/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
   const ask = async (mirror: string) => {
+    const started = Date.now();
+    const note = (outcome: string) => trace?.push({ mirror: new URL(mirror).hostname, ring, outcome, ms: Date.now() - started });
+    try {
+      const r = await askOnce(mirror);
+      note(`ok ${r.elements.length}`);
+      return r;
+    } catch (e) {
+      note(e instanceof Error ? e.message.slice(0, 60) : "error");
+      throw e;
+    }
+  };
+  const askOnce = async (mirror: string) => {
     const response = await fetch(mirror, {
       method: "POST",
       headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
       body: new URLSearchParams({ data: query }),
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) throw new Error("map");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
-    if (!text.trim().startsWith("{")) throw new Error("map");
+    if (!text.trim().startsWith("{")) throw new Error(`not json: ${text.trim().slice(0, 40)}`);
     const data = JSON.parse(text) as { elements?: OsmElement[]; remark?: string };
     // A runtime error or timeout inside Overpass comes back as 200 with a remark and partial data.
-    if (data.remark && /error|timed out|runtime/i.test(data.remark)) throw new Error("map");
+    if (data.remark && /error|timed out|runtime/i.test(data.remark)) throw new Error(`remark: ${data.remark.slice(0, 40)}`);
     return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
   };
   // Hedged: the next mirror starts only when the previous one fails or stalls, not all at once.
@@ -479,8 +493,8 @@ export function placesFromElements(elements: OsmElement[], lat: number, lng: num
   return mergeDuplicates(places.sort((a, b) => a.miles - b.miles));
 }
 
-async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
-  const rings = await Promise.all(RINGS_METERS.map((radius) => overpass(unionQuery(lat, lng, radius))));
+async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<DiscoveryResult> {
+  const rings = await Promise.all(RINGS_METERS.map((radius, i) => overpass(unionQuery(lat, lng, radius), trace, i)));
   if (!rings.some((r) => r.answered)) {
     return {
       places: [],
@@ -541,17 +555,17 @@ async function shareResult(cell: string, result: DiscoveryResult) {
  * (in process, then in the database) so an area costs one map query, not one per
  * customer. Distances are recomputed from the customer's own point.
  */
-export async function discover(lat: number, lng: number): Promise<DiscoveryResult> {
+export async function discover(lat: number, lng: number, options: { trace?: MapTrace; fresh?: boolean } = {}): Promise<DiscoveryResult> {
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   const hit = discoveryCache.get(key);
-  if (hit && Date.now() - hit.at < DISCOVERY_TTL_MS && hit.result.places.length > 0) return fromPoint(hit.result, lat, lng);
-  const shared = await sharedCached(key);
+  if (!options.fresh && hit && Date.now() - hit.at < DISCOVERY_TTL_MS && hit.result.places.length > 0) return fromPoint(hit.result, lat, lng);
+  const shared = options.fresh ? null : await sharedCached(key);
   if (shared && shared.places.length > 0) {
     discoveryCache.set(key, { at: Date.now(), result: shared });
     return fromPoint(shared, lat, lng);
   }
   const google = await fromGoogle(lat, lng);
-  const result = google ?? (await fromMap(lat, lng));
+  const result = google ?? (await fromMap(lat, lng, options.trace));
   // Only complete answers are shared; a partial one is returned to this customer and asked again next time.
   if (result.places.length > 0 && !result.error) {
     discoveryCache.set(key, { at: Date.now(), result });

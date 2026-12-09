@@ -185,7 +185,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
   }
   if (body.kind === "discovery") {
     // Discovery reliability check across places (not stored): counts by kind, chains matched, errors, time.
-    const points = (Array.isArray(body.points) ? body.points : []).slice(0, 6) as { lat?: unknown; lng?: unknown; label?: unknown }[];
+    const points = (Array.isArray(body.points) ? body.points : []).slice(0, 3) as { lat?: unknown; lng?: unknown; label?: unknown }[];
     const { discover } = await import("../discovery");
     const { franchiseKey } = await import("../chains");
     const results = [];
@@ -194,7 +194,8 @@ export async function adminBenchmarkRunResponse(request: Request) {
       const lng = Number(p.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
       const started = Date.now();
-      const found = await discover(lat, lng).catch((e: unknown) => ({ places: [], provider: "none" as const, error: String(e).slice(0, 120) }));
+      const trace: import("../discovery").MapTrace = [];
+      const found = await discover(lat, lng, { trace, fresh: true }).catch((e: unknown) => ({ places: [], provider: "none" as const, error: String(e).slice(0, 120) }));
       const kinds: Record<string, number> = {};
       for (const place of found.places) for (const k of place.kinds) kinds[k] = (kinds[k] ?? 0) + 1;
       results.push({
@@ -207,6 +208,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
         withWebsite: found.places.filter((x) => x.website).length,
         nearest: found.places.reduce((m, x) => Math.min(m, x.miles), 99),
         kinds,
+        trace,
       });
     }
     return json({ ok: true, kind: "discovery", results });
