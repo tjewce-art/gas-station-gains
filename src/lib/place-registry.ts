@@ -150,11 +150,40 @@ export function forgetPlaces() {
 export const SAME_SITE_RADIUS_MILES = 25;
 
 /**
- * Another place with a fresh saved menu that is very likely the same menu (DEC-045, Cycle 1):
- * the same listed website AND the same name AND within SAME_SITE_RADIUS_MILES. A shared domain
- * alone is not evidence of identical menus: franchises, regional pricing and multi-concept
- * restaurant groups share sites. Recognized chains never reach this path; they use verified
- * chain applicability instead.
+ * Is `menuUrl` a page that applies to every location listing `website` (Cycle 2)? Only a plain
+ * page on the listed site itself: same host, no query or fragment (store selection, sessions),
+ * no store, location or ordering path, no numeric store ids. Ordering platforms and location
+ * pages are per store, so they never qualify.
+ */
+export function sharedMenuPage(menuUrl: string | null | undefined, website: string) {
+  if (!menuUrl) return false;
+  let page: URL;
+  let site: URL;
+  try {
+    page = new URL(menuUrl);
+    site = new URL(website);
+  } catch {
+    return false;
+  }
+  const host = (url: URL) => url.hostname.replace(/^www\./, "").toLowerCase();
+  if (host(page) !== host(site)) return false;
+  if (page.search || (page.hash && page.hash !== "#")) return false;
+  const path = page.pathname.toLowerCase();
+  if (
+    /(^|\/)(stores?|locations?|loc|find-us|order|order-online|ordering|online-ordering|cart|checkout)(\/|$|[-_.])/.test(
+      path,
+    )
+  )
+    return false;
+  if (/\/\d{3,}(\/|$)/.test(path)) return false;
+  return true;
+}
+
+/**
+ * Another place whose saved menu this place may reuse (DEC-046, Cycle 2): the same listed
+ * website, the same normalized name, within SAME_SITE_RADIUS_MILES, AND the saved menu was read
+ * from a page that applies to both (`sharedMenuPage`). Proximity, a name or a shared domain alone
+ * never suffice. Recognized chains never reach this path; they use verified chain applicability.
  */
 export async function sameSiteMenuKey(place: {
   id: string;
@@ -167,8 +196,8 @@ export async function sameSiteMenuKey(place: {
   const dLat = SAME_SITE_RADIUS_MILES / 69;
   const dLng = dLat / Math.max(0.2, Math.cos((place.lat * Math.PI) / 180));
   const sql = await getSql();
-  const rows = await sql.query<{ id: string; name: string }>(
-    `select p.id, p.name from gsg_place p join gsg_menu m on m.place_id = p.id
+  const rows = await sql.query<{ id: string; name: string; source_url: string | null }>(
+    `select p.id, p.name, m.source_url from gsg_place p join gsg_menu m on m.place_id = p.id
       where p.place_json is not null and (p.place_json::jsonb ->> 'website') = $1 and p.id <> $2
         and p.lat between $3 and $4 and p.lng between $5 and $6
         and m.evidence <> 'INSUFFICIENT' and m.expires_at > now()
@@ -183,7 +212,11 @@ export async function sameSiteMenuKey(place: {
     ],
   );
   const name = sameName(place.name);
-  return rows.find((row) => sameName(row.name) === name)?.id ?? null;
+  const website = place.website;
+  return (
+    rows.find((row) => sameName(row.name) === name && sharedMenuPage(row.source_url, website))
+      ?.id ?? null
+  );
 }
 
 function sameName(name: string) {

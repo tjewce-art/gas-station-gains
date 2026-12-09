@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
 import { findNearby, findTown, loadPlaceMenu, type NearbyPlace } from "@/lib/nearby";
 import { MealBadges } from "@/components/meal-marks";
-import { COPY, publicNote } from "@/lib/copy";
+import { COPY, publicNote, qualifyingLabel } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import {
@@ -17,7 +17,13 @@ import {
   smartAsk,
   type FuelProfile,
 } from "@/lib/profile";
-import { eligibleMeal, gsgScore, scoreBreakdown, topRecommendations } from "@/lib/rank";
+import {
+  MAX_RECOMMENDATIONS,
+  eligibleMeal,
+  gsgScore,
+  scoreBreakdown,
+  topRecommendations,
+} from "@/lib/rank";
 import {
   EVIDENCE_LABEL,
   INTENTS,
@@ -1094,8 +1100,20 @@ function NearList({
     .map((place) => {
       const orders = menus[place.id]?.orders;
       const fit = qualifyPlace(orders, pending.includes(place.id), profile);
-      const matches = orders?.filter((order) => fitsProfile(order, profile)).length ?? 0;
-      return { place, fit, matches };
+      // The same test as the restaurant screen: eligibility (customer minimum or lane default), then limits.
+      const matches =
+        orders?.filter(
+          (order) =>
+            isAvailableNow(order) &&
+            eligibleMeal(order, place.lane, profile.minProtein) &&
+            fitsProfile(order, profile),
+        ).length ?? 0;
+      // Meals with nutrition that are not substantial (drinks, sides) do not make a place "matching".
+      return {
+        place,
+        fit: fit === "matching" && matches === 0 ? ("outside" as const) : fit,
+        matches,
+      };
     })
     .sort((a, b) => {
       const rank = { matching: 0, looking: 1, unknown: 2, outside: 3 };
@@ -1143,7 +1161,7 @@ function NearList({
           const status =
             orders.length > 0
               ? row.fit === "matching"
-                ? `${row.matches} fit`
+                ? qualifyingLabel(row.matches, MAX_RECOMMENDATIONS)
                 : confirmedCount === 0
                   ? "Chain menu found, checking this location"
                   : row.place.detail
@@ -1443,7 +1461,7 @@ function PlaceView({
       orders,
       (order) =>
         order.intent === intent &&
-        eligibleMeal(order, lane) &&
+        eligibleMeal(order, lane, profile.minProtein) &&
         (!strictGoals || meetsGoals(order, goals, lane)) &&
         fitsProfile(order, profile),
       (a, b) => {

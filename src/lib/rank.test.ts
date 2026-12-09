@@ -100,3 +100,24 @@ test("TST-TOP-02: substantial meals only; Quick Stop shakes and snacks stay elig
   };
   assert.equal(eligibleMeal(unknown, "lunch"), false, "unknown nutrition is never ranked");
 });
+
+test("TST-TOP-03: an explicit customer minimum replaces the lane default", () => {
+  const shake = plate("Protein shake", 230, 30, 5);
+  const jerky = plate("Beef jerky", 160, 13, 4);
+  assert.equal(eligibleMeal(jerky, "quick"), true, "default 12 g");
+  assert.equal(eligibleMeal(jerky, "quick", 20), false, "customer asked for 20 g");
+  assert.equal(eligibleMeal(shake, "quick", 20), true);
+  const wrap = plate("Chicken wrap", 420, 16, 8);
+  assert.equal(eligibleMeal(wrap, "lunch"), false, "below the 20 g default");
+  assert.equal(eligibleMeal(wrap, "lunch", 15), true, "a lower explicit minimum lets it in");
+  assert.equal(
+    eligibleMeal(plate("Ranch dipping sauce", 110, 1, 0.5), "lunch", 0),
+    false,
+    "sauces never qualify",
+  );
+  assert.equal(
+    eligibleMeal(plate("Large fries", 480, 6, 4), "lunch", 0),
+    false,
+    "sides never qualify for Lunch",
+  );
+});

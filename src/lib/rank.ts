@@ -179,17 +179,25 @@ export function gsgScore(order: Order, lane: "lunch" | "quick" = "lunch", weight
 /** Display cap per establishment (owner directive): recommend selectively from the complete menu. */
 export const MAX_RECOMMENDATIONS = 15;
 
+/** Default protein minimums per lane (provisional; an explicit customer minimum replaces them). */
+export const DEFAULT_MIN_PROTEIN = { lunch: 20, quick: 12 } as const;
+
 /**
- * A substantial meal for the lane (the existing classifier plus protein): Lunch needs a main
- * dish with at least 20 g protein, or 25 g for protein-rich salads, soups and the like the
- * classifier does not name; Quick Stop accepts shakes and protein snacks from 12 g.
- * Drinks, condiments and small sides fall below these lines.
+ * A substantial meal for the lane. Protein must reach the customer's own minimum when they set
+ * one, otherwise the lane default (Lunch 20 g, Quick Stop 12 g). Lunch also needs a main dish,
+ * or 25 g protein for dishes the classifier does not name (salads, soups and the like). Quick
+ * Stop keeps protein shakes and snacks. Drinks, sauces and small sides never qualify (5 g floor).
  */
-export function eligibleMeal(order: Order, lane: "lunch" | "quick" = "lunch") {
+export function eligibleMeal(
+  order: Order,
+  lane: "lunch" | "quick" = "lunch",
+  minProtein?: number | null,
+) {
   const food = totals(order);
-  if (!food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return false;
-  if (lane === "quick") return food.p >= 12;
-  return food.p >= 20 && (isPrimaryMeal(order.title) || food.p >= 25);
+  if (!food.known.p || !food.known.cal || !(food.p > 0) || !(food.cal > 0)) return false;
+  const floor = Math.max(5, minProtein ?? DEFAULT_MIN_PROTEIN[lane]);
+  if (food.p < floor) return false;
+  return lane === "quick" || isPrimaryMeal(order.title) || food.p >= 25;
 }
 
 /**

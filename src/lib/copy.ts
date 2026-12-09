@@ -34,3 +34,8 @@ export function publicNote(raw: string | undefined): string {
   if (/no menu|not enough|insufficient|no food/i.test(text)) return COPY.unavailable;
   return text.length > 160 ? COPY.estimated : text;
 }
+
+/** Restaurant-list count (Cycle 2): qualifying meals versus the recommendations displayed. */
+export function qualifyingLabel(count: number, shownMax = 15): string {
+  return count > shownMax ? `${count} qualifying · top ${shownMax} shown` : `${count} qualifying`;
+}
