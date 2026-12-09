@@ -26,7 +26,8 @@
 | M12 | 2026-12-08 | OC-4 §2 chain integrity: unconfirmed chain items never fit, count, rank or combine; two-fact applicability model; DEC-025 | `2ecc2b9` | TST-CHN-01…05 |
 | M13 | 2026-12-08 | OC-4 §4–§5 durable research queue (leases, heartbeats, global slots, dedup, backpressure, backoff), honest research status, `/api/health`, `/api/research/drain`, PGLite bundling fix; DEC-026 | `ec3e23c` | TST-Q-01…09, TST-OPS-01…03; live Neon unverified |
 | M14 | 2026-12-08 | OC-4 §3, §6 real-device timing (beacons, p50/p95/p99 report), measurement harness, build id footer, health isolation label, owner beta path (`GSG-OWNER-INSTRUCTIONS.md` §0b); OC-4 preserved verbatim; DEC-027; register v2.3 | `6019424` + docs commit | TST-PERF-26a…f, TST-OPS-04; **no live performance figures yet** |
-| M15 | 2026-12-08 | OC-4 §7 first priority: database-level evidence enforcement. `gsg_menu_item` with Postgres-checked evidence records; customer path serves only checked rows; old menus checked on first read; restore script compatible; DEC-028; register v2.4 | this commit | TST-EVD-01…10; test:gsg 98 pass / 10 skipped; test:pg 10/10 |
+| M15 | 2026-12-08 | OC-4 §7 first priority: database-level evidence enforcement. `gsg_menu_item` with Postgres-checked evidence records; customer path serves only checked rows; old menus checked on first read; restore script compatible; DEC-028; register v2.4 | `1f579f5` | TST-EVD-01…10; test:gsg 98 pass / 10 skipped; test:pg 10/10 |
+| M16 | 2026-12-09 | OC-5 #1 verified chain menu applicability, item by item: chain menu versions (fingerprint, extractor version, quoted coverage), item rules (scope, franchise, season, daypart, capabilities, discontinued), change history, per-location decision in memory, background `chain-official:` jobs, "Served at other times", `scripts/chain-facts.ts`; OC-5 preserved verbatim; DEC-029 | `20c5ea1` | TST-CHN-06…25; test:gsg 118 pass / 10 skipped; test:pg 10/10; migration 0010 applied twice on Postgres 16. **Live chain sites unverified** (TST-CHN-26 not run) |
 
 ## 2. Phase 1 results (2026-12-08)
 
@@ -129,7 +130,7 @@ Commit each work item separately with register and test-register updates.
 
 **Phase 1 leftovers**
 - ~~Durable budgets and cross-instance rate limits (FIN-03, SEC-04)~~: done offline (M9, DEC-022); a run against a real Neon database is still needed.
-- Verified chain applicability (CHN-04, INT-07/13/19): serving rule and model done (M12, DEC-025); the scope-recording job that turns chain listings into verified chain menus is not built yet.
+- Verified chain applicability (CHN-04, INT-07/13/19): built (M16, DEC-029). Not yet run against real chain sites; coverage records need owner-approved review per chain (`scripts/chain-facts.ts`); chain domains in `chains.ts` need checking on the beta.
 - ~~Evidence schema fields in the database (EVD-03)~~: enforced by the database (M15, DEC-028). Still missing: source identity name, content hash, extractor version.
 - Durable background research (PERF-03): durable queue done (M13); an always-on worker host is O-DEC-05, so on Preview the queue advances on customer requests or an owner-approved drain scheduler.
 - Live AI-outage and load tests (AI-01/02/03).
@@ -195,7 +196,8 @@ Engineering next (safe, independent):
    - phone check of session restore and filters.
 3. ~~Durable budget and cross-instance rate limits in Postgres (FIN-03, SEC-04)~~: done in M9; verify on the beta database once it exists.
 4. ~~Separate migrations from the build (ENG-11)~~: done in M10.
-5. ~~Database-level evidence enforcement (EVD-03)~~: done (M15). Next: the chain scope-recording job (CHN-04 completion).
+5. ~~Database-level evidence enforcement (EVD-03)~~: done (M15). ~~Chain applicability~~: done (M16).
+5a. OC-5 order (owner, 2026-12-08), remaining: (2) evidence improvements: source name, fingerprint and extractor version on `gsg_menu_item`; multiple sources; revalidation history; conflict resolution (authority rank, flag conflicts; one authoritative source is enough); keep menu version history instead of deleting older versions; DEC-030. Then Task 9 (admin token on `/api/timing/report`, per-client telemetry limits, latency check, measured concurrency instead of the provisional 8), Task 10 (always-on worker options with costs in `GSG-ARCHITECTURE.md` §4a, standalone worker entrypoint; no paid activation), (3) Grok removal, (4) light theme, (5) beta readiness, (6) live research and performance verification.
 6. Remaining Grok platform removal (SEC-13, ENG-08, BRD-09) and the light-theme check (TST-UX-01).
 7. AI outage test (TST-AI-01) and a concurrent-customer run with `scripts/measure/beta-timing.mjs --concurrency` once the beta exists.
 8. Monitoring alerts on `/api/health` (OPS-06, thresholds O-DEC-19) and a backup/restore drill on the beta branch (OPS-03).
