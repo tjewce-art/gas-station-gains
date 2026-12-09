@@ -368,3 +368,28 @@ test("TST-CHN-31 a saved menu that today's validation rejects is retired (status
   await researchChainOfficial("kfc", { fetcher: offline, now: NOW + 1000 });
   assert.ok(await currentChainMenu("kfc", NOW + 2000), "a valid menu survives a failed research run");
 });
+
+test("TST-CHN-33 a breakfast limit comes from the item's own section, not from navigation text near it", async () => {
+  const menu = {
+    "@context": "https://schema.org",
+    "@type": "Menu",
+    hasMenuSection: [
+      { "@type": "MenuSection", name: "Tacos", hasMenuItem: ["Crunchy Taco", "Soft Taco", "Quesarito"].map((name) => ({ "@type": "MenuItem", name, offers: { price: "2.49" }, nutrition: { calories: "300 Cal", proteinContent: "12 g" } })) },
+      { "@type": "MenuSection", name: "Breakfast", hasMenuItem: ["Breakfast Crunchwrap", "Hash Brown Toast"].map((name) => ({ "@type": "MenuItem", name, offers: { price: "3.49" }, nutrition: { calories: "450 Cal", proteinContent: "15 g" } })) },
+    ],
+  };
+  const pages: Record<string, string> = {
+    "https://www.tacobell.com/robots.txt": "User-agent: *\n",
+    "https://www.tacobell.com/": `<nav><a href="/food/breakfast">Breakfast</a> <a href="/menu">Menu</a></nav>`,
+    "https://www.tacobell.com/menu": `<nav>Breakfast | Tacos | Burritos</nav><script type="application/ld+json">${JSON.stringify(menu)}</script>`,
+  };
+  const fetcher = async (url: string) => (pages[url] !== undefined ? { url, status: 200, text: pages[url], contentType: "text/html" } : { url, status: 404, text: "" });
+  const r = await researchChainOfficial("taco-bell", { fetcher, now: NOW });
+  assert.equal(r.status, "saved");
+  const current = await currentChainMenu("taco-bell", NOW + 1000);
+  const daypart = new Map(current!.items.map((i) => [i.order.title, i.rule.daypart?.label ?? null]));
+  assert.equal(daypart.get("Quesarito"), null, "navigation text never makes an item breakfast-only");
+  assert.equal(daypart.get("Crunchy Taco"), null);
+  assert.equal(daypart.get("Breakfast Crunchwrap"), "breakfast");
+  assert.equal(daypart.get("Hash Brown Toast"), "breakfast", "its own section says breakfast");
+});

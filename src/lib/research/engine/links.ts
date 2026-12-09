@@ -94,7 +94,8 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
         .replace(/\.(html?|php|aspx?)$/i, "")
         .replace(/[-_]+/g, " ")
         .trim();
-      return last && !/^(menu|menus|full menu|our menu|food)$/i.test(last) ? last : null;
+      // Locale and home segments ("en-us", "index") are not menu sections.
+      return last && !/^(menu|menus|full menu|our menu|food|home|index|default)$/i.test(last) && !/^[a-z]{2}(?: [a-z]{2})?$/i.test(last) ? last : null;
     } catch {
       return null;
     }

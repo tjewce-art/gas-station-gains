@@ -45,7 +45,15 @@ function num(value: unknown) {
 
 type Nutrition = { cal: number | null; p: number | null; c: number | null; f: number | null; fiber: number | null };
 
-type RawItem = { name: string; price: number | null; context: string; nutrition: Nutrition | null; structured: boolean };
+type RawItem = {
+  name: string;
+  price: number | null;
+  context: string;
+  nutrition: Nutrition | null;
+  structured: boolean;
+  /** The item's own name, description and section: the only text a daypart is read from when present. */
+  ownText?: string;
+};
 
 function readStructured(html: string): RawItem[] {
   const out: RawItem[] = [];
@@ -183,6 +191,13 @@ function chainItemsFromRaws(raws: RawItem[], pageUrl: string, sourceName: string
     if (!itemKey || keys.has(itemKey)) continue;
     keys.add(itemKey);
     const restrictions = restrictionsFromText(raw.context, kind);
+    // A breakfast or late-night limit must be stated for the item itself (its name,
+    // description or section), never inferred from nearby page text such as navigation.
+    if (raw.ownText !== undefined) {
+      const own = restrictionsFromText(raw.ownText, kind).daypart;
+      if (own) restrictions.daypart = own;
+      else delete restrictions.daypart;
+    }
     const rule: ItemRule = { itemKey, scope: { kind: "national" }, ...restrictions };
     items.push({ rule, order: orderFor(raw, sourceFor?.(raw) ?? pageUrl, sourceName, retrievedAt, listing) });
   }
@@ -253,6 +268,7 @@ function rawsFromEngine(research: SiteResearch): { raws: RawItem[]; sourceOf: Ma
       context: [item.name, item.description ?? "", item.category ?? "", !item.category && page ? contextFor(page.text, item.name) : ""].join(" "),
       nutrition: n && (n.cal != null || n.p != null) ? { cal: n.cal, p: n.p, c: n.c, f: n.f, fiber: n.fiber } : null,
       structured: item.via !== "html" && item.via !== "item_links",
+      ownText: [item.name, item.description ?? "", item.category ?? ""].join(" "),
     };
     raws.push(raw);
     sourceOf.set(raw, page?.url ?? research.menuSources[0] ?? research.site);
