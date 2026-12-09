@@ -213,7 +213,10 @@ async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ el
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text();
-    if (!text.trim().startsWith("{")) throw new Error(`not json: ${text.replace(/<\?xml[^>]*>/, "").replace(/\s+/g, " ").trim().slice(0, 160)}`);
+    if (!text.trim().startsWith("{")) {
+      const plain = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+      throw new Error(`not json: ${(plain.match(/Error:?[^.]{0,140}/i)?.[0] ?? plain.trim()).slice(0, 160)}`);
+    }
     const data = JSON.parse(text) as { elements?: OsmElement[]; remark?: string };
     // A runtime error or timeout inside Overpass comes back as 200 with a remark and partial data.
     if (data.remark && /error|timed out|runtime/i.test(data.remark)) throw new Error(`remark: ${data.remark.slice(0, 40)}`);
