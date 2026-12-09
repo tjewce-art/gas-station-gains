@@ -1,5 +1,6 @@
 import type { Order } from "./order.ts";
 import { matchTemplate } from "./meals.ts";
+import { isDrink } from "./classify.ts";
 
 export const NUTRITION_VERSION = 3;
 
@@ -105,6 +106,8 @@ function sum(parts: Nutrients[]): Nutrients {
 }
 
 function plate(name: string): { parts: Part[]; confidence: "estimated" | "limited" } | null {
+  // A drink gets no plate estimate ("Salmon Run Riesling" is wine, not salmon).
+  if (isDrink(name)) return null;
   const template = matchTemplate(name);
   if (template) return { confidence: "estimated", parts: template.parts.map((part) => ({ id: part.id, grams: part.grams })) };
   const n = name.toLowerCase();
@@ -212,7 +215,7 @@ function plate(name: string): { parts: Part[]; confidence: "estimated" | "limite
     return { confidence: "limited", parts: [{ id: "rice", grams: 200 }, { id: "egg", grams: 50 }, { id: "pork", grams: 60 }, { id: "oil", grams: 6 }] };
   }
   if (/shrimp/.test(n)) return { confidence: "limited", parts: [{ id: fried ? "shrimp-fried" : "shrimp", grams: 140 }, { id: "rice", grams: 150 }] };
-  if (/fish|cod/.test(n)) return { confidence: "limited", parts: [{ id: fried ? "fish-fried" : "cod", grams: 170 }, { id: "potato", grams: 150 }] };
+  if (/\bfish|\bcod\b/.test(n)) return { confidence: "limited", parts: [{ id: fried ? "fish-fried" : "cod", grams: 170 }, { id: "potato", grams: 150 }] };
   return null;
 }
 

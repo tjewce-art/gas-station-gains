@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Order } from "./order.ts";
+import { estimateDish } from "./nutrition.ts";
 import {
   MAX_RECOMMENDATIONS,
   eligibleMeal,
@@ -120,4 +121,15 @@ test("TST-TOP-03: an explicit customer minimum replaces the lane default", () =>
     false,
     "sides never qualify for Lunch",
   );
+});
+
+test("TST-TOP-05 drinks are never recommended, even with an estimate; shakes stay eligible", () => {
+  const meal = (title: string) => plate(title, 400, 30, 9);
+  assert.equal(eligibleMeal(meal("Kingfisher Lager"), "lunch"), false);
+  assert.equal(eligibleMeal(meal("Salmon Run Riesling 9"), "quick"), false);
+  assert.equal(eligibleMeal(meal("Chocolate Protein Shake"), "quick"), true);
+  assert.equal(eligibleMeal(meal("Grilled Chicken Platter"), "lunch"), true);
+  assert.equal(estimateDish("Salmon Run Riesling"), null);
+  assert.equal(estimateDish("Kingfisher 5"), null);
+  assert.notEqual(estimateDish("Fish and chips"), null);
 });

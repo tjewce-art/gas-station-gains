@@ -1,5 +1,5 @@
 import { plateTotals, type Order } from "./order.ts";
-import { isPrimaryMeal } from "./classify.ts";
+import { isDrink, isPrimaryMeal } from "./classify.ts";
 
 export const GSG_SCORE_VERSION = 1;
 
@@ -197,6 +197,8 @@ export function eligibleMeal(
   if (!food.known.p || !food.known.cal || !(food.p > 0) || !(food.cal > 0)) return false;
   const floor = Math.max(5, minProtein ?? DEFAULT_MIN_PROTEIN[lane]);
   if (food.p < floor) return false;
+  // Drinks are never recommended, in either lane, whatever protein an estimate gave them.
+  if (isDrink(order.title)) return false;
   return lane === "quick" || isPrimaryMeal(order.title) || food.p >= 25;
 }
 
