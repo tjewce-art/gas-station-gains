@@ -79,11 +79,6 @@ function band(value: number, spread: number) {
   return { lo: value * (1 - spread), hi: value * (1 + spread) };
 }
 
-function minutesOf(text: string) {
-  const match = text.match(/(\d+)/);
-  return match ? Number(match[1]) : null;
-}
-
 function costPerGram(order: Order) {
   const protein = order.lines.reduce((sum, line) => sum + line.p, 0);
   if (order.price == null || order.price <= 0 || protein <= 0) return null;
@@ -247,13 +242,6 @@ function baseTags(order: Order): MealTag[] {
       why: "At least 30 grams of protein, 5 grams of fiber, 80 grams of vegetables, calories in a meal range, and saturated fat and sugar that stay modest on the high estimate.",
     });
   }
-  const quick = minutesOf(order.minutes);
-  if (quick != null && quick <= 5)
-    tags.push({
-      id: "quick",
-      label: "Quick Fuel",
-      why: `The stop is estimated at ${quick} minutes.`,
-    });
 
   return tags.sort((a, b) => PRIORITY.indexOf(a.id) - PRIORITY.indexOf(b.id));
 }

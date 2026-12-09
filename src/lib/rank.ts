@@ -9,7 +9,6 @@ export const GSG_WEIGHTS = {
   quality: 0.2,
   value: 0.15,
   completeness: 0.05,
-  convenience: 0.05,
 };
 
 function clamp(value: number) {
@@ -146,23 +145,6 @@ export function scoreBreakdown(
   } else {
     parts.push({ id: "value", label: "Protein value", earned: null, max: weights.value * 100 });
   }
-  const minutes = Number(String(order.minutes ?? "").replace(/[^0-9]/g, ""));
-  if (Number.isFinite(minutes) && minutes > 0) {
-    const convenience = clamp((22 - minutes) / 18);
-    parts.push({
-      id: "convenience",
-      label: "Ordering convenience",
-      earned: Math.round(convenience * weights.convenience * 1000) / 10,
-      max: weights.convenience * 100,
-    });
-  } else {
-    parts.push({
-      id: "convenience",
-      label: "Ordering convenience",
-      earned: null,
-      max: weights.convenience * 100,
-    });
-  }
   const known = parts.filter((part) => part.earned != null);
   const earned = known.reduce((sum, part) => sum + (part.earned ?? 0), 0);
   const max = known.reduce((sum, part) => sum + part.max, 0);
@@ -178,7 +160,6 @@ export function scoreBreakdown(
   if (food.known.fiber && food.fiber >= 5) why.push(`${food.fiber}g of fiber.`);
   if (plants) why.push("Includes vegetables.");
   if (perGram != null && perGram <= 0.4) why.push("Strong protein for the price.");
-  if (Number.isFinite(minutes) && minutes > 0 && minutes <= 8) why.push("Quick to order.");
   return {
     total,
     rating: performanceRating(total),
@@ -193,26 +174,6 @@ export function scoreBreakdown(
 
 export function gsgScore(order: Order, lane: "lunch" | "quick" = "lunch", weights = GSG_WEIGHTS) {
   return scoreBreakdown(order, lane, weights).total;
-}
-
-export function scoreMeal(input: {
-  calories: number | null;
-  protein: number | null;
-  fiber: number | null;
-  price: number | null;
-  minutes: number | null;
-  miles: number;
-}) {
-  const protein = input.protein ?? 0;
-  const calories = input.calories ?? 0;
-  if (protein <= 0 || calories <= 0) return 0;
-  const ratio = calories / protein;
-  let score = Math.max(0, 80 - ratio);
-  if (input.fiber) score += Math.min(8, input.fiber);
-  if (input.price && input.price > 0) score += Math.max(0, 12 - input.price / 2);
-  if (input.minutes) score += Math.max(0, 10 - input.minutes / 3);
-  score -= input.miles;
-  return score;
 }
 
 export function recommendMeals(orders: Order[], lane: "lunch" | "quick" = "lunch"): Order[] {

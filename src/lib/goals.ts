@@ -11,7 +11,6 @@ export const ALL_GOALS = [
   { id: "fiber", label: "High fiber" },
   { id: "value", label: "Best value" },
   { id: "calorie", label: "Lower calorie" },
-  { id: "fast", label: "Fastest fuel" },
   { id: "fats", label: "Healthy fats" },
   { id: "omega", label: "Omega-3" },
   { id: "sodium", label: "Low sodium" },
@@ -22,10 +21,10 @@ export type GoalId = (typeof ALL_GOALS)[number]["id"];
 
 /**
  * Deferred until GSG has data that supports them (owner directive 2026-12-09; future register):
- * fastest fuel (no sourced prep or wait times), healthy fats and omega-3 (would be guessed
+ * healthy fats and omega-3 (would be guessed
  * from dish names), low sodium and low sugar (menus rarely publish them).
  */
-export const DEFERRED_GOALS: readonly GoalId[] = ["fast", "fats", "omega", "sodium", "sugar"];
+export const DEFERRED_GOALS: readonly GoalId[] = ["fats", "omega", "sodium", "sugar"];
 
 /** Goals offered to customers: only those the available data can evaluate. */
 export const FUEL_GOALS = ALL_GOALS.filter((goal) => !DEFERRED_GOALS.includes(goal.id));
@@ -55,11 +54,6 @@ function metric(order: Order, goal: GoalId, lane: "lunch" | "quick"): number | n
   if (goal === "value") {
     if (order.price == null || order.price <= 0) return null;
     return clamp((0.7 - order.price / plate.p) / 0.55);
-  }
-  if (goal === "fast") {
-    const minutes = Number(String(order.minutes ?? "").replace(/[^0-9]/g, ""));
-    if (!minutes) return null;
-    return clamp((20 - minutes) / 16);
   }
   if (goal === "fats") return /salmon|tuna|avocado|olive|nut/.test(title) ? 0.9 : 0.25;
   if (goal === "omega") return /salmon|tuna|sardine/.test(title) ? 0.95 : 0.1;

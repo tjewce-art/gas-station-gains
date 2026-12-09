@@ -454,10 +454,9 @@ test("TST-CHN-28 corroboration: official store menus that agree confirm an item 
   assert.equal(stale.hoagie, undefined, "old store pages are not evidence");
 });
 
-test("TST-CHN-32 dayparts: store hours override chain hours, regular menu start, arrival time, unknown hours never count", async () => {
+test("TST-CHN-32 dayparts: store hours override chain hours, regular menu start, judged now, unknown hours never count", async () => {
   const { storeDayparts, effectiveDaypart, servedNow } = await import("./chain-rules.ts");
   const { isAvailableNow } = await import("./order.ts");
-  const { arrivalAt } = await import("./chain-serve.ts");
   assert.deepEqual(
     storeDayparts(
       "Hours: 5:00 AM - 11:00 PM. Breakfast 5:00 AM - 10:30 AM. Lunch menu starts at 10:30 AM.",
@@ -494,12 +493,10 @@ test("TST-CHN-32 dayparts: store hours override chain hours, regular menu start,
     servedNow({ label: "breakfast", start: "06:00", end: "11:00" }, nyc, at(10, 50)),
     true,
   );
-  // 10:50 now, 6 miles away: arrival about 10:66 -> 11:06, after breakfast ends.
-  const arrival = arrivalAt({ id: "p", name: "x", miles: 6 }, at(10, 50));
   assert.equal(
-    servedNow({ label: "breakfast", start: "06:00", end: "11:00" }, nyc, arrival),
+    servedNow({ label: "breakfast", start: "06:00", end: "11:00" }, nyc, at(11, 5)),
     false,
-    "judged at the estimated arrival, not now",
+    "after breakfast ends",
   );
   const base = {
     id: "a",

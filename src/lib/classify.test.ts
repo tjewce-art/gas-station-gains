@@ -34,7 +34,6 @@ test("a default 12 minute guess is not Quick Fuel", () => {
     carbs: 50,
     fat: 18,
     fiber: 4,
-    minutes: "About 12 min",
     bestValue: false,
     published: false,
   });

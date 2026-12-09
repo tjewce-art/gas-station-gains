@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Order } from "./order.ts";
 import { meetsGoals } from "./goals.ts";
 import {
+  EMPTY_PROFILE,
   budgetUnlock,
   estimatedMatch,
   fitsProfile,
@@ -29,7 +30,7 @@ function sourced(order: Order): Order {
 }
 
 test("a budget hides meals with no price and meals over the cap", () => {
-  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null };
+  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null };
   assert.equal(fitsProfile(sourced(plate("Turkey sandwich", 36, 9)), profile), true);
   assert.equal(fitsProfile(sourced(plate("Steak plate", 50, 18)), profile), false);
   assert.equal(fitsProfile(sourced(plate("Chicken bowl", 40, null)), profile), false);
@@ -43,7 +44,7 @@ test("a budget hides meals with no price and meals over the cap", () => {
 test("a higher budget is suggested from meals already saved, not invented", () => {
   const light = sourced(plate("Shake", 20, 6));
   const meal = sourced(plate("Chicken plate", 42, 14));
-  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null };
+  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null };
   assert.equal(qualifyPlace([light, meal], false, profile), "outside");
   assert.equal(qualifyPlace(undefined, true, profile), "looking");
   assert.equal(
@@ -77,7 +78,7 @@ function chainListing(order: Order): Order {
 }
 
 test("TST-CHN-01 unconfirmed chain listings never fit, qualify, count or combine (O-DEC-17, DEC-025)", () => {
-  const profile = { maxPrice: null, minProtein: 30, maxCalories: null, maxMinutes: null };
+  const profile = { maxPrice: null, minProtein: 30, maxCalories: null };
   const listed = chainListing(plate("Grilled chicken wrap", 38, 7));
   assert.equal(fitsProfile(listed, profile), false, "not a qualifying meal");
   assert.equal(
@@ -111,8 +112,8 @@ test("TST-CHN-01 unconfirmed chain listings never fit, qualify, count or combine
 });
 
 test("TST-NUT-20 strict limits: published as printed, credible estimates with a 15% margin, nothing else (DEC-044)", () => {
-  const minP = { maxPrice: null, minProtein: 30, maxCalories: null, maxMinutes: null };
-  const maxCal = { maxPrice: null, minProtein: null, maxCalories: 550, maxMinutes: null };
+  const minP = { maxPrice: null, minProtein: 30, maxCalories: null };
+  const maxCal = { maxPrice: null, minProtein: null, maxCalories: 550 };
   const est = (o: Order, label: Order["nutritionLabel"]): Order => ({
     ...o,
     nutritionStatus: "estimated",
@@ -168,7 +169,7 @@ test("TST-NUT-20 strict limits: published as printed, credible estimates with a 
   assert.equal(
     fitsProfile(
       { ...at(40, 0), nutritionStatus: "unavailable" },
-      { maxPrice: null, minProtein: null, maxCalories: null, maxMinutes: null },
+      { maxPrice: null, minProtein: null, maxCalories: null },
     ),
     false,
     "a meal without known protein and calories is not shown as a fit",
@@ -181,7 +182,6 @@ test("TST-NUT-20 strict limits: published as printed, credible estimates with a 
   assert.equal(meetsGoals(at(60, 600), ["protein"], "lunch"), true);
 });
 
-test("TST-TIME-01 a time limit is never met without a sourced time", () => {
-  const profile = { maxPrice: null, minProtein: null, maxCalories: null, maxMinutes: 15 };
-  assert.equal(fitsProfile(sourced(plate("Chicken plate", 40, 9)), profile), false);
+test("TST-TIME-01 no time budget exists in the active product (DEC-045)", () => {
+  assert.equal("maxMinutes" in EMPTY_PROFILE, false);
 });

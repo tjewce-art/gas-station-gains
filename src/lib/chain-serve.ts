@@ -50,16 +50,6 @@ export type ServePlace = {
 /** Shown with every official chain menu item whose store-level availability is not confirmed (DEC-040). */
 export const AVAILABILITY_DISCLAIMER = "Store verified; availability may vary by location.";
 
-/** Assumed average travel speed for the arrival estimate (an estimate, stated as such to the customer). */
-export const ARRIVAL_MPH = 25;
-
-/** Estimated arrival: straight-line miles at ARRIVAL_MPH plus two minutes; now when the distance is unknown. */
-export function arrivalAt(place: ServePlace, now: number) {
-  if (typeof place.miles !== "number" || !Number.isFinite(place.miles) || place.miles < 0)
-    return now;
-  return now + Math.round((place.miles / ARRIVAL_MPH) * 60 + 2) * 60_000;
-}
-
 export type ChainServe = {
   slug: string;
   versionId: string;
@@ -160,8 +150,8 @@ export async function serveChainMenu(
     dayparts: stored?.dayparts ?? null,
   };
 
-  // Dayparts are judged at the customer's estimated arrival, in the store's local time.
-  const out = distribute(menu.items, menu.version, facts, arrivalAt(place, now));
+  // Dayparts are judged now, in the store's local time (no travel-time estimate; DEC-045).
+  const out = distribute(menu.items, menu.version, facts, now);
 
   // Remember new facts (cheap, shared by every later request for this location).
   const learned =

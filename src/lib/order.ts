@@ -92,7 +92,7 @@ export function customerOrders(orders: Order[]) {
 }
 
 /**
- * Confirmed for this location AND served at the customer's estimated arrival. A
+ * Confirmed for this location AND served now. A
  * breakfast-only item outside breakfast hours stays on the menu (with its time
  * note) but does not fit, count or rank (DEC-029). An item limited to a daypart
  * whose hours or local time are unknown does not count either: it is shown with

@@ -24,7 +24,6 @@ export function nutritionBadges(input: {
   carbs: number;
   fat: number;
   fiber: number;
-  minutes: string;
   bestValue: boolean;
   published: boolean;
 }): Badge[] {
@@ -49,8 +48,6 @@ export function nutritionBadges(input: {
     badges.push({ id: "low-carb", label: "Low carb", reason: `${input.carbs}g carbohydrate` });
   if (input.fat > 0 && input.fat <= 8)
     badges.push({ id: "low-fat", label: "Low fat", reason: `${input.fat}g fat` });
-  if (/\b[1-8]\s*min\b/.test(input.minutes))
-    badges.push({ id: "quick", label: "Quick fuel", reason: input.minutes });
   if (input.bestValue)
     badges.push({
       id: "value",

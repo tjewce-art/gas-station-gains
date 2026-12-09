@@ -94,6 +94,20 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
   };
 }
 
+/** A fresh saved menu of another place whose own listed website is this place's website. */
+async function sameSiteMenu(place: DiscoveredPlace, key: string): Promise<MenuResearch | null> {
+  if (!place.website) return null;
+  const sql = await getSql();
+  const rows = await sql.query<{ id: string }>(
+    `select p.id from gsg_place p join gsg_menu m on m.place_id = p.id
+      where p.place_json is not null and (p.place_json::jsonb ->> 'website') = $1 and p.id <> $2
+        and m.evidence <> 'INSUFFICIENT' and m.expires_at > now()
+      order by m.researched_at desc limit 1`,
+    [place.website, key],
+  );
+  return rows[0] ? readMenu(rows[0].id, false) : null;
+}
+
 /** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
 async function recentMiss(key: string) {
   const sql = await getSql();
@@ -480,10 +494,13 @@ export async function kickResearch(
     }
   }
 
-  const [fresh, hiddenHere] = await Promise.all([
+  const [own, hiddenHere] = await Promise.all([
     readMenu(key, false),
     suppressedAt(place.id).catch(() => null),
   ]);
+  // Another location that lists the same website already has a fresh menu from it: the same
+  // site would give the same result, so it is reused instead of researched again (DEC-045).
+  const fresh = own ?? (await sameSiteMenu(place, key).catch(() => null));
   if (fresh && hiddenHere?.keys.size)
     fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
   // A customer report asked for a re-check: queue a fresh read in the background (DEC-040).

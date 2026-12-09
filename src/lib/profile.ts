@@ -11,14 +11,12 @@ export type FuelProfile = {
   maxPrice: number | null;
   minProtein: number | null;
   maxCalories: number | null;
-  maxMinutes: number | null;
 };
 
 export const EMPTY_PROFILE: FuelProfile = {
   maxPrice: null,
   minProtein: null,
   maxCalories: null,
-  maxMinutes: null,
 };
 
 export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelProfile }[] = [
@@ -26,19 +24,19 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
     id: "gains",
     label: "Maximum gains",
     goal: "protein",
-    profile: { maxPrice: null, minProtein: 40, maxCalories: null, maxMinutes: null },
+    profile: { maxPrice: null, minProtein: 40, maxCalories: null },
   },
   {
     id: "budget",
     label: "Budget fuel",
     goal: "value",
-    profile: { maxPrice: 10, minProtein: 30, maxCalories: null, maxMinutes: null },
+    profile: { maxPrice: 10, minProtein: 30, maxCalories: null },
   },
   {
     id: "lean",
     label: "Lean fuel",
     goal: "calorie",
-    profile: { maxPrice: null, minProtein: 30, maxCalories: 550, maxMinutes: null },
+    profile: { maxPrice: null, minProtein: 30, maxCalories: 550 },
   },
 ];
 
@@ -47,7 +45,6 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
  * location can fit: unconfirmed chain listings never satisfy a filter (DEC-025).
  * Nutritional limits use strictPlate: published values as printed, credible
  * estimates with the 15% margin against the customer, nothing else (DEC-044).
- * A time limit is met only by a sourced time; GSG has none yet, so it fits nothing.
  */
 export function fitsProfile(order: Order, profile: FuelProfile) {
   if (!isAvailableNow(order)) return false;
@@ -65,10 +62,6 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
     (order.price == null || order.price <= 0 || order.price > profile.maxPrice)
   )
     return false;
-  if (profile.maxMinutes != null) {
-    const minutes = Number(String(order.minutes ?? "").replace(/[^0-9]/g, ""));
-    if (!minutes || minutes > profile.maxMinutes) return false;
-  }
   return true;
 }
 

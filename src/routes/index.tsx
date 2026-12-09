@@ -178,8 +178,12 @@ function Home() {
     if (savedProfile) {
       try {
         const parsed = JSON.parse(savedProfile) as FuelProfile;
-        // No sourced meal times exist yet, so a saved time limit is dropped rather than hiding every meal (DEC-044).
-        setProfile({ ...EMPTY_PROFILE, ...parsed, maxMinutes: null });
+        // Only known limits are kept: an old saved time limit is ignored (time budgets removed, DEC-045).
+        setProfile({
+          maxPrice: parsed.maxPrice ?? null,
+          minProtein: parsed.minProtein ?? null,
+          maxCalories: parsed.maxCalories ?? null,
+        });
       } catch {
         setProfile(EMPTY_PROFILE);
       }
@@ -690,6 +694,7 @@ function Home() {
           reality={shownReality}
           orders={shownOrders}
           phone={near.phone}
+          address={near.detail && near.detail !== "Nearby" ? near.detail : ""}
           mapsUrl={near.mapsUrl}
           intent={intent}
           onIntent={setIntent}
@@ -1084,10 +1089,7 @@ function NearList({
 }) {
   void revision;
   const limited =
-    profile.maxPrice != null ||
-    profile.minProtein != null ||
-    profile.maxMinutes != null ||
-    profile.maxCalories != null;
+    profile.maxPrice != null || profile.minProtein != null || profile.maxCalories != null;
   const ranked = places
     .map((place) => {
       const orders = menus[place.id]?.orders;
@@ -1394,6 +1396,7 @@ function PlaceView({
   reality,
   orders,
   phone,
+  address,
   mapsUrl,
   intent,
   onIntent,
@@ -1410,6 +1413,7 @@ function PlaceView({
   reality: string;
   orders: Order[];
   phone?: string;
+  address?: string;
   mapsUrl?: string;
   intent: Intent;
   onIntent: (intent: Intent) => void;
@@ -1472,8 +1476,7 @@ function PlaceView({
     strictGoals ||
     profile.minProtein != null ||
     profile.maxCalories != null ||
-    profile.maxPrice != null ||
-    profile.maxMinutes != null;
+    profile.maxPrice != null;
   useEffect(() => {
     const at = changedAt.current;
     if (at == null) return;
@@ -1505,6 +1508,15 @@ function PlaceView({
       </button>
 
       <h2 className="mt-1 text-3xl leading-tight font-bold text-fg">{name}</h2>
+      {address ? <p className="mt-1 text-sm text-muted">{address}</p> : null}
+      {phone ? (
+        <a
+          className="mt-1 block text-sm font-semibold text-accent"
+          href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+        >
+          {phone}
+        </a>
+      ) : null}
       <p className="mt-3 text-base leading-relaxed text-fg">{reality}</p>
       {mapsUrl ? (
         <a
@@ -1604,8 +1616,8 @@ function PlaceView({
         ) : null}
         {shown.length > 1 ? (
           <p className="text-sm leading-relaxed text-muted">
-            Best match first. A price or time limit hides meals that do not fit. A missing price
-            stays off a budget list.
+            Best match first. A price limit hides meals that do not fit. A missing price stays off a
+            budget list.
           </p>
         ) : null}
         {shown.length === 0 && unscored.length > 0 && !filtered ? (
@@ -1892,7 +1904,6 @@ function OrderCard({
     carbs: known.c ? totals.c : Number.NaN,
     fat: known.f ? totals.f : Number.NaN,
     fiber: known.fiber ? totals.fiber : 0,
-    minutes: order.minutes,
     bestValue: bestBuy,
     published: order.nutritionStatus === "published",
   });
@@ -1953,19 +1964,7 @@ function OrderCard({
             <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" />
           ) : null}
         </dl>
-        <div
-          className={
-            "mt-2 grid gap-2 text-center " + (order.minutes ? "grid-cols-3" : "grid-cols-2")
-          }
-        >
-          {order.minutes ? (
-            <p className="rounded-2xl bg-surface-2 px-1 py-2">
-              <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
-                {order.minutes.replace("About ", "")}
-              </span>
-              <span className="text-xs tracking-wide text-muted uppercase">time</span>
-            </p>
-          ) : null}
+        <div className="mt-2 grid grid-cols-2 gap-2 text-center">
           <p className="rounded-2xl bg-surface-2 px-1 py-2">
             <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
               {order.price == null ? "—" : money(order.price)}
