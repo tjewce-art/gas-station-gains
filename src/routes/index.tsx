@@ -17,7 +17,7 @@ import {
   smartAsk,
   type FuelProfile,
 } from "@/lib/profile";
-import { gsgScore, scoreBreakdown } from "@/lib/rank";
+import { eligibleMeal, gsgScore, scoreBreakdown, topRecommendations } from "@/lib/rank";
 import {
   EVIDENCE_LABEL,
   INTENTS,
@@ -1428,14 +1428,6 @@ function PlaceView({
   const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value">("ratio");
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
-    const rows = orders
-      .filter(
-        (order) =>
-          order.intent === intent &&
-          (!strictGoals || meetsGoals(order, goals, lane)) &&
-          fitsProfile(order, profile),
-      )
-      .slice();
     const protein = (order: Order) => sum(order.lines).p;
     // Unknown values sort last instead of counting as zero (NUT-03).
     const carbs = (order: Order) => {
@@ -1446,25 +1438,33 @@ function PlaceView({
       const plate = sum(order.lines);
       return plate.known.fiber ? plate.fiber : -1;
     };
-    rows.sort((a, b) => {
-      if (goals[0] !== "overall" || goals.length > 1)
-        return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
-      if (focus === "lean") return protein(b) - protein(a);
-      if (focus === "carb") return carbs(a) - carbs(b);
-      if (focus === "fiber") return fiber(b) - fiber(a);
-      if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
-      // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
-      const ar = ratioOf(a);
-      const br = ratioOf(b);
-      if (ar == null || br == null)
-        return ar == null && br == null
-          ? gsgScore(b, lane) - gsgScore(a, lane)
-          : ar == null
-            ? 1
-            : -1;
-      return ar - br;
-    });
-    return rows;
+    // Eligibility and the customer's filters first, then ranking, then the display cap (15).
+    return topRecommendations(
+      orders,
+      (order) =>
+        order.intent === intent &&
+        eligibleMeal(order, lane) &&
+        (!strictGoals || meetsGoals(order, goals, lane)) &&
+        fitsProfile(order, profile),
+      (a, b) => {
+        if (goals[0] !== "overall" || goals.length > 1)
+          return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
+        if (focus === "lean") return protein(b) - protein(a);
+        if (focus === "carb") return carbs(a) - carbs(b);
+        if (focus === "fiber") return fiber(b) - fiber(a);
+        if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
+        // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
+        const ar = ratioOf(a);
+        const br = ratioOf(b);
+        if (ar == null || br == null)
+          return ar == null && br == null
+            ? gsgScore(b, lane) - gsgScore(a, lane)
+            : ar == null
+              ? 1
+              : -1;
+        return ar - br;
+      },
+    );
   }, [orders, intent, focus, goals, lane, strictGoals, profile]);
   // Items read from the menu without known protein and calories: listed by name only, never scored (NUT-03).
   const unscored = orders.filter((order) => {
@@ -1472,6 +1472,12 @@ function PlaceView({
     const plate = sum(order.lines);
     return !plate.known.p || !plate.known.cal || plate.p <= 0 || plate.cal <= 0;
   });
+  // The complete saved menu stays available, collapsed and secondary: everything not recommended above.
+  const shownIds = new Set(shown.map((order) => order.id));
+  const unscoredIds = new Set(unscored.map((order) => order.id));
+  const restOfMenu = orders.filter(
+    (order) => isAvailableNow(order) && order.intent === intent && !shownIds.has(order.id),
+  );
   const filtered =
     strictGoals ||
     profile.minProtein != null ||
@@ -1655,16 +1661,17 @@ function PlaceView({
             estimated={estimatedMatch(order, profile)}
           />
         ))}
-        {shown.length > 0 && unscored.length > 0 && !filtered ? (
+        {shown.length > 0 && restOfMenu.length > 0 ? (
           <details className="rounded-2xl bg-surface p-4 ring-1 ring-line">
-            <summary className="cursor-pointer text-sm font-semibold text-fg">
-              Also on this menu ({unscored.length}), nutrition not available
+            <summary className="cursor-pointer text-sm font-semibold text-muted">
+              Full menu ({restOfMenu.length} more items, not recommended)
             </summary>
             <ul className="mt-2 grid gap-1 text-sm text-muted">
-              {unscored.slice(0, 60).map((order) => (
+              {restOfMenu.map((order) => (
                 <li key={order.id}>
                   {order.title}
                   {order.price != null ? ` · ${money(order.price)}` : ""}
+                  {unscoredIds.has(order.id) ? " · nutrition not available" : ""}
                 </li>
               ))}
             </ul>

@@ -146,18 +146,50 @@ export function forgetPlaces() {
   memory.clear();
 }
 
+/** Shared-website reuse radius: beyond it, regional menus and prices may differ. */
+export const SAME_SITE_RADIUS_MILES = 25;
+
 /**
- * Another place whose own listed website is `website` and which has a fresh saved menu
- * (DEC-045): the same site gives the same result, so its menu is reused, not researched again.
+ * Another place with a fresh saved menu that is very likely the same menu (DEC-045, Cycle 1):
+ * the same listed website AND the same name AND within SAME_SITE_RADIUS_MILES. A shared domain
+ * alone is not evidence of identical menus: franchises, regional pricing and multi-concept
+ * restaurant groups share sites. Recognized chains never reach this path; they use verified
+ * chain applicability instead.
  */
-export async function sameSiteMenuKey(website: string, exceptId: string): Promise<string | null> {
+export async function sameSiteMenuKey(place: {
+  id: string;
+  website?: string | null;
+  name: string;
+  lat: number;
+  lng: number;
+}): Promise<string | null> {
+  if (!place.website || !Number.isFinite(place.lat) || !Number.isFinite(place.lng)) return null;
+  const dLat = SAME_SITE_RADIUS_MILES / 69;
+  const dLng = dLat / Math.max(0.2, Math.cos((place.lat * Math.PI) / 180));
   const sql = await getSql();
-  const rows = await sql.query<{ id: string }>(
-    `select p.id from gsg_place p join gsg_menu m on m.place_id = p.id
+  const rows = await sql.query<{ id: string; name: string }>(
+    `select p.id, p.name from gsg_place p join gsg_menu m on m.place_id = p.id
       where p.place_json is not null and (p.place_json::jsonb ->> 'website') = $1 and p.id <> $2
+        and p.lat between $3 and $4 and p.lng between $5 and $6
         and m.evidence <> 'INSUFFICIENT' and m.expires_at > now()
-      order by m.researched_at desc limit 1`,
-    [website, exceptId],
+      order by m.researched_at desc limit 20`,
+    [
+      place.website,
+      place.id,
+      place.lat - dLat,
+      place.lat + dLat,
+      place.lng - dLng,
+      place.lng + dLng,
+    ],
   );
-  return rows[0]?.id ?? null;
+  const name = sameName(place.name);
+  return rows.find((row) => sameName(row.name) === name)?.id ?? null;
+}
+
+function sameName(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
 }

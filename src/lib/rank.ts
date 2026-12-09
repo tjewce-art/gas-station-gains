@@ -176,16 +176,41 @@ export function gsgScore(order: Order, lane: "lunch" | "quick" = "lunch", weight
   return scoreBreakdown(order, lane, weights).total;
 }
 
+/** Display cap per establishment (owner directive): recommend selectively from the complete menu. */
+export const MAX_RECOMMENDATIONS = 15;
+
+/**
+ * A substantial meal for the lane (the existing classifier plus protein): Lunch needs a main
+ * dish with at least 20 g protein, or 25 g for protein-rich salads, soups and the like the
+ * classifier does not name; Quick Stop accepts shakes and protein snacks from 12 g.
+ * Drinks, condiments and small sides fall below these lines.
+ */
+export function eligibleMeal(order: Order, lane: "lunch" | "quick" = "lunch") {
+  const food = totals(order);
+  if (!food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return false;
+  if (lane === "quick") return food.p >= 12;
+  return food.p >= 20 && (isPrimaryMeal(order.title) || food.p >= 25);
+}
+
+/**
+ * The restaurant-screen list: filter the complete saved menu (eligibility and the customer's
+ * preferences), rank it, then cap. Filtering before the cap means a stricter preference never
+ * loses qualifying meals that ranked below the first 15.
+ */
+export function topRecommendations(
+  menu: Order[],
+  keep: (order: Order) => boolean,
+  compare: (a: Order, b: Order) => number,
+): Order[] {
+  return menu.filter(keep).sort(compare).slice(0, MAX_RECOMMENDATIONS);
+}
+
 export function recommendMeals(orders: Order[], lane: "lunch" | "quick" = "lunch"): Order[] {
   const fed = orders.filter((order) => {
     const food = totals(order);
     return food.p > 0 && food.cal > 0;
   });
-  const eligible = fed.filter((order) => {
-    const protein = totals(order).p;
-    if (lane === "lunch") return isPrimaryMeal(order.title) && protein >= 20;
-    return protein >= 12;
-  });
+  const eligible = fed.filter((order) => eligibleMeal(order, lane));
   const pool = eligible.length
     ? eligible
     : fed.filter((order) => totals(order).p >= (lane === "lunch" ? 20 : 12));
@@ -196,7 +221,7 @@ export function recommendMeals(orders: Order[], lane: "lunch" | "quick" = "lunch
   const counts = new Map<string, number>();
   const best = ranked[0]?.score ?? 0;
   for (const row of ranked) {
-    if (picked.length >= 15) break;
+    if (picked.length >= MAX_RECOMMENDATIONS) break;
     if (picked.length >= 6 && row.score < best - 22) break;
     const key = proteinKey(row.order.title);
     const seen = counts.get(key) ?? 0;

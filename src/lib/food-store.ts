@@ -97,7 +97,7 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
 
 /** A fresh saved menu of another place whose own listed website is this place's website. */
 async function sameSiteMenu(place: DiscoveredPlace, key: string): Promise<MenuResearch | null> {
-  const other = place.website ? await sameSiteMenuKey(place.website, key) : null;
+  const other = await sameSiteMenuKey({ ...place, id: key });
   return other ? readMenu(other, false) : null;
 }
 
