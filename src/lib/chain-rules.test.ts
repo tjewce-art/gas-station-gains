@@ -207,3 +207,24 @@ test("TST-CHN-32 dayparts: store hours override chain hours, regular menu start,
   assert.equal(isAvailableNow({ ...base, servedNow: null }), true, "an all-day item with unknown hours is not limited");
   assert.equal(isAvailableNow({ ...base, servedNow: true, timeNote: "Breakfast, until 10:30 AM local time" }), true);
 });
+
+test("TST-CHN-34 the chain's published national serving schedule applies to every store; store hours win; qualified statements are ignored", async () => {
+  const { chainSchedule, mergeDayparts } = await import("./chain-rules.ts");
+  assert.deepEqual(chainSchedule("Breakfast is served until 10:30 a.m. every day. Lunch menu starts at 10:30 AM."), { breakfast: { start: null, end: "10:30" }, lunch: { start: "10:30", end: null } });
+  assert.deepEqual(chainSchedule("Breakfast served until 11 am at participating restaurants."), {}, "qualified: not a schedule");
+  assert.deepEqual(chainSchedule("Breakfast hours may vary. Breakfast served until 11 am at most locations."), {});
+  assert.deepEqual(mergeDayparts({ breakfast: { start: "06:00", end: "11:30" } }, { breakfast: { start: null, end: "10:30" }, lunch: { start: "10:30", end: null } }), { breakfast: { start: "06:00", end: "11:30" }, lunch: { start: "10:30", end: null } }, "store-specific hours take precedence per daypart");
+
+  const at = (h: number, m = 0) => Date.UTC(2026, 11, 9, h + 5, m); // New York, EST
+  const breakfast = rule({ daypart: { label: "breakfast", start: null, end: null } });
+  const served = (v: ChainVersionFacts, s: LocationFacts, when: number) => {
+    const d = decideItem(breakfast, v, s, when);
+    return d.status === "confirmed" ? d.servedNow : d.status;
+  };
+  assert.equal(served(version, store, at(9)), null, "no schedule anywhere: unknown, never assumed");
+  const national = { ...version, dayparts: { breakfast: { start: null, end: "10:30" } } };
+  assert.equal(served(national, store, at(9)), true, "the chain's national schedule applies");
+  assert.equal(served(national, store, at(11)), false);
+  const storeHours = { ...store, dayparts: { breakfast: { start: "05:00", end: "11:30" } } };
+  assert.equal(served(national, storeHours, at(11)), true, "the store's own hours win");
+});

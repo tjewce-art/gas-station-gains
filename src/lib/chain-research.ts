@@ -18,8 +18,8 @@
  * - Third-party nutrition (the chain listing) may fill gaps, labelled as its own
  *   source. It never decides whether an item is on the menu or applies here.
  */
-import { computeSupport, restrictionsFromText, stateCode, storeDayparts, type Capability, type ItemRule } from "./chain-rules.ts";
-import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordDayparts, recordSourceCheck, rememberLocation, retireInvalidCurrent, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
+import { chainSchedule, computeSupport, restrictionsFromText, stateCode, storeDayparts, type Capability, type ItemRule } from "./chain-rules.ts";
+import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordChainSchedule, recordDayparts, recordSourceCheck, rememberLocation, retireInvalidCurrent, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
 import { robotsAllow } from "./robots.ts";
@@ -326,6 +326,8 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   }
   const allText = (research.pages ?? []).map((p) => ({ url: p.url, text: pageText(p.text) }));
   const coverage = allText.map((p) => detectCoverage(p.text, p.url)).find(Boolean) ?? null;
+  // The chain's own national serving schedule (breakfast hours etc.), from pages already read (DEC-041).
+  const schedule = allText.map((p) => ({ url: p.url, dayparts: chainSchedule(p.text) })).find((x) => Object.keys(x.dayparts).length > 0);
   const result = await saveChainVersion(
     {
       slug,
@@ -339,6 +341,7 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
     },
     options.now,
   );
+  if (schedule) await recordChainSchedule(slug, schedule.dayparts, schedule.url);
   const qualified = coverage ? null : allText.map((p) => qualifiedCoverage(p.text)).find(Boolean);
   if (qualified) await openReview("qualified_coverage", { slug }, `Qualified coverage statement: "${qualified}"`, [sourceUrl]);
   return { status: "saved", result, sourceUrl, items: items.length, coverage: Boolean(coverage), research };

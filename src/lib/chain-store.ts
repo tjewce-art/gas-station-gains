@@ -420,6 +420,9 @@ export async function currentChainMenu(slug: string, now = Date.now()): Promise<
       },
       items: await loadItems(slug, row.version_id),
     };
+    const schedule = await sql.query<{ dayparts: unknown }>("select dayparts from gsg_chain_schedule where chain_slug = $1", [slug]);
+    const raw = schedule[0]?.dayparts;
+    if (raw) menu.version.dayparts = (typeof raw === "string" ? JSON.parse(raw) : raw) as StoreDayparts;
     // Corroboration from the chain's own store pages (DEC-031), computed once per cache period.
     const samples = await locationSamples(slug);
     if (samples.length > 0)
@@ -632,6 +635,18 @@ export async function recordDayparts(
      on conflict (place_id, chain_slug) do update set daypart_hours = excluded.daypart_hours, daypart_source_url = excluded.daypart_source_url`,
     [placeId, slug, JSON.stringify(dayparts), sourceUrl],
   );
+}
+
+/** Records the chain's own national serving schedule (DEC-041). An empty read removes nothing. */
+export async function recordChainSchedule(slug: string, dayparts: StoreDayparts, sourceUrl: string) {
+  if (Object.keys(dayparts).length === 0) return;
+  const sql = await getSql();
+  await sql.query(
+    `insert into gsg_chain_schedule (chain_slug, dayparts, source_url, recorded_at) values ($1, $2::jsonb, $3, now())
+     on conflict (chain_slug) do update set dayparts = excluded.dayparts, source_url = excluded.source_url, recorded_at = now()`,
+    [slug, JSON.stringify(dayparts), sourceUrl],
+  );
+  clearChainCache(slug);
 }
 
 // ---------------------------------------------------------------------------

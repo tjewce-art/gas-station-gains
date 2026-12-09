@@ -80,6 +80,8 @@ export type ChainVersionFacts = {
    * where official location menus agree that an item is offered. See computeSupport.
    */
   support?: Record<string, ItemSupport>;
+  /** The chain's own published national serving schedule (DEC-041). Store hours take precedence. */
+  dayparts?: StoreDayparts | null;
 };
 
 /** Agreement of official location menus about one item. */
@@ -293,6 +295,28 @@ export function effectiveDaypart(
     : undefined;
 }
 
+/** Store-stated hours win, per daypart; the chain's published schedule fills the rest (DEC-041). */
+export function mergeDayparts(
+  store: StoreDayparts | null | undefined,
+  chain: StoreDayparts | null | undefined,
+): StoreDayparts | null {
+  if (!chain) return store ?? null;
+  const out: StoreDayparts = { ...chain };
+  for (const [label, hours] of Object.entries(store ?? {}) as [keyof StoreDayparts, { start: string | null; end: string | null }][])
+    if (hours && (hours.start || hours.end)) out[label] = hours;
+  return out;
+}
+
+/**
+ * The chain's national serving schedule from its own pages. Sentences with a
+ * qualifier ("participating", "most", "may vary") are not a schedule and are ignored.
+ */
+export function chainSchedule(text: string): StoreDayparts {
+  const sentences = text.replace(/\s+/g, " ").split(/(?<=[.!?])\s+/);
+  const plain = sentences.filter((x) => !/participat|select (?:locations|restaurants|stores)|\bmost\b|\bsome\b|may vary|varies|vary by|check (?:your|with)/i.test(x));
+  return storeDayparts(plain.join(" "));
+}
+
 /** Serving hours a store page states ("Breakfast 5:00 AM - 10:30 AM", "Lunch menu starts at 10:30 AM"). */
 export function storeDayparts(text: string): StoreDayparts {
   const t = text.replace(/\s+/g, " ");
@@ -346,7 +370,7 @@ export function decideItem(
   if (rule.season && !inSeason(rule.season, now, location.timeZone))
     return { status: "not_offered", reason: "out_of_season" };
 
-  const daypart = effectiveDaypart(rule.daypart, location.dayparts);
+  const daypart = effectiveDaypart(rule.daypart, mergeDayparts(location.dayparts, version.dayparts));
   const confirmed = (
     method: "location_menu" | "location_exception" | "chain_coverage" | "corroborated" | "official_menu",
   ): ItemDecision => ({

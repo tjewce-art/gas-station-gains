@@ -318,3 +318,4 @@ Unit tests run on the PGLite fallback (`npm run test:gsg`), the same SQL as Neon
 | TST-SUP-02 | Two distinct reporters hide it for 7 days and open a review; repeats by one reporter do not extend it | FBK-01 | PASS 2026-12-09 |
 | TST-SUP-03 | Per-reporter daily cap and per-location cap stop mass hiding | FBK-01, SEC-04 | PASS 2026-12-09 |
 | TST-CHN-33 | Breakfast limit read from the item's own section, never from nearby navigation text | HRS-01, CHN-02 | PASS 2026-12-09 |
+| TST-CHN-34 | Chain's published national serving schedule applies to every store; store hours win per daypart; qualified statements ignored; no schedule means unknown | HRS-01 | PASS 2026-12-09 |
