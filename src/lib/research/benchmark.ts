@@ -220,7 +220,7 @@ export type EngineBenchmark = {
   ms: number;
   attempts: { url: string; outcome: string; status: number | null; ms: number; methods: Record<string, number>; valid: number; reason?: string; sample?: string[] }[];
   candidates: { url: string; kind: string; from: string; score: number }[];
-  sample: { name: string; nutrition: boolean; price: boolean; via: string }[];
+  sample: { name: string; nutrition: boolean; price: boolean; via: string; category?: string | null }[];
   diagnostics: unknown;
 };
 
