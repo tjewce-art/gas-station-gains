@@ -41,7 +41,7 @@ test("TST-DISC-12 a failing mirror falls through to the next; partial answers ar
       const u = String(url);
       calls.push(u);
       if (!u.includes("interpreter")) return new Response("[]", { status: 200 });
-      if (u.includes("overpass-api.de")) return new Response("busy", { status: 429 });
+      if (u.includes("private.coffee")) return new Response("busy", { status: 429 });
       const body = String(init?.body ?? "");
       if (body.includes("9656")) return new Response("busy", { status: 504 }); // outer ring never answers
       return answer([el(1, "Athena Diner", { amenity: "restaurant" })]);

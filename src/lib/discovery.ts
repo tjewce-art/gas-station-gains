@@ -187,9 +187,12 @@ function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
 export type MapTrace = { mirror: string; ring: number; outcome: string; ms: number }[];
 
 async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ elements: OsmElement[]; answered: boolean }> {
+  // Free public Overpass instances, most reliable first (measured from the beta 2026-12-09).
   const mirrors = [
-    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.osm.jp/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
   const ask = async (mirror: string) => {
