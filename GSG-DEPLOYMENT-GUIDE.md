@@ -64,7 +64,7 @@ Status: facts verified from the repository and GitHub commit statuses. Vercel da
    - discovery provider terms (DISC-12);
    - durable database (INF-01);
    - durable spend controls (FIN-03) before any paid provider is enabled.
-7. **Workers.** Not needed for the first beta; the fast lane runs in functions. Phase 5 adds an owner-approved worker host (see `GSG-ARCHITECTURE.md` §4).
+7. **Workers.** Not needed for the first beta; the fast lane runs in functions. Phase 5 adds an owner-approved worker host (see `archive/docs-2026-12-09/GSG-ARCHITECTURE.md` §4).
 
 ### Cost notes (unverified; pricing pages were not reachable from this session)
 - Vercel **Hobby is restricted to non-commercial use** under Vercel's terms. A commercial product likely needs **Pro** (per-member monthly fee).

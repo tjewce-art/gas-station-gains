@@ -1,5 +1,5 @@
 /**
- * Phase 1 integrity tests. IDs follow GSG-TEST-REGISTER.md (TST-INT-*, TST-SEC-05/06/08, TST-AI-02).
+ * Phase 1 integrity tests. IDs follow archive/docs-2026-12-09/GSG-TEST-REGISTER.md and GSG-DECISIONS-AND-TESTS.md (TST-INT-*, TST-SEC-05/06/08, TST-AI-02).
  * Offline: no network, no database required.
  */
 import assert from "node:assert/strict";
