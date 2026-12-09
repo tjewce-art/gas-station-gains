@@ -292,7 +292,8 @@ export function estimateDish(name: string): DishEstimate | null {
 }
 
 export function withNutrition(order: Order): Order {
-  if (order.nutritionStatus === "published" && order.lines.some((line) => line.p > 0 && line.cal > 0)) return order;
+  // Published nutrition is never replaced by an estimate; a value the source did not print stays unknown.
+  if (order.nutritionStatus === "published" && order.lines.some((line) => line.cal > 0)) return order;
   const estimate = estimateDish(`${order.title} ${order.lines.map((line) => line.detail ?? "").join(" ")}`);
   if (!estimate) return order;
   const line = order.lines[0];

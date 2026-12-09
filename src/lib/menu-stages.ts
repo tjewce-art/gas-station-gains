@@ -10,6 +10,7 @@
 import type { Evidence, IdentityMethod, Order } from "./order.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
 import { extractDishes, type FoundDish } from "./menu-extract.ts";
+import type { EngineItem } from "./research/engine/structured.ts";
 import { robotsAllow } from "./robots.ts";
 import { safeFetch, screenUrl } from "./safe-fetch.ts";
 import { deniedHost, discoverMenuUrls, isMarketplace, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
@@ -179,7 +180,29 @@ function resultFrom(best: Best, log: StageLog[]): StagedResult {
   };
 }
 
-type Branch = "website" | "search";
+/**
+ * Engine items into orders. Nutrition the establishment published stays published;
+ * a value it did not print is marked unknown, never zero. No price is invented.
+ */
+export function ordersFromEngine(items: EngineItem[], evidence: Evidence, identity: IdentityMethod, sourceUrl: string, retrievedAt = new Date().toISOString()): Order[] {
+  return items.map((item) => {
+    const [order] = toOrders([{ name: item.name, price: item.price, priceStatus: item.price == null ? "unavailable" : "listed", via: "structured" }], evidence, identity, sourceUrl, retrievedAt);
+    const line = { ...order.lines[0], ...(item.description ? { detail: item.description } : {}) };
+    const n = item.nutrition;
+    if (!n || n.cal == null) return { ...order, lines: [line] };
+    const unknown = (["cal", "p", "c", "f", "fiber"] as const).filter((k) => n[k] == null);
+    return {
+      ...order,
+      nutritionStatus: "published" as const,
+      lines: [{ ...line, cal: n.cal, p: n.p ?? 0, c: n.c ?? 0, f: n.f ?? 0, fiber: n.fiber ?? 0, basis: "menu" as const, unknown: unknown.length ? [...unknown] : undefined }],
+    };
+  });
+}
+
+type Branch = "website" | "engine" | "search";
+
+/** The engine shares the customer-facing research window (about 15 s); later finds continue in the background. */
+const ENGINE_BUDGET_MS = 12_000;
 
 /**
  * Runs the website branch and the search branch in parallel. `onFound` receives each
@@ -213,6 +236,43 @@ export async function researchStaged(
     return best ? resultFrom(best, log) : null;
   };
 
+  // The universal engine on the restaurant's own site (DEC-037): structured and embedded data,
+  // item pages, nutrition pages and PDFs, with shared per-site intelligence. Robots-respecting.
+  const engineBranch = async (): Promise<StagedResult | null> => {
+    if (!known) return null;
+    const { researchSite } = await import("./research/engine/pipeline.ts");
+    const { loadIntel, recordResearch, scopeFor } = await import("./research/engine/intel-store.ts");
+    const scope = scopeFor({ site: new URL(known).hostname });
+    const intel = await loadIntel(scope).catch(() => []);
+    const fetcher = async (url: string) => {
+      const t = Date.now();
+      try {
+        const res = await safeFetch(url, { timeoutMs: 6_000, maxBytes: 4_000_000 });
+        return { url: res.url, status: res.status, text: res.text, contentType: res.contentType, ms: Date.now() - t };
+      } catch {
+        return null;
+      }
+    };
+    const started = Date.now();
+    const research = await researchSite(known, { fetcher, intel, keepText: true, maxFetches: 8, timeBudgetMs: ENGINE_BUDGET_MS });
+    void recordResearch(scope, research).catch(() => undefined);
+    log.push({ stage: "engine", ms: Date.now() - started, ok: research.stages.validated, detail: `${research.items.length} items ${research.bestMethod ?? "none"} ${research.failure ?? ""}`.trim() });
+    if (!research.stages.validated || research.items.length === 0) return null;
+    const where = await placeWhere(place.lat, place.lng, place.detail);
+    const identityPlace = { ...place, town: where.town };
+    // Pages reached from the establishment's own listed website are tied to it when one of them names it.
+    const tied = (research.pages ?? []).map((p) => ({ url: p.url, identity: verifyIdentity(p.url, p.text, identityPlace, true) })).find((p) => p.identity);
+    if (!tied?.identity) {
+      log.push({ stage: "identity", ms: 0, ok: false, detail: `engine pages not tied to ${place.name}` });
+      return null;
+    }
+    const sourceUrl = research.menuSources[0] ?? tied.url;
+    const evidence = evidenceFor(sourceUrl, tied.identity);
+    const retrievedAt = new Date().toISOString();
+    const orders = ordersFromEngine(research.items, evidence, tied.identity, sourceUrl, retrievedAt);
+    return { evidence, orders, note: `${orders.length} items read from ${sourceUrl}.`, sourceUrl, log };
+  };
+
   const searchBranch = async (): Promise<StagedResult | null> => {
     const found = await discoverMenuUrls(place);
     log.push({ stage: "source-search", ms: 0, ok: found.urls.length > 0, detail: `status ${found.status} ${found.town || "no town"} urls ${found.urls.length}` });
@@ -235,7 +295,7 @@ export async function researchStaged(
   };
 
   const branches: [Branch, () => Promise<StagedResult | null>][] = [["search", searchBranch]];
-  if (known) branches.unshift(["website", siteBranch]);
+  if (known) branches.unshift(["website", siteBranch], ["engine", engineBranch]);
   for (const [branch] of branches) onStart?.(branch);
   await Promise.all(branches.map(([branch, job]) => run(branch, job)));
 
