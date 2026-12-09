@@ -203,6 +203,7 @@ type Branch = "website" | "engine";
 
 /** The engine shares the customer-facing research window (about 15 s); later finds continue in the background. */
 const ENGINE_BUDGET_MS = 12_000;
+const OWN_SITE_GUESS_MS = 4_000;
 
 /**
  * Runs the website branch and the search branch in parallel. `onFound` receives each
@@ -292,8 +293,9 @@ export async function researchStaged(
     const spot = place.brandWikidata || place.phone || /^\d/.test(place.detail) ? null : await placeAddress(place.lat, place.lng);
     const where = spot ? { town: spot.town } : await placeWhere(place.lat, place.lng, place.detail);
     const road = spot?.road ?? undefined;
+    // Each guessed domain gets at most 4 s; the whole search stays inside the first-results window.
     const found = await findOwnSite({ ...place, town: where.town, road }, async (url) => {
-      const page = await fetchPage(url, false, log);
+      const page = await Promise.race([fetchPage(url, false, log), new Promise<null>((resolve) => setTimeout(() => resolve(null), OWN_SITE_GUESS_MS))]);
       return page?.html ? { url: page.url, html: page.html } : null;
     });
     log.push({ stage: "own-site", ms: Date.now() - started, ok: Boolean(found.url), detail: found.url ? `${found.how} ${found.url}` : `none (tried ${found.tried.length})` });
