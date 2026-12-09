@@ -78,12 +78,12 @@ async function call(service, path, init = {}) {
 }
 
 async function vercelContext() {
-  const teams = await call("vercel", "/v2/teams").catch((e) => fail(`Vercel token rejected (${e.message}). Create a token with access to the "${TEAM}" team.`));
-  const team = teams.teams?.find((/** @type {any} */ t) => t.slug === TEAM) ?? teams.teams?.[0];
-  if (!team) fail("The Vercel token sees no team.");
-  const q = { teamId: team.id };
-  const project = await call("vercel", `/v9/projects/${PROJECT}`, { query: q }).catch((e) => fail(`Project ${PROJECT} not found: ${e.message}`));
-  return { team, project, q };
+  // Team-scoped tokens may not list teams; address the team by its slug instead.
+  const q = { slug: TEAM };
+  const project = await call("vercel", `/v9/projects/${PROJECT}`, { query: q }).catch((e) =>
+    fail(`Vercel token cannot read project ${PROJECT} in team "${TEAM}" (${e.message}). Create a token scoped to that team.`),
+  );
+  return { team: { slug: TEAM }, project, q };
 }
 
 /** @param {any} project */
@@ -94,11 +94,23 @@ function protectionState(project) {
 }
 
 async function neonContext() {
-  const list = await call("neon", "/projects").catch((e) => fail(`Neon API key rejected (${e.message}).`));
+  // Neon accounts are organization-based: projects are listed and created per org.
+  const orgs = await call("neon", "/users/me/organizations").catch((e) => fail(`Neon API key rejected (${e.message}).`));
+  const org = (orgs.organizations ?? []).find((/** @type {any} */ o) => o.id === process.env.NEON_ORG_ID) ?? (orgs.organizations ?? [])[0];
+  if (!org) fail("The Neon key sees no organization.");
+  const list = await call("neon", "/projects", { query: { org_id: org.id } });
   const projects = list.projects ?? [];
   const wanted = process.env.NEON_PROJECT_ID;
   const project = wanted ? projects.find((/** @type {any} */ p) => p.id === wanted) : projects.length === 1 ? projects[0] : null;
-  if (!project) fail(projects.length ? `Several Neon projects (${projects.map((/** @type {any} */ p) => `${p.name}=${p.id}`).join(", ")}): set NEON_PROJECT_ID.` : "The Neon key sees no project.");
+  if (!project && projects.length === 0) {
+    // No database exists yet (the Vercel project had no DATABASE_URL): a free
+    // Neon project is created for the beta alone. Nothing else can be affected.
+    if (!APPLY) return { project: null, branches: [], primary: null, beta: null };
+    const created = await call("neon", "/projects", { method: "POST", body: { project: { name: "gas-station-gains-beta", pg_version: 16, org_id: org.id } } });
+    say(`✓ Neon project "${created.project.name}" created (free plan) for the beta`);
+    return neonContext();
+  }
+  if (!project) fail(`Several Neon projects (${projects.map((/** @type {any} */ p) => `${p.name}=${p.id}`).join(", ")}): set NEON_PROJECT_ID.`);
   const { branches } = await call("neon", `/projects/${project.id}/branches`);
   const primary = branches.find((/** @type {any} */ b) => b.default) ?? branches.find((/** @type {any} */ b) => b.primary);
   const beta = branches.find((/** @type {any} */ b) => b.name === NEON_BRANCH);
@@ -201,13 +213,14 @@ async function main() {
   const have = (/** @type {string} */ key) => Boolean(betaScoped(rows, key));
   for (const key of ["DATABASE_URL", "GSG_DB_ISOLATED", "GSG_ADMIN_TOKEN"]) say(`  ${key} for Preview/${BRANCH}: ${have(key) ? "set" : "missing"}`);
 
-  const neon = await neonContext();
-  say(`Neon: project ${neon.project.name}, default branch ${neon.primary?.name ?? "?"}, beta branch ${neon.beta ? "exists" : "missing"}`);
+  let neon = await neonContext();
+  say(neon.project ? `Neon: project ${neon.project.name}, default branch ${neon.primary?.name ?? "?"}, beta branch ${neon.beta ? "exists" : "missing"}` : "Neon: no project yet");
 
   if (!APPLY) {
     say("\nPlan (run with --apply to do it):");
     if (!protection) say("  - turn on Vercel Authentication for Preview deployments");
-    if (!neon.beta) say(`  - create Neon branch "${NEON_BRANCH}" from ${neon.primary?.name}`);
+    if (!neon.project) say('  - create a free Neon project "gas-station-gains-beta" for the beta');
+    if (!neon.beta) say(`  - create Neon branch "${NEON_BRANCH}" from ${neon.primary?.name ?? "the new project's main branch"}`);
     say(`  - set DATABASE_URL and GSG_DB_ISOLATED=1 for Preview/${BRANCH} only`);
     if (!have("GSG_ADMIN_TOKEN")) say(`  - create GSG_ADMIN_TOKEN for Preview/${BRANCH} (readable by the owner in Vercel)`);
     say("  - redeploy the beta and verify isolation and migrations from the build log");
@@ -219,6 +232,7 @@ async function main() {
     say("✓ Vercel Authentication on for Preview deployments");
   }
 
+  if (!neon.project) neon = await neonContext();
   let beta = neon.beta;
   if (!beta) {
     if (!neon.primary) fail("Neon default branch not found.");
@@ -249,7 +263,7 @@ async function main() {
   const redeploy = await call("vercel", "/v13/deployments", {
     method: "POST",
     query: { ...vc.q, forceNew: "1" },
-    body: { name: vc.project.name, deploymentId: latest.uid, target: "preview", meta: { action: "redeploy" } },
+    body: { name: vc.project.name, deploymentId: latest.uid, meta: { action: "redeploy" } },
   });
   say(`… redeploying (${redeploy.id})`);
   const done = await waitReady(vc, redeploy.id);
