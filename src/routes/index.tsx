@@ -1103,7 +1103,7 @@ function NearList({
     // Only meals confirmed for this location count as "with meals" (DEC-025).
     const orders = (menus[row.place.id]?.orders ?? []).filter(isAvailableNow);
     if (orders.length === 0) return false;
-    if (!limited) return true;
+    // A meal counts only with known protein and calories: fitsProfile requires them even with no limits set (NUT-03).
     return orders.some((order) => fitsProfile(order, profile));
   });
   const ready = withFood;
