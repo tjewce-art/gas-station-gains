@@ -10,6 +10,7 @@
 import type { Evidence, IdentityMethod, Order } from "./order.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
 import { extractDishes, type FoundDish } from "./menu-extract.ts";
+import { robotsAllow } from "./robots.ts";
 import { safeFetch, screenUrl } from "./safe-fetch.ts";
 import { deniedHost, discoverMenuUrls, isMarketplace, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
 
@@ -54,6 +55,11 @@ function pdfToText(raw: string) {
 async function fetchPage(url: string, linkedFromOfficial: boolean, log: StageLog[]): Promise<Page | null> {
   const started = Date.now();
   try {
+    const allowed = await robotsAllow(url, (u) => safeFetch(u, { timeoutMs: 4000, accept: "text/plain,*/*;q=0.1" }).catch(() => null));
+    if (!allowed) {
+      log.push({ stage: "fetch", ms: Date.now() - started, ok: false, detail: `${url} disallowed by robots.txt (not read)` });
+      return null;
+    }
     const response = await safeFetch(url);
     const isPdf = /pdf/i.test(response.contentType) || /\.pdf(\?|$)/i.test(response.url);
     const html = response.ok ? (isPdf ? pdfToText(response.text) : response.text) : "";

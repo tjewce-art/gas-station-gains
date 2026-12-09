@@ -284,7 +284,7 @@ export async function kickResearch(place: DiscoveredPlace, options: { clientKey?
       .catch(() => undefined);
     const served = await serveChainMenu(place).catch(() => null);
     if (served && served.orders.length > 0) {
-      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, unconfirmed: served.unconfirmed });
+      recordMetric("menu_chain_served_ms", Date.now() - started, { confirmed: served.confirmed, inferred: served.inferred, unconfirmed: served.unconfirmed });
       const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
       const note = served.confirmed
         ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`

@@ -924,7 +924,10 @@ function Home() {
           )}
         </>
       )}
-      <p className="mt-10 text-center text-xs text-muted" data-testid="build-id">
+      <div className="mt-10">
+        <ReportProblem />
+      </div>
+      <p className="mt-4 text-center text-xs text-muted" data-testid="build-id">
         Build {__GSG_BUILD__} · {__GSG_ENV__}
       </p>
     </main>
@@ -1372,6 +1375,7 @@ function PlaceView({
           <OrderCard key={order.id} order={order} bestBuy={perGram(order) != null && perGram(order) === bestBuy} lane={lane} goals={goals} saved={savedMeals.includes(order.id)} onSave={() => onSave(order.id)} />
         ))}
         <OtherTimesMenu orders={orders} />
+        <ReportProblem placeName={name} itemTitles={orders.map((order) => order.title)} />
       </div>
       {phone ? (
         <a
@@ -1383,6 +1387,81 @@ function PlaceView({
         </a>
       ) : null}
     </div>
+  );
+}
+
+const REPORT_KINDS: { id: string; label: string }[] = [
+  { id: "unavailable_item", label: "An item is not sold here" },
+  { id: "missing_item", label: "An item is missing" },
+  { id: "wrong_price", label: "Wrong price" },
+  { id: "wrong_nutrition", label: "Wrong nutrition" },
+  { id: "wrong_hours", label: "Wrong hours" },
+  { id: "closed", label: "This place is closed" },
+  { id: "wrong_place_info", label: "Wrong place details" },
+  { id: "app_problem", label: "The app did something wrong" },
+  { id: "other", label: "Something else" },
+];
+
+/**
+ * Report a problem (OC-7 §20). Reports go to a moderation list; they never change
+ * menus or nutrition by themselves. No account, location or contact details are sent.
+ */
+function ReportProblem({ placeName, itemTitles = [] }: { placeName?: string; itemTitles?: string[] }) {
+  const [kind, setKind] = useState(placeName ? "unavailable_item" : "app_problem");
+  const [item, setItem] = useState("");
+  const [message, setMessage] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  async function send() {
+    setState("sending");
+    try {
+      const response = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, placeName, itemTitle: item || undefined, message: message || undefined }),
+      });
+      setState(response.ok ? "sent" : "failed");
+    } catch {
+      setState("failed");
+    }
+  }
+  if (state === "sent") return <p className="text-sm text-muted" data-testid="report-sent">Thanks. Your report was saved for review.</p>;
+  return (
+    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="report-problem">
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">{placeName ? "Report a problem with this place" : "Report a problem"}</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <label className="text-xs text-muted">
+          What is wrong?
+          <select className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg" value={kind} onChange={(e) => setKind(e.target.value)}>
+            {REPORT_KINDS.filter((k) => placeName || ["app_problem", "other"].includes(k.id)).map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {itemTitles.length > 0 ? (
+          <label className="text-xs text-muted">
+            Item (optional)
+            <select className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg" value={item} onChange={(e) => setItem(e.target.value)}>
+              <option value="">None</option>
+              {itemTitles.slice(0, 40).map((title) => (
+                <option key={title} value={title}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="text-xs text-muted">
+          Details (optional)
+          <textarea className="mt-1 block w-full rounded-xl bg-[#1c231e] p-3 text-sm text-fg" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
+        </label>
+        <button type="button" className="min-h-11 rounded-xl bg-accent px-4 text-sm font-bold text-accent-ink disabled:opacity-60" disabled={state === "sending"} onClick={() => void send()}>
+          {state === "sending" ? "Sending…" : "Send report"}
+        </button>
+        {state === "failed" ? <p className="text-xs text-[#ffb547]">The report could not be sent. Try again in a minute.</p> : null}
+      </div>
+    </details>
   );
 }
 

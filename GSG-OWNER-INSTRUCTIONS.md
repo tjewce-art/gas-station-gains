@@ -34,7 +34,11 @@ select evidence, count(*) from gsg_menu group by evidence order by 2 desc;
 
 **From now on (DEC-024):** the development code ignores `DATABASE_URL` in Preview and development unless you deliberately set `GSG_DB_ISOLATED=1` for a separate beta database. A database labelled "production" is refused by any non-production deployment even if that flag is set by mistake. Once the new code reaches production (after an approved merge), production labels its own database automatically.
 
-## 0b. Hosted beta on your phone (OC-4 §6)
+## 0b. Private beta on your phone (OC-4 §6, OC-7 §12–§14)
+
+**Short version (about 20 minutes, no purchase):** Step 0 (keep the beta private), Step 4 (its own database), Step 4b (admin key), then Steps 5–10 on your phone. The beta is the Vercel **Preview** of branch `ccr-c2cf8bab-xqfpb2`. Its stable address is usually `https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app` (Vercel → project → **Deployments** → latest Preview → **Domains** shows the exact one; *unverified* from engineering's session, which cannot reach vercel.app).
+
+**Step 0: keep the beta private.** Vercel → project **gas-station-gains** → **Settings** → **Deployment Protection** → **Vercel Authentication** on, for Preview deployments ("Standard Protection"). Anyone opening the beta must then sign in to Vercel with an account on your team. This is included in Vercel's free plan (*verify on your plan's page*). On your phone, sign in to Vercel once in the same browser.
 
 Engineering cannot open Vercel or the data providers from its session, so every live result below is yours to observe. Nothing here costs money unless your Neon or Vercel plan says otherwise (check before creating anything; prices *unverified*). Do not change Production.
 
@@ -60,18 +64,31 @@ Engineering cannot open Vercel or the data providers from its session, so every 
 4. Vercel → **Deployments** → the latest Preview → **⋯** → **Redeploy**. The build applies migrations to the branch only.
 5. Repeat Step 3. You should see `"source": "neon"` and `"label": "copy-of-production"` (a branch copied from production) or `"preview"`. A production database is refused automatically even if a variable is set by mistake.
 
+**Step 4b: admin key for reports.** Create a random key of at least 24 characters (for example from a password manager). Vercel → **Settings** → **Environment Variables** → add `GSG_ADMIN_TOKEN` = that key, environment **Preview only**. Redeploy. Keep the key private; anyone with it can read the timing report, feedback list, review queue and run the benchmark (it cannot change menus). If you share a link containing it, replace the key afterwards.
+
 **Step 5: test live discovery.** On your phone, allow location (or type a town or ZIP). Places should list within a few seconds. Try **Quick stop** and **Lunch**. Write down anything that is missing, wrong or slow.
 
 **Step 6: test actual menus.** Open several places, including a national chain and a local independent restaurant. What you should see:
 - Meals only with a source link; nothing invented.
 - "Searching this menu", "Checking this restaurant's menu" or "Still reading this restaurant's menu in the background" only while research is really running; "Queued for research" when it is waiting in the queue. Anything else means the menu is not being researched right now, and the app says so.
-- A chain whose menu is not confirmed for that location says **"Chain menu found, not confirmed here"**, and those meals are not counted or ranked.
+- A chain whose menu is not yet verified for that location says **"Chain menu found, checking this location"** and shows no meals from it (OC-6 §2). Meals inferred from other stores are not shown either (OC-7 §16).
+- Breakfast items after breakfast hours appear only under **Served at other times**.
+- To report anything wrong, open the place and use **Report a problem with this place** at the bottom (or **Report a problem** at the bottom of the home screen). Reports are saved for review and never change a menu by themselves.
 
 **Step 7: measure real phone timing.** Just use the app for a while. Your phone reports anonymous timings (no location, no place names). Then open, on any device:
-`<preview address>/api/timing/report?device=mobile&format=text`
+`<preview address>/api/timing/report?device=mobile&format=text&key=<your admin key>` (without the key it answers "not found")
 Add `&build=xxxxxxx` (the footer's build) to see only the current build. Read `first_useful_ms` (search to first confirmed recommendation) and `complete_ms` (search to all menus settled): **n** is the number of samples, then p50, p95 and p99 in milliseconds. Figures with a small n are not evidence yet. Optional, from a computer with Node: `node scripts/measure/beta-timing.mjs --base <preview address> --runs 3 --concurrency 4` runs emulated phones in parallel. Those runs are labelled `synthetic` and never mixed with your phone's figures. If Vercel asks for a login, it needs a **Protection Bypass for Automation** token (Vercel → Settings → Deployment Protection), passed as `--bypass <token>`; keep the token out of the repository.
 
 **Step 8 (optional): background research.** Queued menus are researched whenever someone has the app open. To keep the queue moving when nobody does, add `GSG_DRAIN_SECRET` (a random string of at least 24 characters) to **Preview** only and ask engineering to set up a scheduler that calls `/api/research/drain`. A free external scheduler is a new third-party service: your decision.
+
+**Step 8b: real-world chain benchmark (OC-7 §14).** Engineering's session cannot reach chain websites; the beta can. Open each of these on any device (about 30–60 s each):
+- `<preview address>/api/admin/benchmark?key=<key>&offset=0&limit=6`
+- then `offset=6`, `12`, `18`, `24`, `30` (the reply's `"next"` gives the next offset; `null` when done).
+Each reply shows, per chain, whether its official menu could be read, with nutrition, whether it needs a browser, is blocked, or its robots.txt disallows reading. Results are also saved in the beta database. Copy the replies (or just tell engineering the run time shown as `"run"`) and paste them here.
+
+**Step 8c: independent restaurant benchmark.** At a place you know, open `<preview address>/api/admin/benchmark?key=<key>&kind=independent&lat=<lat>&lng=<lng>&n=5` (latitude and longitude from your map app, e.g. 40.71 and -74.01). It researches up to 5 nearby independent restaurants and reports what was found. Do not use your home coordinates if you would rather keep them out of the results; any public spot nearby works.
+
+**Step 8d: what people reported.** `<preview address>/api/admin/feedback?key=<key>` lists beta reports; `/api/admin/review?key=<key>` lists the chain evidence exceptions waiting for review.
 
 **Step 9: report defects.** For each problem, send engineering:
 - the **Build** text from the footer and the time;

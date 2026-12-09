@@ -10,14 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTimingRouteImport } from './routes/api/timing'
+import { Route as ApiAdminBenchmarkRouteImport } from './routes/api/admin.benchmark'
+import { Route as ApiAdminFeedbackRouteImport } from './routes/api/admin.feedback'
+import { Route as ApiAdminReviewRouteImport } from './routes/api/admin.review'
 import { Route as ApiResearchDrainRouteImport } from './routes/api/research/drain'
 import { Route as ApiTimingReportRouteImport } from './routes/api/timing.report'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFeedbackRoute = ApiFeedbackRouteImport.update({
+  id: '/api/feedback',
+  path: '/api/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
@@ -28,6 +37,21 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiTimingRoute = ApiTimingRouteImport.update({
   id: '/api/timing',
   path: '/api/timing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminBenchmarkRoute = ApiAdminBenchmarkRouteImport.update({
+  id: '/api/admin/benchmark',
+  path: '/api/admin/benchmark',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminFeedbackRoute = ApiAdminFeedbackRouteImport.update({
+  id: '/api/admin/feedback',
+  path: '/api/admin/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminReviewRoute = ApiAdminReviewRouteImport.update({
+  id: '/api/admin/review',
+  path: '/api/admin/review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiResearchDrainRoute = ApiResearchDrainRouteImport.update({
@@ -43,23 +67,35 @@ const ApiTimingReportRoute = ApiTimingReportRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/feedback': typeof ApiFeedbackRoute
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/research/drain': typeof ApiResearchDrainRoute
   '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/feedback': typeof ApiFeedbackRoute
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/research/drain': typeof ApiResearchDrainRoute
   '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/feedback': typeof ApiFeedbackRoute
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/research/drain': typeof ApiResearchDrainRoute
   '/api/timing/report': typeof ApiTimingReportRoute
 }
@@ -67,30 +103,46 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/feedback'
     | '/api/health'
     | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
     | '/api/research/drain'
     | '/api/timing/report'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/feedback'
     | '/api/health'
     | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
     | '/api/research/drain'
     | '/api/timing/report'
   id:
     | '__root__'
     | '/'
+    | '/api/feedback'
     | '/api/health'
     | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
     | '/api/research/drain'
     | '/api/timing/report'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiFeedbackRoute: typeof ApiFeedbackRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiTimingRoute: typeof ApiTimingRouteWithChildren
+  ApiAdminBenchmarkRoute: typeof ApiAdminBenchmarkRoute
+  ApiAdminFeedbackRoute: typeof ApiAdminFeedbackRoute
+  ApiAdminReviewRoute: typeof ApiAdminReviewRoute
   ApiResearchDrainRoute: typeof ApiResearchDrainRoute
 }
 
@@ -101,6 +153,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/feedback': {
+      id: '/api/feedback'
+      path: '/api/feedback'
+      fullPath: '/api/feedback'
+      preLoaderRoute: typeof ApiFeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/health': {
@@ -115,6 +174,27 @@ declare module '@tanstack/react-router' {
       path: '/api/timing'
       fullPath: '/api/timing'
       preLoaderRoute: typeof ApiTimingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/benchmark': {
+      id: '/api/admin/benchmark'
+      path: '/api/admin/benchmark'
+      fullPath: '/api/admin/benchmark'
+      preLoaderRoute: typeof ApiAdminBenchmarkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/feedback': {
+      id: '/api/admin/feedback'
+      path: '/api/admin/feedback'
+      fullPath: '/api/admin/feedback'
+      preLoaderRoute: typeof ApiAdminFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/review': {
+      id: '/api/admin/review'
+      path: '/api/admin/review'
+      fullPath: '/api/admin/review'
+      preLoaderRoute: typeof ApiAdminReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/research/drain': {
@@ -148,8 +228,12 @@ const ApiTimingRouteWithChildren = ApiTimingRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiFeedbackRoute: ApiFeedbackRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiTimingRoute: ApiTimingRouteWithChildren,
+  ApiAdminBenchmarkRoute: ApiAdminBenchmarkRoute,
+  ApiAdminFeedbackRoute: ApiAdminFeedbackRoute,
+  ApiAdminReviewRoute: ApiAdminReviewRoute,
   ApiResearchDrainRoute: ApiResearchDrainRoute,
 }
 export const routeTree = rootRouteImport

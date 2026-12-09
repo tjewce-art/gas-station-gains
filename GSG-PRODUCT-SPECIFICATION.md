@@ -2,11 +2,20 @@
 
 Status: living document. Requirement IDs refer to `GSG-REQUIREMENTS-REGISTER.md`. Source: directive §3–§10, §21–§34; OC-3 §3. Vision (OC-3): GSG is intended to become a substantial nationwide commercial software business, not merely a restaurant recommendation application; the customer app stays exceptionally simple.
 
+## 0. Positioning (OC-7, DEC-033; supersedes earlier audience wording)
+- **What GSG is:** a personalized food discovery, nutritional intelligence and healthy-lifestyle platform. It answers: *what can I eat right now that I will enjoy and that fits my goals, preferences, budget and circumstances?*
+- **Not exclusively** a gas station, truck driver, tradesperson, bodybuilding, weight-loss, meal-prep, food-diary or restaurant-directory app. "Gas station" is the brand idea (better choices even where options are usually poor), not a limit.
+- **Audience:** anyone pursuing healthier eating, fitness or better everyday food choices: people building muscle, losing, maintaining or gaining weight, beginners, athletes, busy professionals, parents and families, students, travelers, drivers and tradespeople (valued segments, not the defining audience). No occupation, transport mode, gender or fitness identity is assumed.
+- **Philosophy:** sustainable, enjoyable eating. No food is "bad" or "forbidden"; strengths, weaknesses and trade-offs are explained objectively against the customer's own goals. Popular foods (burgers, pizza, burritos, pasta) are evaluated on their evidence, never excluded by category.
+- **Differentiation:** food choices organized by personal goals and nutrition (protein, protein efficiency, calories, balance, quality, budget, time, taste, verified availability); meal-first as well as restaurant-first discovery; usable at home, work, the gym, a friend's place or on the road. GSG does not assume the customer is travelling or visiting in person.
+- **Brand:** logo, design system and "GAINS ON THE MOVE" unchanged; must not look designed only for male bodybuilders, drivers or tradespeople. Candidate messages (not approved): "Eat what you love. Stay on track."; "Better food choices. Wherever life takes you."; "Your goals. Your food. Your lifestyle."; "Find your fuel."
+- **Usage contexts to support** (register CTX-01; evaluate, do not delay the beta): breakfast, lunch, dinner, snacks, late night; takeout, dine-in, delivery-compatible; convenience stores, fast food, fast casual, coffee, smoothie/shake shops, delis, diners, pizzerias, casual, grocery prepared foods; pre/post-workout, family and social meals. Quick Stops and Lunch stay; a universal meal-discovery mode is to be evaluated for usability before any navigation change.
+
 ## 1. Product
-**Gas Station Gains**, "GAINS ON THE MOVE". A mobile-first web app that finds the best **real**, evidence-backed high-protein meals near the customer, anywhere in the United States, within their budget and available time.
+**Gas Station Gains**, "GAINS ON THE MOVE". A mobile-first web app that finds the best **real**, evidence-backed meals for each customer's goals, near them or near any place they choose, anywhere in the United States, within their budget and available time. Protein efficiency is a signature measure, never one that overrides the customer's mission (OC-7 §8).
 
 ## 2. Customers and use
-- **Who:** drivers, tradespeople, commuters, athletes and travelers who eat on the road.
+- **Who:** see §0. Drivers, tradespeople, commuters and travelers remain supported segments.
 - **Core loop:** open the app; location (GPS, ZIP or town); choose Quick Stops or Lunch; mission, budget and time; **Find My Fuel**; see ranked establishments with qualifying meals; call, get directions or order.
 
 ## 3. Primary interface (UX-01)

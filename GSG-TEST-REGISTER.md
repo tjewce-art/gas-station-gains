@@ -221,6 +221,13 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-CHN-28 | Corroboration: agreeing official store menus confirm items nationally (≥5 stores, ≥3 states, all agree) or per state (≥3 agree); one absence blocks; stale pages ignored; restrictions kept | CHN-09 | PASS 2026-12-09 |
 | TST-CHN-29 | Official store pages (fixture) read autonomously: identity, state, positive-only capabilities, per-store items; an unread store confirmed by corroboration; mixed availability queued for review; resolution constraint; revalidation history | CHN-09, CHN-10, EVD-07 | PASS 2026-12-09 (fixture fetcher) |
 | TST-CHN-30 | A store page mostly off the chain menu is queued for review | CHN-10 | PASS 2026-12-09 |
+| TST-CHN-31 | Corroborated items are "inferred": retained, counted as inferred, withheld from customers (OC-7 §16) | CHN-09 | PASS 2026-12-09 (in TST-CHN-29) |
+| TST-SEC-ROB-01 | robots.txt: own-agent group, longest match, Allow ties, wildcard/anchor, 403 = disallow all, 404 = allow | SEC-ROB-01 | PASS 2026-12-09 |
+| TST-BEN-01 | Page analysis: structured menu/nutrition data, PDFs, nutrition links, app-shell detection | BEN-01 | PASS 2026-12-09 |
+| TST-BEN-02 | Benchmark obeys robots.txt (disallowed /menu never fetched) | BEN-01, SEC-ROB-01 | PASS 2026-12-09 |
+| TST-BEN-03 | Benchmark verdicts and summary; ≥30 chains listed | BEN-01 | PASS 2026-12-09 |
+| TST-FBK-01 | Local production build: report and admin endpoints 404 without the admin token, 200 with it; feedback stored; bad kind 400; 11th report in a minute 429; benchmark answers with honest "unreachable" when the network is blocked | FBK-01, BEN-01, PERF-26 | PASS 2026-12-09 (manual, `vite preview`) |
+| TST-BEN-LIVE | Chain and independent benchmarks run on the beta | BEN-01, BEN-02 | NOT RUN (needs the beta; owner steps 0b/8b–8c) |
 
 ## 11. Durable research queue and honest research status (OC-4 §4–§5; DEC-026)
 

@@ -32,7 +32,10 @@ export type ChainServe = {
   sourceUrl: string;
   /** Confirmed items first (in menu order), then unconfirmed chain intelligence. */
   orders: Order[];
+  /** Directly verified for this store (its own page, a recorded exception, or the chain's own coverage statement). */
   confirmed: number;
+  /** Inferred from sampled stores (corroboration). Retained internally, not shown as verified. */
+  inferred: number;
   unconfirmed: number;
   notOffered: number;
   reasons: Record<string, number>;
@@ -146,7 +149,9 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
       ...base(item.order),
       scope: scopeText(menu, decision, item.rule.scope.kind === "regional" ? `Regional item (${item.rule.scope.region})` : undefined, item.rule.itemKey),
       ...(decision.method === "location_menu" ? { identity: "official-domain" as const } : {}),
-      locationCheck: "confirmed",
+      // Corroboration from sampled stores is inference, not direct verification (OC-7 §16, DEC-034).
+      locationCheck: decision.method === "corroborated" ? "inferred" : "confirmed",
+      ...(decision.method === "corroborated" ? { locationNote: "Inferred from other stores of this chain; not verified for this store." } : {}),
       servedNow: decision.servedNow,
       ...(decision.timeNote ? { timeNote: decision.timeNote } : {}),
       ...(decision.priceVaries ? { priceNote: "Prices vary by location", priceStatus: item.order.price == null ? "unavailable" : "listed" } : {}),
@@ -166,7 +171,8 @@ export async function serveChainMenu(place: ServePlace, options: ServeOptions = 
     versionId: menu.version.versionId,
     sourceUrl: menu.version.sourceUrl,
     orders,
-    confirmed: out.confirmed.length,
+    confirmed: out.confirmed.filter((c) => c.decision.method !== "corroborated").length,
+    inferred: out.confirmed.filter((c) => c.decision.method === "corroborated").length,
     unconfirmed: out.unconfirmed.length,
     notOffered: out.notOffered,
     reasons: out.reasons,

@@ -22,6 +22,7 @@ import { computeSupport, restrictionsFromText, stateCode, type Capability, type 
 import { currentChainMenu, locationSamples, openReview, recordCapabilities, recordSourceCheck, rememberLocation, saveChainVersion, saveLocationMenu, sha256Hex, type ChainCoverage, type ChainItem, type SaveVersionResult } from "./chain-store.ts";
 import { chainKind, officialDomains, onOfficialDomain } from "./chains.ts";
 import { dishName, extractDishes, pageText } from "./menu-extract.ts";
+import { robotsAllow } from "./robots.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
@@ -227,6 +228,10 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   const fetcher = options.fetcher ?? defaultFetcher;
   const retrievedAt = new Date(options.now ?? Date.now()).toISOString();
   for (const url of candidates) {
+    if (!(await robotsAllow(url, fetcher, options.now))) {
+      await recordSourceCheck(`chain:${slug}`, url, null, "failed", "disallowed by robots.txt").catch(() => undefined);
+      continue;
+    }
     const page = await fetcher(url);
     if (!page || page.status >= 400 || !page.text) continue;
     // The final URL after redirects must still be the chain's own domain.
@@ -289,13 +294,17 @@ export function storeState(text: string) {
 }
 
 export type StoreResearchResult =
-  | { status: "not_store_page" | "fetch_failed" | "off_domain" | "no_chain_menu" }
+  | { status: "not_store_page" | "fetch_failed" | "off_domain" | "no_chain_menu" | "robots_disallowed" }
   | { status: "identity_only" | "saved"; matched: number; unmatched: number; capabilities: Capability[]; state: string | null; reviews: number };
 
 /** Reads one store's own official page; stores identity, state, capabilities and (when it is a menu) its items. */
 export async function researchStorePage(slug: string, place: { id: string; website?: string }, options: { fetcher?: Fetcher; now?: number } = {}): Promise<StoreResearchResult> {
   if (!isStorePage(slug, place.website)) return { status: "not_store_page" };
   const fetcher = options.fetcher ?? defaultFetcher;
+  if (!(await robotsAllow(place.website as string, fetcher, options.now))) {
+    await recordSourceCheck(`store:${slug}:${place.id}`, place.website as string, null, "failed", "disallowed by robots.txt").catch(() => undefined);
+    return { status: "robots_disallowed" };
+  }
   const page = await fetcher(place.website as string);
   if (!page || page.status >= 400 || !page.text) {
     await recordSourceCheck(`store:${slug}:${place.id}`, place.website as string, null, "failed").catch(() => undefined);

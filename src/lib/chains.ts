@@ -58,6 +58,10 @@ const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind
   { slug: "quiktrip", test: /quik\s*trip|quiktrip/, domains: ["quiktrip.com"], kind: "convenience" },
   { slug: "racetrac", test: /race\s*trac|racetrac/, domains: ["racetrac.com"], kind: "convenience" },
   { slug: "caseys", test: /casey'?s/, domains: ["caseys.com"], kind: "convenience" },
+  { slug: "sweetgreen", test: /sweetgreen/, domains: ["sweetgreen.com"], kind: "restaurant" },
+  { slug: "cava", test: /\bcava\b/, domains: ["cava.com"], kind: "restaurant" },
+  { slug: "smoothie-king", test: /smoothie\s*king/, domains: ["smoothieking.com"], kind: "restaurant" },
+  { slug: "tropical-smoothie", test: /tropical\s*smoothie/, domains: ["tropicalsmoothiecafe.com"], kind: "restaurant" },
 ];
 
 export function franchiseKey(name: string, brand = ""): string | null {

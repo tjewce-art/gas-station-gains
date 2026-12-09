@@ -66,7 +66,8 @@ export function isServableEvidence(value: unknown): value is Evidence {
 export type Applicability = "establishment" | "chain_verified" | "chain_unconfirmed";
 
 export function applicabilityOf(order: Pick<Order, "identity" | "evidence" | "locationCheck">): Applicability {
-  if (order.locationCheck === "unconfirmed") return "chain_unconfirmed";
+  // Inferred (corroborated from sampled stores) is not direct verification: treated as unconfirmed (OC-7 §16, DEC-034).
+  if (order.locationCheck === "unconfirmed" || order.locationCheck === "inferred") return "chain_unconfirmed";
   if (order.evidence === "OFFICIAL_CHAIN_APPLICABLE") return "chain_verified";
   if (order.identity === "chain-listing") return "chain_unconfirmed";
   return "establishment";
@@ -126,7 +127,7 @@ export type Order = {
    * chain's own evidence covers this location. "unconfirmed" items are chain
    * intelligence only: shown separately, never counted, ranked or used for a filter.
    */
-  locationCheck?: "confirmed" | "unconfirmed";
+  locationCheck?: "confirmed" | "inferred" | "unconfirmed";
   /** Why a chain item is not confirmed here (customer wording). */
   locationNote?: string;
   /** False when the item's daypart (e.g. breakfast) is not being served at this moment. */
