@@ -184,17 +184,19 @@ function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
   return "lunch";
 }
 
+  // Free public Overpass instances, most reliable first (measured from the beta 2026-12-09).
+export const MIRRORS = [
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.osm.jp/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+
 export type MapTrace = { mirror: string; ring: number; outcome: string; ms: number }[];
 
 async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ elements: OsmElement[]; answered: boolean }> {
-  // Free public Overpass instances, most reliable first (measured from the beta 2026-12-09).
-  const mirrors = [
-    "https://overpass.private.coffee/api/interpreter",
-    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
-    "https://overpass.osm.jp/api/interpreter",
-    "https://overpass.kumi.systems/api/interpreter",
-  ];
+  const mirrors = MIRRORS;
   const ask = async (mirror: string) => {
     const started = Date.now();
     const note = (outcome: string) => trace?.push({ mirror: new URL(mirror).hostname, ring, outcome, ms: Date.now() - started });
@@ -257,6 +259,28 @@ async function overpass(query: string, trace?: MapTrace, ring = 0): Promise<{ el
 }
 
 const HEDGE_MS = 4000;
+
+/** Diagnostics: each mirror asked a minimal query and the discovery query, one at a time. */
+export async function probeMirrors(lat: number, lng: number) {
+  const simple = `[out:json][timeout:8];node["amenity"="fuel"](around:1600,${lat},${lng});out 5;`;
+  const out: { mirror: string; simple: string; union: string }[] = [];
+  for (const mirror of MIRRORS) {
+    const ask = async (query: string) => {
+      const started = Date.now();
+      try {
+        const r = await fetch(mirror, { method: "POST", headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" }, body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(12000) });
+        const text = await r.text();
+        const plain = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+        return `${r.status} ${Date.now() - started}ms ${text.trim().startsWith("{") ? "json" : (plain.match(/Error:?[^.]{0,100}/i)?.[0] ?? plain.slice(0, 80))}`;
+      } catch (e) {
+        const cause = (e as { cause?: { code?: string; message?: string } }).cause;
+        return `failed ${Date.now() - started}ms ${String(cause?.code ?? cause?.message ?? e).slice(0, 80)}`;
+      }
+    };
+    out.push({ mirror: new URL(mirror).hostname, simple: await ask(simple), union: await ask(unionQuery(lat, lng, 1600)) });
+  }
+  return out;
+}
 
 function around(lat: number, lng: number, filter: string, cap: number) {
   return `[out:json][timeout:8];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;

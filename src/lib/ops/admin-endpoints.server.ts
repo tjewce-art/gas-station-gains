@@ -183,6 +183,10 @@ export async function adminBenchmarkRunResponse(request: Request) {
   } catch {
     return json({ ok: false, error: "bad request" }, 400);
   }
+  if (body.kind === "discovery" && body.probe) {
+    const { probeMirrors } = await import("../discovery");
+    return json({ ok: true, probe: await probeMirrors(Number(body.lat) || 36.154, Number(body.lng) || -95.9928) });
+  }
   if (body.kind === "discovery") {
     // Discovery reliability check across places (not stored): counts by kind, chains matched, errors, time.
     const points = (Array.isArray(body.points) ? body.points : []).slice(0, 3) as { lat?: unknown; lng?: unknown; label?: unknown }[];

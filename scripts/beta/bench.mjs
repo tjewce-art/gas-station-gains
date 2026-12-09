@@ -115,6 +115,9 @@ async function main() {
       const run = await drive(creds, { kind: "independent", lat: Number(lat), lng: Number(lng), n: 5 });
       console.log(`run ${run}`);
     }
+  } else if (command === "probe") {
+    const { json } = await beta(creds, "/api/admin/benchmark", { kind: "discovery", probe: true });
+    console.log(JSON.stringify(json, null, 1));
   } else if (command === "discovery") {
     const points = rest.map((spot) => {
       const [lat, lng, ...label] = spot.split(",");
