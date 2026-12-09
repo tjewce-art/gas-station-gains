@@ -233,7 +233,8 @@ export async function adminBenchmarkRunResponse(request: Request) {
     const { researchPlace } = await import("../menu-intel");
     const { franchiseKey } = await import("../chains");
     // A new run reads the map fresh once; later batches of the same run reuse that answer.
-    const found = await discover(lat, lng, { fresh: body.fresh === true && stored.length === 0 });
+    let found = await discover(lat, lng, { fresh: body.fresh === true && stored.length === 0 });
+    if (found.places.length === 0 && body.fresh === true) found = await discover(lat, lng);
     const picks = found.places.filter((p) => !p.menuSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
     const done = new Set(stored);
     const todo = picks.filter((p) => !done.has(`independent:${p.id}`)).slice(0, INDEPENDENT_BATCH);
