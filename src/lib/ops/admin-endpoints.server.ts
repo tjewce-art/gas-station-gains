@@ -248,6 +248,10 @@ export async function adminBenchmarkRunResponse(request: Request) {
         items: research.orders.length,
         published: research.orders.filter((o) => o.nutritionStatus === "published").length,
         priced: research.orders.filter((o) => o.price != null).length,
+        estimated: research.orders.filter((o) => o.nutritionStatus === "estimated").length,
+        kinds: place.kinds,
+        cuisine: place.cuisine ?? null,
+        sample: research.orders.slice(0, 8).map((o) => `${o.title}${o.price != null ? ` $${o.price}` : ""}${o.nutritionStatus === "published" ? " [pub]" : o.nutritionStatus === "estimated" ? ` [est ${o.lines[0]?.p ?? "?"}g]` : ""}`),
         sources: [...new Set(research.orders.map((o) => o.sourceUrl).filter(Boolean))].slice(0, 3),
       };
       results.push(result);
