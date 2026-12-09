@@ -13,7 +13,7 @@ import { linkedItems, slugMatches } from "./links.ts";
 import { headerColumns, nutritionRows, pdfLines } from "./pdf.ts";
 import { researchSite, type Fetched } from "./pipeline.ts";
 import { embeddedBlocks, itemsFromData, nutrientsOf, structuredItems } from "./structured.ts";
-import { validateItems } from "./validate.ts";
+import { plausibleName, validateItems } from "./validate.ts";
 
 const next = (data: unknown) =>
   `<html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></body></html>`;
@@ -760,4 +760,13 @@ test("TST-ENG-19 pipeline: section links repeated on every category page are nav
   const featured = ["big-mac|Big Mac", "mcchicken|McChicken", "egg-mcmuffin|Egg McMuffin", "mcdouble|McDouble"].map((x) => x.split("|")).map(([slug, text]) => `<a href="/product/${slug}">${text}</a>`).join("");
   const items = ["https://www.burger.example/menu/burgers", "https://www.burger.example/menu/chicken-sandwiches", "https://www.burger.example/menu/breakfast-combos"].flatMap((u) => linkedItems(`<main>${featured}</main>`, u));
   assert.ok(items.every((i) => i.itemPage), "links to dedicated item pages are marked, and exempt from the navigation rule");
+});
+
+test("TST-ENG-20 catering and group orders are not meals for one traveller", () => {
+  for (const name of ["People", "10 People", "Serves 8-10", "Taco Bar Catering", "Half Pan Enchiladas", "Party Pack Wings", "Feeds up to 12"]) {
+    assert.equal(plausibleName(name), false, name);
+  }
+  for (const name of ["Carne Asada Burrito", "Chicken Fajita Plate", "Steak Tacos (3)", "Two Egg Breakfast"]) {
+    assert.equal(plausibleName(name), true, name);
+  }
 });

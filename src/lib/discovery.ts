@@ -15,6 +15,8 @@ export type DiscoveredPlace = {
   lat: number;
   lng: number;
   website?: string;
+  /** Map brand id (Wikidata), used to find a regional brand's official site (DEC-043). */
+  brandWikidata?: string;
   cuisine?: string;
   kinds: string[];
   foodService: FoodService;
@@ -520,7 +522,8 @@ export function placesFromElements(elements: OsmElement[], lat: number, lng: num
       phone: tags.phone || tags["contact:phone"],
       lat: point.lat,
       lng: point.lng,
-      website: tags.website || tags["contact:website"],
+      website: tags.website || tags["contact:website"] || tags.url || tags["contact:url"],
+      brandWikidata: tags["brand:wikidata"],
       cuisine,
       kinds,
       foodService: foodServiceFor(kinds, cuisine),

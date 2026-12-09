@@ -30,6 +30,9 @@ const SECTION_WORD =
   /^(menu|menus|products|breakfast|lunch|dinner|bowls|burritos|tacos|drinks|beverages|desserts|sides|snacks|cravings|favorites|deals|combos|meals|salads|sandwiches|wraps|burgers|specials|bakery|catering|kids)$/i;
 const COMPONENT =
   /\b(ingredients?|components?|condiments?|toppings?|sauces? (and|&) dressings?|add-?ins?|build your own)\b/i;
+// Catering and group orders: not a meal for one traveller ("10 People", "Serves 8", "Half Pan").
+const CATERING =
+  /\b(serves|feeds)\s*(up to\s*)?\d|\b\d+\s*(-\s*\d+\s*)?(people|persons|guests|ppl)\b|^(people|persons|guests)$|\bcatering\b|\bparty (packs?|trays?|platters?)\b|\b(half|full) (pans?|trays?)\b|\bby the (gallon|dozen)\b/i;
 const SIZE_ONLY =
   /^(small|medium|large|regular|kids?|mini|x-?large|extra large|single|double)\b.*\b(cup|size|drink|fountain|\d+\s?(oz|fl oz|ml)\.?)$/i;
 
@@ -72,7 +75,7 @@ export function plausibleName(name: string) {
   if (JUNK.test(n)) return false;
   if (PROMO_START.test(n) || PROMO_ANY.test(n) || DANGLING.test(n) || SIZE_ONLY.test(n))
     return false;
-  if (NON_FOOD.test(n)) return false;
+  if (NON_FOOD.test(n) || CATERING.test(n)) return false;
   // Running copy: an exclamation anywhere, a price offer ("All Yours for $3"), or a long sentence.
   if (/!/.test(n) || /\bfor \$\d/i.test(n)) return false;
   // Joined navigation text: a long name made of several menu-section words.

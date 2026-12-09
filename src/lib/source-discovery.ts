@@ -9,7 +9,7 @@
  */
 import type { IdentityMethod } from "./order.ts";
 import { pageText } from "./menu-extract.ts";
-import { safeFetch, safeFetchJson, screenUrl } from "./safe-fetch.ts";
+import { safeFetchJson, screenUrl } from "./safe-fetch.ts";
 
 /** Directories, review sites, social networks and menu aggregators: never this business's own menu. */
 const DENIED =
@@ -94,8 +94,13 @@ export function pageNamesBusiness(text: string, name: string) {
   return tokens.every((token) => hay.includes(token));
 }
 
-/** True when the page shows the business's phone, street address or town. */
-export function pageShowsLocality(text: string, place: PlaceIdentity) {
+/** True when the page shows the business's phone or street address (no town fallback). */
+export function pageShowsAddress(text: string, place: PlaceIdentity) {
+  return pageShowsLocality(text, place, false);
+}
+
+/** True when the page shows the business's phone, street address or (if allowed) town. */
+export function pageShowsLocality(text: string, place: PlaceIdentity, allowTown = true) {
   const phone = digits(place.phone).slice(-10);
   if (phone.length === 10) {
     const flat = digits(text);
@@ -113,6 +118,7 @@ export function pageShowsLocality(text: string, place: PlaceIdentity) {
     return true;
   const town = (place.town ?? "").trim().toLowerCase();
   if (
+    allowTown &&
     town.length >= 3 &&
     new RegExp(`\\b${town.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(hay)
   )
@@ -174,39 +180,69 @@ export async function placeWhere(lat: number, lng: number, detail: string) {
   }
 }
 
-/** Search for the establishment's own menu pages. Results are candidates only; each must pass verifyIdentity. */
-export async function discoverMenuUrls(place: {
-  name: string;
-  detail: string;
-  lat: number;
-  lng: number;
-}) {
-  const where = await placeWhere(place.lat, place.lng, place.detail);
-  const query = `"${place.name}" ${where.town} ${where.state} menu`.replace(/\s+/g, " ").trim();
+const brandSites = new Map<string, string | null>();
+
+/** The brand's official website (Wikidata P856) for a map-tagged brand id. Free, keyless, cached. */
+export async function brandSite(qid: string | undefined): Promise<string | null> {
+  if (!qid || !/^Q\d{1,10}$/.test(qid)) return null;
+  if (brandSites.has(qid)) return brandSites.get(qid) ?? null;
+  let site: string | null = null;
   try {
-    const response = await safeFetch(
-      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`,
-      { timeoutMs: 6000 },
+    const { data } = await safeFetchJson<{ claims?: { P856?: { mainsnak?: { datavalue?: { value?: string } } }[] } }>(
+      `https://www.wikidata.org/w/api.php?action=wbgetclaims&entity=${qid}&property=P856&format=json`,
+      { timeoutMs: 4000 },
     );
-    const urls = [...response.text.matchAll(/uddg=([^&"]+)/g)]
-      .map((match) => {
-        try {
-          return decodeURIComponent(match[1]);
-        } catch {
-          return "";
-        }
-      })
-      .filter((url) => screenUrl(url) && (hostHintsName(url, place.name) || isOwnOrdering(url)));
-    return {
-      urls: [...new Set(urls)].slice(0, 4),
-      town: where.town,
-      state: where.state,
-      status: response.status,
-      query,
-    };
+    const value = data?.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
+    site = value && screenUrl(value) && !deniedHost(value) ? value : null;
   } catch {
-    return { urls: [] as string[], town: where.town, state: where.state, status: 0, query };
+    site = null;
   }
+  if (brandSites.size > 2000) brandSites.clear();
+  brandSites.set(qid, site);
+  return site;
+}
+
+/** Likely own domains for a business name (compact and hyphenated .com). Candidates only. */
+export function guessedDomains(name: string): string[] {
+  const words = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, "")
+    .replace(/&/g, " and ")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  if (nameTokens(name).length === 0) return [];
+  const bare = words[0] === "the" ? words.slice(1) : words;
+  const labels = [bare.join(""), bare.join("-"), words.join("")].filter((label) => label.length >= 5 && label.length <= 40);
+  return [...new Set(labels)].slice(0, 3).map((label) => `https://${label}.com/`);
+}
+
+export type SiteFinding = { url: string | null; how: "brand-wikidata" | "domain-check" | null; tried: string[] };
+
+/**
+ * Finds the establishment's own website when the map lists none (DEC-043), without search
+ * engine scraping: (1) the brand's official site from Wikidata when the map tags a brand id;
+ * (2) likely domains from the name, accepted only when the page names the business AND shows
+ * its phone or street address. A town match alone is not enough for a guessed domain.
+ */
+export async function findOwnSite(
+  place: PlaceIdentity & { brandWikidata?: string },
+  fetchHtml: (url: string) => Promise<{ url: string; html: string } | null>,
+): Promise<SiteFinding> {
+  const tried: string[] = [];
+  const brand = await brandSite(place.brandWikidata);
+  if (brand) return { url: brand, how: "brand-wikidata", tried: [brand] };
+  if (!digits(place.phone) && !/^\d/.test(place.detail)) return { url: null, how: null, tried };
+  const guesses = guessedDomains(place.name);
+  tried.push(...guesses);
+  const pages = await Promise.all(guesses.map((url) => fetchHtml(url).catch(() => null)));
+  for (const page of pages) {
+    if (!page || deniedHost(page.url)) continue;
+    const text = pageText(page.html);
+    if (pageNamesBusiness(text, place.name) && pageShowsAddress(text, place)) return { url: page.url, how: "domain-check", tried };
+  }
+  return { url: null, how: null, tried };
 }
 
 const addresses = new Map<string, { town: string; state: string; street: string | null }>();

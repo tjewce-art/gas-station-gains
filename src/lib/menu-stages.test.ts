@@ -24,3 +24,21 @@ test("TST-IND-01 engine items become orders: published nutrition kept, unprinted
   assert.notEqual(salad.nutritionStatus, "published", "an estimate is never labeled published");
   assert.equal(salad.sourceUrl, "https://athena.example/menu");
 });
+
+test("TST-IND-02 own-site finder: guessed domain needs name AND phone or street; town alone is refused", async () => {
+  const { findOwnSite, guessedDomains, brandSite } = await import("./source-discovery.ts");
+  assert.deepEqual(guessedDomains("Adobo Mexican Grill"), ["https://adobomexicangrill.com/", "https://adobo-mexican-grill.com/"]);
+  assert.deepEqual(guessedDomains("The Grill"), [], "generic-only names are not guessed");
+  assert.equal(await brandSite("not-an-id"), null, "only well-formed brand ids are looked up");
+  const place = { name: "Adobo Mexican Grill", detail: "512 Main Street Hays", phone: "(785) 555-0142", town: "Hays" };
+  const page = (body: string) => async (url: string) => (url.includes("-") ? null : { url, html: `<html><body>${body}</body></html>` });
+  const townOnly = await findOwnSite(place, page("Adobo Mexican Grill - best tacos in Hays"));
+  assert.equal(townOnly.url, null, "a same-named site that only mentions the town is not accepted");
+  const withPhone = await findOwnSite(place, page("Adobo Mexican Grill. Call 785-555-0142"));
+  assert.equal(withPhone.url, "https://adobomexicangrill.com/");
+  assert.equal(withPhone.how, "domain-check");
+  const otherName = await findOwnSite(place, page("Domain for sale. Call 785-555-0142"));
+  assert.equal(otherName.url, null, "a page that does not name the business is refused");
+  const noAddress = await findOwnSite({ ...place, phone: undefined, detail: "Nearby" }, page("Adobo Mexican Grill 785-555-0142"));
+  assert.deepEqual(noAddress.tried, [], "without a phone or street to check, nothing is guessed");
+});

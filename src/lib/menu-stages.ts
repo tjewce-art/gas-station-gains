@@ -13,7 +13,7 @@ import { extractDishes, type FoundDish } from "./menu-extract.ts";
 import type { EngineItem } from "./research/engine/structured.ts";
 import { robotsAllow } from "./robots.ts";
 import { safeFetch, screenUrl } from "./safe-fetch.ts";
-import { deniedHost, discoverMenuUrls, isMarketplace, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
+import { deniedHost, findOwnSite, isMarketplace, isOwnOrdering, placeWhere, verifyIdentity } from "./source-discovery.ts";
 
 export type StageLog = {
   stage: string;
@@ -199,7 +199,7 @@ export function ordersFromEngine(items: EngineItem[], evidence: Evidence, identi
   });
 }
 
-type Branch = "website" | "engine" | "search";
+type Branch = "website" | "engine";
 
 /** The engine shares the customer-facing research window (about 15 s); later finds continue in the background. */
 const ENGINE_BUDGET_MS = 12_000;
@@ -214,7 +214,7 @@ export async function researchStaged(
   onStart?: (branch: Branch) => void,
 ): Promise<StagedResult> {
   const log: StageLog[] = [];
-  const known = safeHttpUrl(place.website);
+  let known = safeHttpUrl(place.website);
   const results: StagedResult[] = [];
 
   const siteBranch = async (): Promise<StagedResult | null> => {
@@ -273,15 +273,6 @@ export async function researchStaged(
     return { evidence, orders, note: `${orders.length} items read from ${sourceUrl}.`, sourceUrl, log };
   };
 
-  const searchBranch = async (): Promise<StagedResult | null> => {
-    const found = await discoverMenuUrls(place);
-    log.push({ stage: "source-search", ms: 0, ok: found.urls.length > 0, detail: `status ${found.status} ${found.town || "no town"} urls ${found.urls.length}` });
-    const candidates = found.urls.filter((url) => !(known && url.replace(/\/$/, "") === known.replace(/\/$/, ""))).slice(0, 3);
-    const pages = (await Promise.all(candidates.map((url) => fetchPage(url, false, log)))).filter((page): page is Page => Boolean(page));
-    const best = chooseBest(pages, { ...place, town: found.town }, log);
-    return best ? resultFrom(best, log) : null;
-  };
-
   const run = async (branch: Branch, job: () => Promise<StagedResult | null>) => {
     try {
       const result = await job();
@@ -294,8 +285,18 @@ export async function researchStaged(
     }
   };
 
-  const branches: [Branch, () => Promise<StagedResult | null>][] = [["search", searchBranch]];
-  if (known) branches.unshift(["website", siteBranch], ["engine", engineBranch]);
+  // No listed website: look for the establishment's own site (DEC-043; no search-engine scraping).
+  if (!known) {
+    const started = Date.now();
+    const found = await findOwnSite(place, async (url) => {
+      const page = await fetchPage(url, false, log);
+      return page?.html ? { url: page.url, html: page.html } : null;
+    });
+    log.push({ stage: "own-site", ms: Date.now() - started, ok: Boolean(found.url), detail: found.url ? `${found.how} ${found.url}` : `none (tried ${found.tried.length})` });
+    known = safeHttpUrl(found.url ?? undefined);
+    if (known) place = { ...place, website: known };
+  }
+  const branches: [Branch, () => Promise<StagedResult | null>][] = known ? [["website", siteBranch], ["engine", engineBranch]] : [];
   for (const [branch] of branches) onStart?.(branch);
   await Promise.all(branches.map(([branch, job]) => run(branch, job)));
 
