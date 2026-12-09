@@ -221,7 +221,7 @@ export async function serveChainMenu(
     orders.push({
       ...base(item.order),
       scope: chainMenuOnly
-        ? `Official ${place.name} menu. ${AVAILABILITY_DISCLAIMER}`
+        ? `Official chain menu. ${AVAILABILITY_DISCLAIMER}`
         : scopeText(
             menu,
             decision,

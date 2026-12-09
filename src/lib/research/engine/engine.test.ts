@@ -701,3 +701,30 @@ test("TST-ENG-17 ingredient components are not menu items", () => {
     ["Crunchwrap Supreme", "Mexican Pizza", "Chicken Quesadilla"],
   );
 });
+
+test("TST-ENG-18 an item's own parts (ingredients, modifiers, sizes) and lists of sections are not menu items", () => {
+  const product = (name: string, price: number) => ({ name, price, calories: 400 });
+  const data = {
+    props: {
+      product: {
+        name: "Quesarito",
+        price: 5.49,
+        calories: 650,
+        modifierGroups: [{ name: "Add", options: [product("Onions", 0.55), product("Steak", 1.75), product("Guacamole", 0.95)] }],
+        ingredients: [{ name: "Tortilla" }, { name: "Seasoned Beef" }, { name: "Cheese" }],
+        sizes: [product("Small", 4), product("Medium", 5), product("Large", 6)],
+      },
+      menu: [product("Crunchwrap Supreme", 6.29), product("Mexican Pizza", 5.79), product("Cheesy Gordita Crunch", 4.99)],
+    },
+  };
+  const names = itemsFromData(data, "next_data").map((i) => i.name).sort();
+  assert.deepEqual(names, ["Cheesy Gordita Crunch", "Crunchwrap Supreme", "Mexican Pizza"]);
+  const combos = itemsFromData({ items: [{ name: "Burrito Combo", price: 9, parts: [product("Burrito", 5), product("Drink", 2), product("Fries", 2)] }, product("Taco", 2), product("Nachos", 4)] }, "embedded_json").map((i) => i.name);
+  assert.deepEqual(combos.sort(), ["Burrito Combo", "Nachos", "Taco"], "a combo's parts are not separate items");
+
+  const page = "https://order.example.com/us/menu/breakfast-combos";
+  const link = (slug: string, text: string) => `<a href="/us/menu/${slug}">${text}</a>`;
+  const html = `<main>${link("breakfast-combos", "Breakfast Combos")}${link("chicken-nuggets-more", "Chicken, Nuggets &amp; More")}${link("everyday-value", "Everyday Value")}${link("frosty", "Frosty")}${link("classics", "Classics")}</main>
+  <section>${["Bacon Egg Swiss Croissant", "Sausage Egg Cheese Biscuit", "Honey Butter Chicken Biscuit", "Breakfast Baconator"].map((t) => `<a href="/us/menu/breakfast-combos/${t.toLowerCase().replace(/ /g, "-")}">${t}</a>`).join("")}</section>`;
+  assert.deepEqual(linkedItems(html, page).map((i) => i.name).sort(), ["Bacon Egg Swiss Croissant", "Breakfast Baconator", "Honey Butter Chicken Biscuit", "Sausage Egg Cheese Biscuit"], "the section list includes this page itself: not items");
+});

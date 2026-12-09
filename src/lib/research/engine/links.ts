@@ -60,8 +60,19 @@ function withoutChrome(html: string) {
   return html.replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
 }
 
+function samePath(url: URL, pageUrl: string) {
+  try {
+    const page = new URL(pageUrl);
+    const norm = (p: string) => p.replace(/\.(html?|php|aspx?)$/i, "").replace(/\/+$/, "").toLowerCase();
+    return url.hostname === page.hostname && norm(url.pathname) === norm(page.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function linkedItems(html: string, pageUrl: string): EngineItem[] {
   const groups = new Map<string, Map<string, string>>();
+  const sectionLists = new Set<string>();
   for (const m of withoutChrome(html).matchAll(
     /<a\b([^>]*\bhref=["']([^"'#?][^"']*)["'][^>]*)>([\s\S]{0,1500}?)<\/a>/gi,
   )) {
@@ -86,7 +97,10 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
     const group = groups.get(parent) ?? new Map<string, string>();
     if (!group.has(name.toLowerCase())) group.set(name.toLowerCase(), name);
     groups.set(parent, group);
+    if (samePath(url, pageUrl)) sectionLists.add(parent);
   }
+  // A list that links to the page itself is the site's list of sections (the page is one of them), not items.
+  for (const parent of sectionLists) groups.delete(parent);
   const category = (() => {
     try {
       const segs = new URL(pageUrl).pathname.split("/").filter(Boolean);

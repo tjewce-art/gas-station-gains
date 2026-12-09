@@ -46,6 +46,13 @@ const FOOD_SIGNAL =
 const NOT_FOOD_NAME =
   /^(home|menu|menus|about|about us|contact|careers?|jobs|sign in|log ?in|sign up|join|rewards?|gift cards?|locations?|find a (store|location|restaurant)|order( now| online)?|privacy|terms|cookies?|faq|help|blog|news|press|franchis\w*|app|download|view (all|more)|see (all|more)|learn more|start order|nutrition|allergens?|back|next|previous|close|search|cart|checkout|account|catering|deals?|offers?)$/i;
 
+/**
+ * Keys under which embedded data lists an item's parts or options rather than
+ * menu items: ingredients, modifiers, add-ons, sizes, recommendations (DEC-040).
+ */
+const COMPONENT_KEY =
+  /ingredient|modifier|option|customi[sz]|add[-_]?ons?|extras?|topping|condiment|sauces?$|component|choice|recipe|allergen|substitut|upsell|cross[-_]?sell|pairing|recommend|related|suggest|sizes?$|variant|portion|parts?$/i;
+
 function num(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string") {
@@ -327,9 +334,12 @@ function collectionScore(rows: Record<string, unknown>[]) {
 export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): EngineItem[] {
   const out: EngineItem[] = [];
   const seen = new Set<unknown>();
-  const visit = (node: unknown, category: string | null, depth: number) => {
+  // Lists inside an item (its ingredients, modifiers, sizes, combo parts) and lists
+  // under component keys are the item's parts, never menu items themselves.
+  const visit = (node: unknown, category: string | null, depth: number, key = "", inItem = false) => {
     if (!node || typeof node !== "object" || depth > 18 || seen.has(node) || out.length >= limit)
       return;
+    if (inItem || COMPONENT_KEY.test(key)) return;
     seen.add(node);
     if (Array.isArray(node)) {
       const objects = node.filter((x) => x && typeof x === "object" && !Array.isArray(x)) as Record<
@@ -354,10 +364,11 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
           }
         }
       }
-      for (const child of node) visit(child, category, depth + 1);
+      for (const child of node) visit(child, category, depth + 1, key);
       return;
     }
     const row = node as Record<string, unknown>;
+    const isItem = Boolean(nameOf(row)) && !isContainer(row) && (priceOf(row) != null || hasNutrients(nutrientsOf(row)));
     // schema.org JSON-LD: MenuItem (and Product with nutrition) anywhere.
     const type = String(row["@type"] ?? "");
     if (
@@ -392,9 +403,9 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
         objects.length >= values.length * 0.8 &&
         collectionScore(objects) >= 0.6
       )
-        visit(objects, here, depth + 1);
+        visit(objects, here, depth + 1, "", isItem);
     }
-    for (const value of values) visit(value, here, depth + 1);
+    for (const [k, value] of Object.entries(row)) visit(value, here, depth + 1, k, isItem);
   };
   visit(data, null, 0);
   return out;

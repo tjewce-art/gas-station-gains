@@ -316,7 +316,7 @@ test("TST-CHN-29 official store pages confirm items autonomously, with no nation
   assert.equal(other?.chainMenu, 3);
   const { customerOrders } = await import("./order.ts");
   assert.deepEqual(customerOrders(other?.orders ?? []).orders.map((o) => o.title).sort(), ["Italian Hoagie", "Steak Quesadilla", "Turkey Hoagie"], "DEC-040: official menu items shown at a verified store");
-  assert.equal(other?.orders.find((o) => o.title === "Turkey Hoagie")?.scope, "Official Wawa menu. Store verified; availability may vary by location.");
+  assert.equal(other?.orders.find((o) => o.title === "Turkey Hoagie")?.scope, "Official chain menu. Store verified; availability may vary by location.");
   assert.equal(other?.orders.find((o) => o.title === "Chicken Bowl")?.locationNote, "Not every store of this chain carries it.", "store pages disagree: not shown");
   assert.equal(other?.orders.find((o) => o.title === "Holiday Gobbler")?.locationCheck, "unconfirmed", "stated restriction kept");
 
