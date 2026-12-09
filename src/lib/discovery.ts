@@ -23,12 +23,14 @@ export type DiscoveredPlace = {
   foodService: FoodService;
   /** Recognized national chain (GSG's own brand list in chains.ts). Recognition never implies a menu. */
   chainSlug?: string;
+  /** Earlier ids of the same establishment (map ids, older directory ids): their saved menus still apply. */
+  aliases?: string[];
   mapsUrl: string;
 };
 
 export type DiscoveryResult = {
   places: DiscoveredPlace[];
-  provider: "google" | "openstreetmap" | "none";
+  provider: "google" | "overture" | "openstreetmap" | "none";
   error?: string;
 };
 
@@ -72,6 +74,27 @@ async function zipIndexLoad() {
   }
 }
 
+/**
+ * The state of the nearest ZIP centroid, and whether a ZIP of another state lies within
+ * `borderMiles` (the search circle may then cross a state line).
+ */
+export async function stateAt(lat: number, lng: number, borderMiles = RADIUS_MILES) {
+  const index = await zipIndexLoad();
+  let best: { state: string; d: number } | null = null;
+  const nearby: { state: string; d: number }[] = [];
+  const cos = Math.cos((lat * Math.PI) / 180);
+  for (const row of Object.values(index)) {
+    const dy = (row[0] - lat) * 69;
+    if (Math.abs(dy) > 40) continue;
+    const dx = (row[1] - lng) * 69 * cos;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (!best || d < best.d) best = { state: row[3], d };
+    if (d <= borderMiles) nearby.push({ state: row[3], d });
+  }
+  if (!best) return null;
+  return { state: best.state, border: nearby.some((z) => z.state !== best.state) };
+}
+
 export async function geocodePlace(
   query: string,
 ): Promise<{ lat: number; lng: number; label: string } | null> {
@@ -84,6 +107,14 @@ export async function geocodePlace(
     if (row) return { lat: row[0], lng: row[1], label: `${row[2]}, ${row[3]} ${zip}` };
   }
   if (text.length < 3) return null;
+  // Towns in a covered region come from the directory's own addresses: no geocoder call.
+  try {
+    const { directoryTown } = await import("./directory.ts");
+    const town = await directoryTown(text);
+    if (town) return town;
+  } catch {
+    // No directory (tests, local runs): the geocoder below still answers.
+  }
   const cacheKey = text.toLowerCase();
   if (geocoded.has(cacheKey)) return geocoded.get(cacheKey) ?? null;
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=${encodeURIComponent(text)}`;
@@ -595,6 +626,77 @@ async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<Disc
   };
 }
 
+/**
+ * Imported directory inside its coverage (Cycle 2, DEC-047): no public map server involved.
+ * Null outside coverage. Near a state line, map places across the line are added when the map
+ * answers, and the gap is said when it does not.
+ */
+export async function fromDirectory(
+  lat: number,
+  lng: number,
+  trace?: MapTrace,
+): Promise<DiscoveryResult | null> {
+  let coverage: Awaited<ReturnType<typeof import("./directory.ts").directoryCoverage>>;
+  let near: typeof import("./directory.ts").directoryNear;
+  try {
+    const directory = await import("./directory.ts");
+    coverage = await directory.directoryCoverage();
+    near = directory.directoryNear;
+  } catch {
+    return null;
+  }
+  const box = coverage.find(
+    (c) => lat >= c.min_lat && lat <= c.max_lat && lng >= c.min_lng && lng <= c.max_lng,
+  );
+  if (!box) return null;
+  const where = await stateAt(lat, lng);
+  if (!where || where.state !== box.region) return null;
+  const rows = await near(lat, lng, RADIUS_MILES);
+  const seen = new Set<string>();
+  const found: DiscoveredPlace[] = [];
+  for (const row of rows) {
+    const kinds = row.kinds.split(",").filter(Boolean);
+    const cuisine = inferCuisine(row.name, kinds, row.category ?? "");
+    consider(found, seen, lat, lng, {
+      id: row.id,
+      name: row.name,
+      lane: laneFor(kinds, cuisine),
+      detail: row.address || "Nearby",
+      phone: row.phone ?? undefined,
+      lat: row.lat,
+      lng: row.lng,
+      website: row.website ?? undefined,
+      brandWikidata: row.brand_wikidata ?? undefined,
+      cuisine,
+      kinds,
+      foodService: foodServiceFor(kinds, cuisine),
+      chainSlug: recognizedChain(row.name, row.brand ?? "") ?? undefined,
+      ...(row.legacy_ids.length ? { aliases: row.legacy_ids } : {}),
+    });
+  }
+  let places = mergeDuplicates(found.sort((a, b) => a.miles - b.miles));
+  let error: string | undefined;
+  if (where.border) {
+    const map = await fromMap(lat, lng, trace);
+    const across = map.places.filter(
+      (p) =>
+        !places.some(
+          (d) =>
+            d.name.toLowerCase() === p.name.toLowerCase() &&
+            milesBetween(d.lat, d.lng, p.lat, p.lng) < 0.15,
+        ),
+    );
+    if (map.provider === "none" || map.error)
+      error = `Places across the state line may be missing: GSG's directory covers ${box.region} only and the map search did not fully answer.`;
+    places = mergeDuplicates([...places, ...across].sort((a, b) => a.miles - b.miles));
+  }
+  return {
+    places: [...pickLane(places, "quick"), ...pickLane(places, "lunch")],
+    provider: "overture",
+    ...(error ? { error } : {}),
+  };
+}
+
 const discoveryCache = new Map<string, { at: number; result: DiscoveryResult }>();
 
 const DISCOVERY_TTL_MS = 30 * 60 * 1000;
@@ -637,6 +739,10 @@ export async function discover(
   lng: number,
   options: { trace?: MapTrace; fresh?: boolean } = {},
 ): Promise<DiscoveryResult> {
+  // Inside the imported directory's coverage it is the primary source (DEC-047): one indexed
+  // query, so it is not cached; elsewhere the map search and its shared cache are unchanged.
+  const directory = await fromDirectory(lat, lng, options.trace);
+  if (directory && directory.places.length > 0) return directory;
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   const hit = discoveryCache.get(key);
   if (

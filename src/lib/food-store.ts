@@ -95,6 +95,15 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
   };
 }
 
+/** A saved menu recorded under an earlier id of the same establishment (directory links, DEC-047). */
+async function aliasMenu(place: DiscoveredPlace): Promise<MenuResearch | null> {
+  for (const alias of place.aliases ?? []) {
+    const menu = await readMenu(alias, false).catch(() => null);
+    if (menu) return menu;
+  }
+  return null;
+}
+
 /** A fresh saved menu of another place whose own listed website is this place's website. */
 async function sameSiteMenu(place: DiscoveredPlace, key: string): Promise<MenuResearch | null> {
   const other = await sameSiteMenuKey({ ...place, id: key });
@@ -493,7 +502,8 @@ export async function kickResearch(
   ]);
   // Another location that lists the same website already has a fresh menu from it: the same
   // site would give the same result, so it is reused instead of researched again (DEC-045).
-  const fresh = own ?? (await sameSiteMenu(place, key).catch(() => null));
+  const fresh =
+    own ?? (await aliasMenu(place)) ?? (await sameSiteMenu(place, key).catch(() => null));
   if (fresh && hiddenHere?.keys.size)
     fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
   // A customer report asked for a re-check: queue a fresh read in the background (DEC-040).
