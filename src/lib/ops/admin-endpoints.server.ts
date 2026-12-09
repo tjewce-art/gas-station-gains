@@ -275,7 +275,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
       log(`locate:${place.id}`, "method" in located ? located.method : located.reason, result.ms);
     }
     const measured = stored.length + results.length;
-    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, results });
+    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovery: { places: found.places.length, provider: found.provider, error: found.error ?? null }, results });
   }
   if (kind === "stores") {
     // Official store directories of the benchmark chains (store confirmation diagnostics).

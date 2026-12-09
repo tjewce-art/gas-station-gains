@@ -83,7 +83,7 @@ async function drive(creds, extra) {
     const { status, json } = await beta(creds, "/api/admin/benchmark", { ...extra, run });
     if (status !== 200 || !json?.ok) throw new Error(`batch failed: HTTP ${status} ${JSON.stringify(json).slice(0, 200)}`);
     run = json.run;
-    console.log(`  ${json.measured}/${json.total} measured (${Math.round((Date.now() - started) / 1000)} s)`);
+    console.log(`  ${json.measured}/${json.total} measured (${Math.round((Date.now() - started) / 1000)} s)${json.discovery ? ` discovery ${JSON.stringify(json.discovery)}` : ""}`);
     if (json.done) break;
   }
   return run;
