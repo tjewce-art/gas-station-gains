@@ -27,9 +27,6 @@ function adminToken() {
   return token.length >= MIN_TOKEN ? token : null;
 }
 
-export function adminConfigured() {
-  return adminToken() !== null;
-}
 
 function hex(bytes: ArrayBuffer) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");

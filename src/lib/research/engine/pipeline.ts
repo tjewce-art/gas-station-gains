@@ -296,6 +296,9 @@ export async function researchSite(
   // A home page that redirects to another site is not this establishment's site.
   const home = fetchedHome && sameSite(fetchedHome.url, origin) ? fetchedHome : null;
   const homeOk = Boolean(home && home.status < 400 && home.text);
+  const kept: { url: string; text: string }[] = [];
+  // The home page is kept first so callers can follow its own ordering and PDF links without refetching it.
+  if (options.keepText && home && homeOk) kept.push({ url: home.url, text: home.text.slice(0, 400_000) });
   if (
     home &&
     (home.status === 401 ||
@@ -394,7 +397,6 @@ export async function researchSite(
       ? [{ cand: { url: home.url, kind: "home", score: 0.3, from: "home" }, fetched: home }]
       : [];
   const tried = new Set<string>([homeUrl, ...(home ? [home.url] : [])]);
-  const kept: { url: string; text: string }[] = [];
 
   const collected = new Map<string, EngineItem>();
   /** Pages on which a name appeared only as a link to its own page. */

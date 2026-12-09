@@ -25,8 +25,6 @@ import { tagOrders } from "./tags.ts";
 /** Hard stop for one research pass: the ~15 s maximum initial window (SPD). */
 const RESEARCH_TIME_LIMIT_MS = 15_000;
 
-export type MenuEvidence = Evidence;
-
 export type MenuResearch = {
   evidence: Evidence;
   orders: Order[];

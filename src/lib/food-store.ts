@@ -21,7 +21,7 @@ import { publicNote } from "./copy";
 import { getSql } from "./db";
 import { locateStorePage } from "./store-directory";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
-import { dailyBudgetUsd, dayKey, globalResearchPerMinute, hitWindow, spentToday, takeShared } from "./durable-limits";
+import { dayKey, globalResearchPerMinute, hitWindow, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
 import { chainMenu, researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
@@ -396,6 +396,3 @@ export function sharedResearch(place: DiscoveredPlace, options: { clientKey?: st
   return kickResearch(place, options);
 }
 
-export async function spendSnapshot() {
-  return { day: dayKey(), estimatedUsd: await spentToday(), budgetUsd: dailyBudgetUsd() };
-}

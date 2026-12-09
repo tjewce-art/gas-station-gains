@@ -83,6 +83,3 @@ export function placeMatch(orders: Order[], goals: GoalId[], lane: "lunch" | "qu
   return quality * 0.65 + breadth * 0.2 + performance * 0.15;
 }
 
-export function qualifyingCount(orders: Order[], goals: GoalId[], lane: "lunch" | "quick" = "lunch") {
-  return orders.filter((order) => (goalMatch(order, goals, lane) ?? 0) >= 60).length;
-}
