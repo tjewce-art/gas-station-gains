@@ -40,7 +40,13 @@ export type Outcome =
   | "menu_not_found"
   | "menu_extraction_failure"
   | "insufficient_nutrition"
-  | "estimation_failure";
+  | "estimation_failure"
+  | "transient_network_error";
+
+/** The research engine's own failure reason, from its trace ("engine failed 0 items none <reason>"). */
+export function engineFailure(trace: string): string | null {
+  return trace.match(/engine failed \d+ items \S+ ([a-z_]+)/)?.[1] ?? null;
+}
 
 /** Listed "websites" that are not the establishment's own site. */
 const NOT_OWN_SITE =
@@ -72,6 +78,10 @@ export function classify(input: BenchInput) {
   const done = (outcome: Outcome) => ({ outcome, stages });
   if (!website) return done("missing_website");
   if (!listedSiteIsOwn(website)) return done("incorrect_or_outdated_website");
+  // A resolver or network hiccup on GSG's side says nothing about the site: measured again.
+  if (items === 0 && /EBUSY|EAI_AGAIN|ETIMEDOUT|socket hang up/i.test(probe?.error ?? ""))
+    return done("transient_network_error");
+  const engine = engineFailure(trace);
   const failedFetch =
     !probe ||
     Boolean(probe.error) ||
@@ -84,25 +94,34 @@ export function classify(input: BenchInput) {
     probe?.status === 403 ||
     probe?.status === 429 ||
     probe?.status === 451 ||
-    /robots|disallow|blocked|captcha|cloudflare/.test(trace);
+    engine === "robots_disallowed" ||
+    engine === "blocked";
   if (restricted && items === 0) {
     stages.validWebsite = true;
     return done("access_restricted");
   }
-  if ((failedFetch || probe?.parked) && items === 0) return done("incorrect_or_outdated_website");
+  if ((failedFetch || probe?.parked || engine === "unreachable") && items === 0)
+    return done("incorrect_or_outdated_website");
   stages.validWebsite = true;
   stages.accessible = true;
   const ordering = (probe?.ordering ?? []).length > 0;
   stages.menuDiscoverable =
-    items > 0 || (probe?.menuLinks ?? 0) > 0 || (probe?.pdfs ?? 0) > 0 || ordering;
+    items > 0 ||
+    (probe?.menuLinks ?? 0) > 0 ||
+    (probe?.pdfs ?? 0) > 0 ||
+    ordering ||
+    engine === "no_items" ||
+    engine === "data_not_menu";
   if (items === 0) {
     if ((probe?.pdfs ?? 0) > 0) return done("pdf_extraction_failure");
+    if (engine === "javascript_only") return done("javascript_dependent");
     if (ordering && (probe?.menuLinks ?? 0) === 0) return done("ordering_platform");
     if ((probe?.visibleChars ?? 0) < 1200 && (probe?.scripts ?? 0) >= 6)
       return done("javascript_dependent");
     if (ordering) return done("ordering_platform");
     if ((probe?.menuImages ?? 0) > 0) return done("image_only_menu");
-    if ((probe?.menuLinks ?? 0) > 0) return done("menu_extraction_failure");
+    if (engine === "no_items" || engine === "data_not_menu" || (probe?.menuLinks ?? 0) > 0)
+      return done("menu_extraction_failure");
     return done("menu_not_found");
   }
   if (usable === 0) return done("estimation_failure");

@@ -21,8 +21,10 @@ test("TST-BEN-01 website problems are separated from extraction and nutrition pr
     "javascript_dependent",
   );
   assert.equal(
-    classify({ ...base, probe: { status: 200, visibleChars: 5000, ordering: ["order.toasttab.com"] } })
-      .outcome,
+    classify({
+      ...base,
+      probe: { status: 200, visibleChars: 5000, ordering: ["order.toasttab.com"] },
+    }).outcome,
     "ordering_platform",
   );
   assert.equal(
@@ -37,13 +39,19 @@ test("TST-BEN-01 website problems are separated from extraction and nutrition pr
     classify({ ...base, probe: { status: 200, visibleChars: 5000, menuLinks: 1 } }).outcome,
     "menu_extraction_failure",
   );
-  assert.equal(classify({ ...base, probe: { status: 200, visibleChars: 5000 } }).outcome, "menu_not_found");
+  assert.equal(
+    classify({ ...base, probe: { status: 200, visibleChars: 5000 } }).outcome,
+    "menu_not_found",
+  );
 });
 
 test("TST-BEN-02 menus found: nutrition stages decide the outcome", () => {
   const ok = { status: 200, visibleChars: 5000, menuLinks: 1 };
   assert.equal(classify({ ...base, probe: ok, items: 30 }).outcome, "estimation_failure");
-  assert.equal(classify({ ...base, probe: ok, items: 30, usable: 10 }).outcome, "insufficient_nutrition");
+  assert.equal(
+    classify({ ...base, probe: ok, items: 30, usable: 10 }).outcome,
+    "insufficient_nutrition",
+  );
   const good = classify({ ...base, probe: ok, items: 30, usable: 10, eligible: 4 });
   assert.equal(good.outcome, "useful_recommendations");
   assert.deepEqual(good.stages, {
@@ -54,4 +62,25 @@ test("TST-BEN-02 menus found: nutrition stages decide the outcome", () => {
     usableNutrition: true,
     useful: true,
   });
+});
+
+test("TST-BEN-03 the engine's own reason wins; resolver hiccups are re-measured, not blamed on the site", () => {
+  const ok = { status: 200, visibleChars: 5000 };
+  assert.equal(
+    classify({ ...base, probe: ok, trace: "483ms engine failed 0 items none robots_disallowed" })
+      .outcome,
+    "access_restricted",
+  );
+  assert.equal(
+    classify({ ...base, probe: ok, trace: "engine failed 0 items none javascript_only" }).outcome,
+    "javascript_dependent",
+  );
+  assert.equal(
+    classify({ ...base, probe: ok, trace: "engine failed 0 items none data_not_menu" }).outcome,
+    "menu_extraction_failure",
+  );
+  assert.equal(
+    classify({ ...base, probe: { error: "getaddrinfo EBUSY joes.example" } }).outcome,
+    "transient_network_error",
+  );
 });
