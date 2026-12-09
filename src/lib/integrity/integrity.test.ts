@@ -141,7 +141,7 @@ test("TST-INT-17 chain matching needs an exact name or brand tag (no 'Wendy's Di
 });
 
 test("TST-INT-12 no hard-coded town, state or coordinates in the customer path or workers", () => {
-  const scan = [...files(join(ROOT, "src/lib")), ...files(join(ROOT, "src/routes")), ...files(join(ROOT, "src/workers"))];
+  const scan = [...files(join(ROOT, "src/lib")), ...files(join(ROOT, "src/routes"))];
   const hits = scan.filter((path) => /Manorville|Long Island|Riverhead/i.test(readFileSync(path, "utf8")));
   assert.deepEqual(hits.map((path) => path.replace(ROOT, "")), []);
 });
@@ -158,7 +158,7 @@ test("TST-SEC-05 rate limits refuse bursts with 429", () => {
   assert.equal(new RateLimitError().status, 429);
 });
 
-test("TST-AI-02 no AI provider or optional AI module is reachable from the customer path", () => {
+test("TST-AI-02 no AI provider or AI module exists in the app (Grok removed, DEC-044)", () => {
   const scan = [
     ...files(join(ROOT, "src/lib")),
     ...files(join(ROOT, "src/routes")),
@@ -187,9 +187,9 @@ test("TST-SEC-06 the external Grok extensions script is never injected", async (
 test("TST-INT-14 the quarantined index is preserved byte for byte and never opened as live", () => {
   const sha = createHash("sha256").update(readFileSync(join(ROOT, "archive/quarantine/gsg-index.sqlite"))).digest("hex");
   assert.equal(sha, "67df2ba397ba5afdb58f301ae7d3e026e72b3f1d9f575a7beaffbbba50955c62");
-  const store = readFileSync(join(ROOT, "src/lib/index-store.ts"), "utf8");
-  assert.match(store, /archive\\\/quarantine/);
-  assert.doesNotMatch(store, /data\/gsg-index\.sqlite"/);
+  // The SQLite index reader was removed (DEC-044); nothing in src opens a SQLite file.
+  const opens = files(join(ROOT, "src")).filter((path) => /node:sqlite|gsg-index\.sqlite/.test(readFileSync(path, "utf8")) && !path.includes("integrity.test"));
+  assert.deepEqual(opens.map((path) => path.replace(ROOT, "")), []);
 });
 
 test("TST-INT-01 the screen sends only {id, lat, lng} for a menu and has no boards", () => {

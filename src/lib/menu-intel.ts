@@ -13,17 +13,18 @@
  */
 import type { DiscoveredPlace } from "./discovery.ts";
 import { CHAIN_SCOPE_NOTE } from "./chains.ts";
-import { isPrimaryMeal } from "./classify.ts";
 import { researchStaged } from "./menu-stages.ts";
 import { withNutrition } from "./nutrition.ts";
 import { type Evidence, type NutrientKey, type Order, isServableEvidence } from "./order.ts";
 import { gsgScore } from "./rank.ts";
-import { classifyMenu, RESEARCH_TIME_LIMIT_MS } from "./research/loop.ts";
 import { beginTrace, mark } from "./research-trace.ts";
 import { safeFetchJson } from "./safe-fetch.ts";
 import { tagOrders } from "./tags.ts";
 
 /** @deprecated Kept as an alias while callers migrate. Same values as Evidence. */
+/** Hard stop for one research pass: the ~15 s maximum initial window (SPD). */
+const RESEARCH_TIME_LIMIT_MS = 15_000;
+
 export type MenuEvidence = Evidence;
 
 export type MenuResearch = {
@@ -217,6 +218,5 @@ export async function researchPlace(
     mark(place.id, "fallback", "withheld");
   }
   mark(place.id, "orchestrator", "finished", `${Date.now() - started}ms`);
-  void classifyMenu(orders.filter((order) => isPrimaryMeal(order.title)).length, evidence);
   return finish({ evidence, orders: rankOrders(orders, lane), note, sourceUrl, costUsd: 0 });
 }

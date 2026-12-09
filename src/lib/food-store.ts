@@ -11,8 +11,6 @@
  *   enforces (evidence-store.ts, migration 0009, DEC-028).
  * - The customer never waits more than the inline budget; anything found is
  *   written as it arrives and later requests read it.
- * - The local research index (index-store, data/gsg-index.sqlite) is not read
- *   or written here: that file is quarantined (INT-14).
  */
 import { isStorePage, menuCandidates, researchChainOfficial, researchStorePage } from "./chain-research";
 import { serveChainMenu } from "./chain-serve";

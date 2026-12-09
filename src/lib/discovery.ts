@@ -291,10 +291,6 @@ export async function probeMirrors(lat: number, lng: number) {
   return out;
 }
 
-function around(lat: number, lng: number, filter: string, cap: number) {
-  return `[out:json][timeout:8];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;
-}
-
 async function chainIndex(): Promise<ChainHit[]> {
   if (chainCache) return chainCache;
   const { ok, data } = await safeFetchJson<{ restaurants?: { name?: string; slug?: string }[] }>("https://healthyfastfood.org/api/v1/restaurants", { timeoutMs: 8000 });
