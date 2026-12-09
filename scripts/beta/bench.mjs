@@ -6,6 +6,7 @@
  *   node scripts/beta/bench.mjs status
  *   node scripts/beta/bench.mjs chains [--chains a,b]       full or partial chain run
  *   node scripts/beta/bench.mjs stores                        official store directories of the chains
+ *   node scripts/beta/bench.mjs locate lat,lng[,label] ...     match nearby chain locations to their official store pages
  *   node scripts/beta/bench.mjs independent lat,lng[,label] ...
  *   node scripts/beta/bench.mjs results <run-id>
  *
@@ -100,6 +101,13 @@ async function main() {
   } else if (command === "stores") {
     const run = await drive(creds, { kind: "stores" });
     console.log(`run ${run}`);
+  } else if (command === "locate") {
+    for (const spot of rest) {
+      const [lat, lng, label = ""] = spot.split(",");
+      console.log(`locate ${label || spot}`);
+      const run = await drive(creds, { kind: "stores", lat: Number(lat), lng: Number(lng) });
+      console.log(`run ${run}`);
+    }
   } else if (command === "independent") {
     for (const spot of rest) {
       const [lat, lng, label = ""] = spot.split(",");

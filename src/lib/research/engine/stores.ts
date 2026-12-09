@@ -47,7 +47,10 @@ export function storeUrlInfo(url: string, site: string): StoreUrl | null {
   const hostIsDirectory = LOCATION_HOST.test(u.hostname);
   const root = segs.findIndex((s) => LOCATION_SEGMENT.test(s));
   if (!hostIsDirectory && root < 0) return null;
-  const rest = hostIsDirectory ? segs : segs.slice(root + 1);
+  // A leading country or locale segment ("/locations/us/ak/") is not part of the store's place.
+  const rest = (hostIsDirectory ? segs : segs.slice(root + 1)).filter((x, i) => !(i === 0 && /^(us|usa|en-us|united-states)$/.test(x)));
+  // A state on its own is a directory index, not a store.
+  if (rest.length === 1 && (/^[a-z]{2}$/.test(rest[0]) || STATE_NAMES.test(rest[0]))) return null;
   // A store page sits below the directory root and names something specific
   // (a number or at least two levels: state/town/store).
   if (rest.length === 0 || (rest.length < 2 && !/\d/.test(rest[0]))) return null;

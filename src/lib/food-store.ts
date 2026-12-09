@@ -20,6 +20,7 @@ import { currentChainMenu, openReview, storedLocation } from "./chain-store";
 import { franchiseKey, officialDomains } from "./chains";
 import { publicNote } from "./copy";
 import { getSql } from "./db";
+import { locateStorePage } from "./store-directory";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dailyBudgetUsd, dayKey, globalResearchPerMinute, hitWindow, spentToday, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
@@ -169,7 +170,8 @@ const STORE_RECHECK_MS = 14 * 24 * 60 * 60 * 1000;
  * recently (OC-6 §1, DEC-031). Never waits for the read.
  */
 export async function scheduleStoreResearch(slug: string, place: DiscoveredPlace, now = Date.now()) {
-  if (!isStorePage(slug, place.website)) return "not_store_page" as const;
+  // Without a listed store page, the job looks for it in the chain's official store directory (DEC-038).
+  if (!isStorePage(slug, place.website) && officialDomains(slug).length === 0) return "not_store_page" as const;
   // Store pages are matched against the chain's menu: read the chain first.
   if (!(await currentChainMenu(slug, now))) return "waiting_for_chain" as const;
   const stored = await storedLocation(place.id, slug);
@@ -188,7 +190,22 @@ async function runStoreJob(job: Job): Promise<MenuResearch> {
   const rest = job.key.slice(STORE_JOB_PREFIX.length);
   const slug = rest.slice(0, rest.indexOf(":"));
   const started = Date.now();
-  const outcome = await researchStorePage(slug, job.place);
+  let place = job.place;
+  if (!isStorePage(slug, place.website)) {
+    const found = await locateStorePage(slug, place).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 80)}` }));
+    recordMetric("chain_store_locate_ms", Date.now() - started, { outcome: "method" in found ? found.method : found.reason });
+    // Another worker is reading this chain's directory: try again shortly (queue backoff).
+    if ("reason" in found && found.reason === "directory_being_read") {
+      await fail(job, new Error("directory being read"));
+      return { evidence: "INSUFFICIENT", orders: [], note: "" };
+    }
+    if (!("method" in found)) {
+      await complete(job);
+      return { evidence: "INSUFFICIENT", orders: [], note: "" };
+    }
+    place = { ...place, website: found.url };
+  }
+  const outcome = await researchStorePage(slug, place);
   recordMetric("chain_store_ms", Date.now() - started, { outcome: outcome.status });
   await complete(job);
   return { evidence: outcome.status === "saved" ? "OFFICIAL_ESTABLISHMENT" : "INSUFFICIENT", orders: [], note: "" };

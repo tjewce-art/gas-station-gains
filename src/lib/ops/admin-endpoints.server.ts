@@ -229,6 +229,36 @@ export async function adminBenchmarkRunResponse(request: Request) {
       return null;
     }
   };
+  if (kind === "stores" && body.lat !== undefined) {
+    // Locate real chain locations near a point in their chains' official store directories.
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: false, error: "location required" }, 400);
+    const { discover } = await import("../discovery");
+    const { franchiseKey, officialDomains } = await import("../chains");
+    const { locateStorePage } = await import("../store-directory");
+    const { researchStorePage } = await import("../chain-research");
+    const found = await discover(lat, lng);
+    const picks = found.places.filter((p) => {
+      const slug = franchiseKey(p.name);
+      return slug && officialDomains(slug).length > 0;
+    }).slice(0, 12);
+    const done = new Set(stored);
+    const todo = picks.filter((p) => !done.has(`locate:${p.id}`)).slice(0, 1);
+    const results = [];
+    for (const place of todo) {
+      const slug = franchiseKey(place.name) as string;
+      const started = Date.now();
+      const located = await locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 100)}` }));
+      const store = "method" in located ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(() => null) : null;
+      const result = { place: place.name, chain: slug, listedWebsite: place.website ?? null, located, store, ms: Date.now() - started };
+      results.push(result);
+      await storeResult(runId, `locate:${place.id}`, "stores", result);
+      log(`locate:${place.id}`, "method" in located ? located.method : located.reason, result.ms);
+    }
+    const measured = stored.length + results.length;
+    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, results });
+  }
   if (kind === "stores") {
     // Official store directories of the benchmark chains (store confirmation diagnostics).
     const { probeStoreDirectory } = await import("../chain-research");

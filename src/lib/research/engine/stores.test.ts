@@ -41,6 +41,8 @@ test("TST-STO-01 store URLs: directory paths and hosts, state and words; menu an
     null,
   );
   assert.ok(storeUrlInfo("https://www.chain.example/store/10452", "https://www.chain.example"));
+  assert.equal(storeUrlInfo("https://www.chain.example/locations/us/ak/", "https://www.chain.example"), null, "country + state index");
+  assert.equal(storeUrlInfo("https://www.chain.example/locations/us/ak/anchorage/1-main-st", "https://www.chain.example")?.state, "AK");
 });
 
 test("TST-STO-02 directory from robots sitemaps (store sitemaps first, any host of the site), robots obeyed per host", async () => {

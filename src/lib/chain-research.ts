@@ -213,7 +213,7 @@ export function parseChainMenu(html: string, pageUrl: string, slug: string, opti
 
 export type Fetcher = (url: string) => Promise<{ url: string; status: number; text: string; contentType?: string } | null>;
 
-async function defaultFetcher(url: string) {
+export async function defaultFetcher(url: string) {
   const { safeFetch } = await import("./safe-fetch.ts");
   try {
     // Application data pages (e.g. Next.js) can be several MB; PDFs need their content type.
