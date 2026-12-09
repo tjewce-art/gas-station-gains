@@ -201,7 +201,11 @@ export async function researchPlace(
       place,
       (result, branch) => take(branch, result),
       (branch) => mark(place.id, branch, "start"),
-    ).catch(() => mark(place.id, "staged", "failed"));
+    )
+      .then((result) => {
+        for (const step of result.log ?? []) mark(place.id, step.stage, step.ok ? "ok" : "failed", step.detail.slice(0, 160));
+      })
+      .catch(() => mark(place.id, "staged", "failed"));
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, RESEARCH_TIME_LIMIT_MS)))]);

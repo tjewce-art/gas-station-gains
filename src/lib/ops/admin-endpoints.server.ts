@@ -249,6 +249,7 @@ export async function adminBenchmarkRunResponse(request: Request) {
         published: research.orders.filter((o) => o.nutritionStatus === "published").length,
         priced: research.orders.filter((o) => o.price != null).length,
         estimated: research.orders.filter((o) => o.nutritionStatus === "estimated").length,
+        trace: (await import("../research-trace")).recentTraces().filter((t) => t.id === place.id).at(-1)?.rows.slice(-14).map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [],
         kinds: place.kinds,
         cuisine: place.cuisine ?? null,
         sample: research.orders.slice(0, 8).map((o) => `${o.title}${o.price != null ? ` $${o.price}` : ""}${o.nutritionStatus === "published" ? " [pub]" : o.nutritionStatus === "estimated" ? ` [est ${o.lines[0]?.p ?? "?"}g]` : ""}`),
