@@ -1655,6 +1655,21 @@ function PlaceView({
             estimated={estimatedMatch(order, profile)}
           />
         ))}
+        {shown.length > 0 && unscored.length > 0 && !filtered ? (
+          <details className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+            <summary className="cursor-pointer text-sm font-semibold text-fg">
+              Also on this menu ({unscored.length}), nutrition not available
+            </summary>
+            <ul className="mt-2 grid gap-1 text-sm text-muted">
+              {unscored.slice(0, 60).map((order) => (
+                <li key={order.id}>
+                  {order.title}
+                  {order.price != null ? ` · ${money(order.price)}` : ""}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         <OtherTimesMenu orders={orders} />
         <ReportProblem
           placeId={placeId}
