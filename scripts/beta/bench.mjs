@@ -8,6 +8,7 @@
  *   node scripts/beta/bench.mjs stores                        official store directories of the chains
  *   node scripts/beta/bench.mjs locate lat,lng[,label] ...     match nearby chain locations to their official store pages
  *   node scripts/beta/bench.mjs independent lat,lng[,label] ...
+ *   node scripts/beta/bench.mjs site "Place name" ...   (page shapes of a recorded place's own site)
  *   node scripts/beta/bench.mjs results <run-id>
  *
  * Runs against the private beta without the owner. Two credentials are read at
@@ -114,6 +115,11 @@ async function main() {
       console.log(`independent ${label || spot}`);
       const run = await drive(creds, { kind: "independent", lat: Number(lat), lng: Number(lng), n: 5, fresh: true });
       console.log(`run ${run}`);
+    }
+  } else if (command === "site") {
+    for (const name of rest) {
+      const { json } = await beta(creds, "/api/admin/benchmark", { kind: "site", name });
+      console.log(JSON.stringify(json));
     }
   } else if (command === "probe") {
     const { json } = await beta(creds, "/api/admin/benchmark", { kind: "discovery", probe: true });

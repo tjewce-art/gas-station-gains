@@ -187,6 +187,38 @@ export async function adminBenchmarkRunResponse(request: Request) {
     const { probeMirrors } = await import("../discovery");
     return json({ ok: true, probe: await probeMirrors(Number(body.lat) || 36.154, Number(body.lng) || -95.9928) });
   }
+  if (body.kind === "site" && typeof body.name === "string") {
+    // Why a recorded place's own site yields no items: page shapes only (no page text returned).
+    // Only websites of places GSG itself discovered are read; never a URL from the request.
+    const sql = await getSql();
+    const rows = await sql.query<{ place_json: string }>(`select place_json from gsg_place where name = $1 and place_json is not null order by updated_at desc limit 1`, [String(body.name).slice(0, 120)]);
+    const place = rows[0] ? (JSON.parse(rows[0].place_json) as import("../discovery").DiscoveredPlace) : null;
+    if (!place?.website) return json({ ok: false, error: "no recorded place with a website" }, 404);
+    const { safeFetch } = await import("../safe-fetch");
+    const origin = new URL(place.website).origin;
+    const pages = [];
+    for (const url of [place.website, `${origin}/menu`]) {
+      try {
+        const res = await safeFetch(url, { timeoutMs: 8_000, maxBytes: 4_000_000 });
+        const html = res.text;
+        const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+        const hosts = (re: RegExp) => [...new Set([...html.matchAll(re)].map((m) => { try { return new URL(m[1], res.url).hostname; } catch { return ""; } }).filter(Boolean))].slice(0, 6);
+        pages.push({
+          url, final: res.url, status: res.status, bytes: html.length, visibleChars: visible.length, scripts: (html.match(/<script/gi) ?? []).length,
+          builder: /wix\.com|wixstatic/i.test(html) ? "wix" : /squarespace/i.test(html) ? "squarespace" : /square\.site|squareup/i.test(html) ? "square" : /wp-content/i.test(html) ? "wordpress" : /godaddy|img1\.wsimg/i.test(html) ? "godaddy" : /popmenu/i.test(html) ? "popmenu" : /bentobox/i.test(html) ? "bentobox" : null,
+          iframes: hosts(/<iframe[^>]+src=["']([^"']+)/gi),
+          pdfs: [...html.matchAll(/href=["']([^"']+\.pdf[^"']*)/gi)].length,
+          menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)].length,
+          jsonLd: (html.match(/application\/ld\+json/gi) ?? []).length,
+          priceCount: (visible.match(/\$\s?\d+(\.\d\d)?/g) ?? []).length,
+          ordering: hosts(/href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square|menufy|slicelife|order)[^"']*)/gi),
+        });
+      } catch (e) {
+        pages.push({ url, error: e instanceof Error ? e.message.slice(0, 120) : "failed" });
+      }
+    }
+    return json({ ok: true, kind: "site", place: place.name, website: place.website, pages });
+  }
   if (body.kind === "discovery") {
     // Discovery reliability check across places (not stored): counts by kind, chains matched, errors, time.
     const points = (Array.isArray(body.points) ? body.points : []).slice(0, 3) as { lat?: unknown; lng?: unknown; label?: unknown }[];
