@@ -117,3 +117,19 @@ export async function resolvePlace(ref: PlaceRef, rediscover: Discover = discove
 export function forgetPlaces() {
   memory.clear();
 }
+
+/**
+ * Another place whose own listed website is `website` and which has a fresh saved menu
+ * (DEC-045): the same site gives the same result, so its menu is reused, not researched again.
+ */
+export async function sameSiteMenuKey(website: string, exceptId: string): Promise<string | null> {
+  const sql = await getSql();
+  const rows = await sql.query<{ id: string }>(
+    `select p.id from gsg_place p join gsg_menu m on m.place_id = p.id
+      where p.place_json is not null and (p.place_json::jsonb ->> 'website') = $1 and p.id <> $2
+        and m.evidence <> 'INSUFFICIENT' and m.expires_at > now()
+      order by m.researched_at desc limit 1`,
+    [website, exceptId],
+  );
+  return rows[0]?.id ?? null;
+}

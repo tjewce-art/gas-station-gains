@@ -25,6 +25,7 @@ import { franchiseKey, officialDomains } from "./chains";
 import { publicNote } from "./copy";
 import { getSql } from "./db";
 import { locateStorePage } from "./store-directory";
+import { sameSiteMenuKey } from "./place-registry";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dayKey, globalResearchPerMinute, hitWindow, takeShared } from "./durable-limits";
 import type { DiscoveredPlace } from "./discovery";
@@ -96,16 +97,8 @@ async function readMenu(key: string, allowStale: boolean): Promise<MenuResearch 
 
 /** A fresh saved menu of another place whose own listed website is this place's website. */
 async function sameSiteMenu(place: DiscoveredPlace, key: string): Promise<MenuResearch | null> {
-  if (!place.website) return null;
-  const sql = await getSql();
-  const rows = await sql.query<{ id: string }>(
-    `select p.id from gsg_place p join gsg_menu m on m.place_id = p.id
-      where p.place_json is not null and (p.place_json::jsonb ->> 'website') = $1 and p.id <> $2
-        and m.evidence <> 'INSUFFICIENT' and m.expires_at > now()
-      order by m.researched_at desc limit 1`,
-    [place.website, key],
-  );
-  return rows[0] ? readMenu(rows[0].id, false) : null;
+  const other = place.website ? await sameSiteMenuKey(place.website, key) : null;
+  return other ? readMenu(other, false) : null;
 }
 
 /** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
