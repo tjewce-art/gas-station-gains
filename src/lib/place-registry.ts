@@ -33,7 +33,16 @@ export async function rememberPlaces(places: DiscoveredPlace[], persist = true) 
   try {
     const sql = await getSql();
     // One statement for the whole answer (up to ~300 places), not one round trip per place.
-    const rows = places.map((p) => ({ id: p.id, name: p.name, address: p.detail, lat: p.lat, lng: p.lng, cuisine: p.cuisine ?? null, food_service: p.foodService, place_json: JSON.stringify(p) }));
+    const rows = places.map((p) => ({
+      id: p.id,
+      name: p.name,
+      address: p.detail,
+      lat: p.lat,
+      lng: p.lng,
+      cuisine: p.cuisine ?? null,
+      food_service: p.foodService,
+      place_json: JSON.stringify(p),
+    }));
     await sql.query(
       `insert into gsg_place (id, name, address, lat, lng, cuisine, food_service, place_json, resolved_at, updated_at)
        select distinct on (id) id, name, address, lat, lng, cuisine, food_service, place_json, now(), now()
@@ -44,7 +53,10 @@ export async function rememberPlaces(places: DiscoveredPlace[], persist = true) 
     );
   } catch (error) {
     // Shared storage is optional for identity; the in-memory record and re-discovery still work.
-    console.warn("[gsg-place] remember failed", error instanceof Error ? error.message.slice(0, 160) : "");
+    console.warn(
+      "[gsg-place] remember failed",
+      error instanceof Error ? error.message.slice(0, 160) : "",
+    );
   }
 }
 
@@ -53,7 +65,11 @@ export async function rememberPlaces(places: DiscoveredPlace[], persist = true) 
  * in the last 30 days, nearest first. Used only when the live map search fails,
  * and always labelled as such (never another location).
  */
-export async function knownPlacesNear(lat: number, lng: number, now = Date.now()): Promise<DiscoveredPlace[]> {
+export async function knownPlacesNear(
+  lat: number,
+  lng: number,
+  now = Date.now(),
+): Promise<DiscoveredPlace[]> {
   try {
     const sql = await getSql();
     const dLat = 6 / 69;
@@ -62,7 +78,13 @@ export async function knownPlacesNear(lat: number, lng: number, now = Date.now()
       `select place_json from gsg_place
         where place_json is not null and lat between $1 and $2 and lng between $3 and $4 and updated_at > $5
         limit 400`,
-      [lat - dLat, lat + dLat, lng - dLng, lng + dLng, new Date(now - 30 * 86_400_000).toISOString()],
+      [
+        lat - dLat,
+        lat + dLat,
+        lng - dLng,
+        lng + dLng,
+        new Date(now - 30 * 86_400_000).toISOString(),
+      ],
     );
     const { milesBetween, RADIUS_MILES } = await import("./discovery.ts");
     return rows
@@ -86,13 +108,19 @@ type Discover = (lat: number, lng: number) => Promise<{ places: DiscoveredPlace[
  * Resolves a client reference to the server's own record, or null.
  * Order: this instance's memory → shared storage → fresh discovery around the coordinates.
  */
-export async function resolvePlace(ref: PlaceRef, rediscover: Discover = discover): Promise<DiscoveredPlace | null> {
+export async function resolvePlace(
+  ref: PlaceRef,
+  rediscover: Discover = discover,
+): Promise<DiscoveredPlace | null> {
   if (!PLACE_ID_PATTERN.test(ref.id)) return null;
   const known = memory.get(ref.id);
   if (known && near(known, ref)) return known;
   try {
     const sql = await getSql();
-    const rows = await sql.query<{ place_json: string | null }>("select place_json from gsg_place where id = $1 and place_json is not null", [ref.id]);
+    const rows = await sql.query<{ place_json: string | null }>(
+      "select place_json from gsg_place where id = $1 and place_json is not null",
+      [ref.id],
+    );
     if (rows[0]?.place_json) {
       const stored = JSON.parse(rows[0].place_json) as DiscoveredPlace;
       if (stored.id === ref.id && near(stored, ref)) {

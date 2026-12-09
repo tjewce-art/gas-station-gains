@@ -26,9 +26,14 @@ test("a high-protein plate outranks a small side", () => {
     ],
     "lunch",
   );
-  assert.equal(picked.some((meal) => /edamame|egg roll/i.test(meal.title)), false);
+  assert.equal(
+    picked.some((meal) => /edamame|egg roll/i.test(meal.title)),
+    false,
+  );
   assert.equal(picked[0].title, "Grilled chicken teriyaki");
-  assert.ok(gsgScore(picked[0], "lunch") > gsgScore(plate("Steamed edamame", 130, 11, 6.5), "lunch"));
+  assert.ok(
+    gsgScore(picked[0], "lunch") > gsgScore(plate("Steamed edamame", 130, 11, 6.5), "lunch"),
+  );
 });
 
 test("missing price is not treated as free", () => {
