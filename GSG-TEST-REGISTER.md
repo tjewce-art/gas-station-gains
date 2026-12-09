@@ -226,8 +226,15 @@ Written when the matching phase starts (`GSG-DEVELOPMENT-STATUS.md` §8). None h
 | TST-BEN-01 | Page analysis: structured menu/nutrition data, PDFs, nutrition links, app-shell detection | BEN-01 | PASS 2026-12-09 |
 | TST-BEN-02 | Benchmark obeys robots.txt (disallowed /menu never fetched) | BEN-01, SEC-ROB-01 | PASS 2026-12-09 |
 | TST-BEN-03 | Benchmark verdicts and summary; ≥30 chains listed | BEN-01 | PASS 2026-12-09 |
+| TST-BEN-04 | Resumable benchmark: pending chains, run ids, per-chain deadline | BEN-03 | PASS 2026-12-09 |
+| TST-ADM-01 | Session cookie: valid, expired, extended, tampered, rotated token, token never in cookie | ADM-01 | PASS 2026-12-09 |
+| TST-ADM-02 | Admin auth: Bearer and cookie accepted; URL key ignored; cross-origin change refused; short token disables | ADM-01 | PASS 2026-12-09 |
+| TST-ADM-03 | Readiness checks: ready beta passes; refusal, production label, pending migrations fail; temporary DB warns | ADM-02, ADM-03 | PASS 2026-12-09 |
+| TST-BETA-01/02 | Build-log judge: isolated copy passes; production, refusal, skip, pending, missing line fail | ADM-03, OPS-BETA-01 | PASS 2026-12-09 |
+| TST-MIG-08 | Two parallel preview migrations on local Postgres 16: one applies 11 files, the other waits and reports up to date; production-labelled DB refused with exit 1 | MIG-08 | PASS 2026-12-09 (manual run) |
+| TST-ADM-E2E | Local production build + Postgres: status 404 without auth and with `?key=`; cross-origin sign-in 403; wrong password 401; cookie flags; all checks pass; 31-chain run completes in 7 batches and saves 31 rows; browser sign-in and dashboard run (chain sites unreachable from the session) | ADM-01..03, BEN-03 | PASS 2026-12-09 (local) |
 | TST-FBK-01 | Local production build: report and admin endpoints 404 without the admin token, 200 with it; feedback stored; bad kind 400; 11th report in a minute 429; benchmark answers with honest "unreachable" when the network is blocked | FBK-01, BEN-01, PERF-26 | PASS 2026-12-09 (manual, `vite preview`) |
-| TST-BEN-LIVE | Chain and independent benchmarks run on the beta | BEN-01, BEN-02 | NOT RUN (needs the beta; owner steps 0b/8b–8c) |
+| TST-BEN-LIVE | Chain and independent benchmarks run on the beta | BEN-01, BEN-02, BEN-03 | NOT RUN (needs the beta; one tap on `/admin`) |
 
 ## 11. Durable research queue and honest research status (OC-4 §4–§5; DEC-026)
 

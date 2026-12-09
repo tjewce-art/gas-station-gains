@@ -50,7 +50,7 @@ export async function collectTiming(request: Request): Promise<Response> {
 
 export async function timingReportResponse(request: Request): Promise<Response> {
   // Access-controlled (OC-5): only with the owner's admin token.
-  if (!adminAllowed(request)) return notFound();
+  if (!(await adminAllowed(request))) return notFound();
   const url = new URL(request.url);
   try {
     const report = await timingReport({

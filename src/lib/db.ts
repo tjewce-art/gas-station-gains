@@ -290,3 +290,17 @@ if (typeof window === "undefined" && dbSource === "pglite") {
     throw err;
   });
 }
+
+/**
+ * Names of the migration files this build ships (top level of migrations/), in
+ * apply order. Used by the admin status check to compare against `_migrations`.
+ */
+export async function expectedMigrationNames(): Promise<string[]> {
+  let paths: string[];
+  try {
+    paths = Object.keys(import.meta.glob("/migrations/*.sql", { query: "?raw", import: "default" }));
+  } catch {
+    paths = Object.keys(await readMigrationsFromDisk());
+  }
+  return pendingMigrations(paths, []).map((m) => m.name);
+}

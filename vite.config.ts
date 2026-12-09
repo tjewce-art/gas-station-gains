@@ -186,6 +186,9 @@ export default defineConfig(({ command, isPreview }) => ({
             // its first query whenever it falls back to PGLite (every Preview
             // without an isolated database, DEC-024). Trace the whole package.
             traceDeps: ["@electric-sql/pglite*"],
+            // A benchmark batch probes up to five chain sites in parallel with a
+            // 30 s per-chain deadline (DEC-036). 60 s is within the free plan.
+            vercel: { functionRules: { "/api/admin/benchmark": { maxDuration: 60 } } },
           }),
         ]
       : []),

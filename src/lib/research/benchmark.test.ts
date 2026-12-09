@@ -54,3 +54,16 @@ test("TST-BEN-03 verdicts and summary: blocked, needs browser, readable", async 
   assert.equal(s.readable, 0);
   assert.ok(BENCHMARK_CHAINS.length >= 30, "about 30 chains");
 });
+
+test("TST-BEN-04 resumable runs: pending chains, run ids, per-chain deadline", async () => {
+  const { pendingChains, newRunId, probeWithDeadline } = await import("./benchmark.ts");
+  assert.deepEqual(pendingChains(["a", "b", "c", "d"], ["chain:a", "chain:c", "independent:x"], 5), ["b", "d"]);
+  assert.deepEqual(pendingChains(["a", "b", "c"], [], 2), ["a", "b"]);
+  assert.match(newRunId("chains", new Date(Date.UTC(2026, 11, 9, 8, 5)), () => 0.5), /^chains-202612090805-8000$/);
+  const never = () => new Promise<null>(() => undefined);
+  const started = Date.now();
+  const late = await probeWithDeadline("chipotle", never, 50);
+  assert.equal(late.verdict, "unreachable");
+  assert.match(late.notes.join(" "), /deadline/);
+  assert.ok(Date.now() - started < 1000);
+});

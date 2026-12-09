@@ -4,7 +4,7 @@
  * appears only as its source, policy reason, environment label and a short
  * one-way fingerprint (scripts/db-policy.mjs).
  */
-export async function healthResponse(): Promise<Response> {
+export async function healthReport(): Promise<{ ok: boolean; body: Record<string, unknown> }> {
   const started = Date.now();
   const env = process.env;
   const { dbSource, dbRefusal, databasePolicyResult, getSql } = await import("../db.ts");
@@ -62,6 +62,11 @@ export async function healthResponse(): Promise<Response> {
     checkedAt: new Date().toISOString(),
     ms: Date.now() - started,
   };
+  return { ok, body };
+}
+
+export async function healthResponse(): Promise<Response> {
+  const { ok, body } = await healthReport();
   return new Response(JSON.stringify(body, null, 2), {
     status: ok ? 200 : 503,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },

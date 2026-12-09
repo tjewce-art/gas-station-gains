@@ -1,16 +1,19 @@
 /**
- * Beta feedback and owner/admin endpoints (OC-7 §13, §14, §20; DEC-035).
+ * Beta feedback and owner/admin endpoints (OC-7 §13, §14, §20; DEC-035, DEC-036).
  *
- *   POST /api/feedback           — anyone using the beta; stored for moderation only.
- *   GET  /api/admin/feedback     — admin token; recent reports.
- *   GET  /api/admin/review       — admin token; open chain evidence review items.
- *   GET  /api/admin/benchmark    — admin token; runs the real-world chain benchmark
- *                                  (?chains=a,b or ?offset=0&limit=6) or the independent
- *                                  benchmark (?kind=independent&lat=..&lng=..&n=5).
+ *   POST /api/feedback          — anyone using the beta; stored for moderation only.
+ *   GET  /api/admin/status      — admin; readiness checks (isolation, migrations, services).
+ *   GET  /api/admin/feedback    — admin; recent reports.
+ *   GET  /api/admin/review      — admin; open chain evidence review items.
+ *   GET  /api/admin/benchmark   — admin; past runs, or one run's results (?run=).
+ *   POST /api/admin/benchmark   — admin; runs the next batch of a benchmark run and
+ *                                 saves it. The dashboard repeats this until the run
+ *                                 is complete, so nobody opens URLs or copies JSON.
+ * Admin = Bearer token (scripts) or the /admin session cookie. Never a URL key.
  */
 import { hitWindow } from "../durable-limits";
 import { getSql } from "../db";
-import { adminAllowed, clientBucket, notFound } from "./admin.server";
+import { adminAllowed, adminMayChange, clientBucket, notFound } from "./admin.server";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const KINDS = new Set(["unavailable_item", "wrong_price", "wrong_nutrition", "wrong_place_info", "wrong_hours", "missing_item", "wrong_location", "closed", "app_problem", "other"]);
@@ -48,43 +51,152 @@ export async function feedbackResponse(request: Request) {
 }
 
 export async function adminFeedbackResponse(request: Request) {
-  if (!adminAllowed(request)) return notFound();
+  if (!(await adminAllowed(request))) return notFound();
   const sql = await getSql();
   const rows = await sql.query("select id, kind, place_id, place_name, item_title, message, build, status, created_at from gsg_feedback order by created_at desc limit 200");
   return json({ ok: true, reports: rows });
 }
 
 export async function adminReviewResponse(request: Request) {
-  if (!adminAllowed(request)) return notFound();
+  if (!(await adminAllowed(request))) return notFound();
   const { listReview } = await import("../chain-store");
   return json({ ok: true, open: await listReview("open", 200) });
 }
 
-export async function adminBenchmarkResponse(request: Request) {
-  if (!adminAllowed(request)) return notFound();
-  const url = new URL(request.url);
-  const runId = url.searchParams.get("run") ?? new Date().toISOString().slice(0, 16);
-  const build = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local";
-  const sql = await getSql();
-  const store = async (subject: string, kind: "chain" | "independent", result: unknown) =>
-    sql.query(
-      `insert into gsg_benchmark (run_id, subject, kind, result_json, build) values ($1, $2, $3, $4, $5)
-       on conflict (run_id, subject) do update set result_json = excluded.result_json, measured_at = now(), build = excluded.build`,
-      [runId, subject, kind, JSON.stringify(result), build],
-    );
+const build = () => process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local";
 
-  if (url.searchParams.get("kind") === "independent") {
-    const lat = Number(url.searchParams.get("lat"));
-    const lng = Number(url.searchParams.get("lng"));
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return json({ ok: false, error: "lat and lng required" }, 400);
-    const n = Math.min(Math.max(Number(url.searchParams.get("n") ?? "5"), 1), 8);
+/** Readiness checks, also written to the deployment log as one line (no secrets). */
+export async function selfCheck() {
+  const { healthReport } = await import("./health.server");
+  const { betaChecks, overall } = await import("./beta-checks");
+  const { expectedMigrationNames } = await import("../db");
+  const { body } = await healthReport();
+  const expected = await expectedMigrationNames();
+  let applied: string[] = [];
+  try {
+    const sql = await getSql();
+    applied = (await sql.query<{ name: string }>("select name from _migrations")).map((r) => r.name);
+  } catch {
+    applied = [];
+  }
+  const checks = betaChecks({
+    environment: String(body.environment),
+    database: body.database as Record<string, unknown>,
+    migrations: { expected, applied },
+    paidDiscoveryApproved: body.paidDiscoveryApproved === true,
+    aiResearchEnabled: body.aiResearchEnabled === true,
+  });
+  const result = { overall: overall(checks), checks, health: body, migrations: { expected: expected.length, applied: applied.length } };
+  console.log(
+    "[gsg-selfcheck]",
+    JSON.stringify({ build: build(), env: body.environment, overall: result.overall, checks: Object.fromEntries(checks.map((c) => [c.id, c.state])), db: { source: (body.database as Record<string, unknown>).source, label: (body.database as Record<string, unknown>).label ?? null } }),
+  );
+  return result;
+}
+
+export async function adminStatusResponse(request: Request) {
+  if (!(await adminAllowed(request))) return notFound();
+  const result = await selfCheck();
+  const sql = await getSql().catch(() => null);
+  const count = async (text: string) => {
+    if (!sql) return null;
+    const rows = await sql.query<{ n: string | number }>(text).catch(() => []);
+    return rows[0] ? Number(rows[0].n) : null;
+  };
+  return json({
+    ok: true,
+    build: build(),
+    ...result,
+    counts: {
+      feedbackNew: await count("select count(*) as n from gsg_feedback where status = 'new'"),
+      reviewOpen: await count("select count(*) as n from gsg_review_item where status = 'open'"),
+      benchmarkRuns: await count("select count(distinct run_id) as n from gsg_benchmark"),
+    },
+  });
+}
+
+const RUN_ID = /^(chains|independent)-\d{12}-[0-9a-f]{4}$/;
+const CHAIN_BATCH = 5;
+const CHAIN_DEADLINE_MS = 30_000;
+const INDEPENDENT_BATCH = 2;
+
+async function storeResult(runId: string, subject: string, kind: "chain" | "independent", result: unknown) {
+  const sql = await getSql();
+  await sql.query(
+    `insert into gsg_benchmark (run_id, subject, kind, result_json, build) values ($1, $2, $3, $4, $5)
+     on conflict (run_id, subject) do update set result_json = excluded.result_json, measured_at = now(), build = excluded.build`,
+    [runId, subject, kind, JSON.stringify(result), build()],
+  );
+}
+
+async function storedSubjects(runId: string) {
+  const sql = await getSql();
+  return (await sql.query<{ subject: string }>("select subject from gsg_benchmark where run_id = $1", [runId])).map((r) => r.subject);
+}
+
+function parseResult(value: unknown) {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/** GET: list runs, or one run with its summary. */
+export async function adminBenchmarkResponse(request: Request) {
+  if (!(await adminAllowed(request))) return notFound();
+  const sql = await getSql();
+  const run = new URL(request.url).searchParams.get("run");
+  if (run) {
+    if (!RUN_ID.test(run)) return json({ ok: false, error: "unknown run" }, 400);
+    const rows = await sql.query<{ subject: string; kind: string; result_json: unknown; build: string; measured_at: string }>(
+      "select subject, kind, result_json, build, measured_at from gsg_benchmark where run_id = $1 order by subject",
+      [run],
+    );
+    const results = rows.map((r) => ({ subject: r.subject, kind: r.kind, build: r.build, measuredAt: r.measured_at, result: parseResult(r.result_json) }));
+    const { summarize, BENCHMARK_CHAINS } = await import("../research/benchmark");
+    const chains = results.filter((r) => r.kind === "chain").map((r) => r.result as Parameters<typeof summarize>[0][number]);
+    return json({ ok: true, run, results, summary: chains.length ? summarize(chains) : null, total: run.startsWith("chains") ? BENCHMARK_CHAINS.length : null });
+  }
+  const runs = await sql.query(
+    `select run_id, kind, count(*)::int as subjects, min(measured_at) as started_at, max(measured_at) as finished_at, max(build) as build
+       from gsg_benchmark group by run_id, kind order by max(measured_at) desc limit 30`,
+  );
+  return json({ ok: true, runs });
+}
+
+/** POST: run the next batch of a run (starting one when no run id is given). */
+export async function adminBenchmarkRunResponse(request: Request) {
+  if (!(await adminMayChange(request))) return notFound();
+  const text = await request.text().catch(() => "");
+  let body: Record<string, unknown> = {};
+  try {
+    body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    return json({ ok: false, error: "bad request" }, 400);
+  }
+  const kind = body.kind === "independent" ? "independent" : "chains";
+  const bench = await import("../research/benchmark");
+  const runId = typeof body.run === "string" && body.run ? body.run : bench.newRunId(kind);
+  if (!RUN_ID.test(runId) || !runId.startsWith(kind)) return json({ ok: false, error: "unknown run" }, 400);
+  const stored = await storedSubjects(runId);
+  const log = (subject: string, verdict: string, ms: number) => console.log("[gsg-benchmark]", JSON.stringify({ run: runId, build: build(), subject, verdict, ms }));
+
+  if (kind === "independent") {
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: false, error: "location required" }, 400);
+    const n = Math.min(Math.max(Number(body.n ?? 5) || 5, 1), 8);
     const { discover } = await import("../discovery");
     const { researchPlace } = await import("../menu-intel");
     const { franchiseKey } = await import("../chains");
     const found = await discover(lat, lng);
     const picks = found.places.filter((p) => !p.menuSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
+    const done = new Set(stored);
+    const todo = picks.filter((p) => !done.has(`independent:${p.id}`)).slice(0, INDEPENDENT_BATCH);
     const results = [];
-    for (const place of picks) {
+    for (const place of todo) {
       const started = Date.now();
       const research = await researchPlace(place).catch((e) => ({ evidence: "INSUFFICIENT", orders: [], note: String(e).slice(0, 120) }));
       const result = {
@@ -98,28 +210,30 @@ export async function adminBenchmarkResponse(request: Request) {
         sources: [...new Set(research.orders.map((o) => o.sourceUrl).filter(Boolean))].slice(0, 3),
       };
       results.push(result);
-      await store(`independent:${place.id}`, "independent", result);
+      await storeResult(runId, `independent:${place.id}`, "independent", result);
+      log(`independent:${place.id}`, String(research.evidence), result.ms);
     }
-    return json({ ok: true, run: runId, build, provider: found.provider, discovered: found.places.length, results });
+    const measured = stored.length + results.length;
+    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovered: found.places.length, results });
   }
 
-  const { BENCHMARK_CHAINS, probeChain, summarize } = await import("../research/benchmark");
   const { safeFetch } = await import("../safe-fetch");
-  const listed = url.searchParams.get("chains");
-  const offset = Math.max(Number(url.searchParams.get("offset") ?? "0"), 0);
-  const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? "6"), 1), 10);
-  const chains = listed ? listed.split(",").map((c) => c.trim()).filter(Boolean).slice(0, 10) : BENCHMARK_CHAINS.slice(offset, offset + limit);
   const fetcher = async (target: string) => {
     const started = Date.now();
     try {
-      const res = await safeFetch(target, { timeoutMs: 10_000 });
+      const res = await safeFetch(target, { timeoutMs: 8_000 });
       return { url: res.url, status: res.status, text: res.text, contentType: res.contentType, ms: Date.now() - started };
     } catch (error) {
       const code = (error as { code?: string }).code ?? "network";
       return { url: target, status: code === "timeout" ? 599 : 598, text: "", ms: Date.now() - started };
     }
   };
-  const results = await Promise.all(chains.map((slug) => probeChain(slug, fetcher)));
-  for (const r of results) await store(`chain:${r.chain}`, "chain", r);
-  return json({ ok: true, run: runId, build, next: listed ? null : offset + limit < BENCHMARK_CHAINS.length ? offset + limit : null, summary: summarize(results), results });
+  const todo = bench.pendingChains(bench.BENCHMARK_CHAINS, stored, CHAIN_BATCH);
+  const results = await Promise.all(todo.map((slug) => bench.probeWithDeadline(slug, fetcher, CHAIN_DEADLINE_MS)));
+  for (const r of results) {
+    await storeResult(runId, `chain:${r.chain}`, "chain", r);
+    log(`chain:${r.chain}`, r.verdict, r.menu?.ms ?? 0);
+  }
+  const measured = stored.filter((s) => s.startsWith("chain:")).length + results.length;
+  return json({ ok: true, run: runId, kind, total: bench.BENCHMARK_CHAINS.length, measured, done: measured >= bench.BENCHMARK_CHAINS.length, results });
 }

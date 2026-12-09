@@ -158,3 +158,40 @@ export function summarize(results: ChainBenchmark[]) {
     medianMenuMs: ms.length ? ms[Math.floor(ms.length / 2)] : null,
   };
 }
+
+/** Chains of a run not yet measured, in benchmark order (resumable runs; DEC-036). */
+export function pendingChains(all: readonly string[], storedSubjects: Iterable<string>, batch: number) {
+  const done = new Set(storedSubjects);
+  return all.filter((slug) => !done.has(`chain:${slug}`)).slice(0, Math.max(batch, 0));
+}
+
+/** A run id that sorts by time and cannot collide within a minute. */
+export function newRunId(kind: "chains" | "independent", now = new Date(), random = Math.random) {
+  const stamp = now.toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  return `${kind}-${stamp}-${Math.floor(random() * 0x10000).toString(16).padStart(4, "0")}`;
+}
+
+/** Probe with a hard deadline so a slow site cannot stall a batch past the function limit. */
+export async function probeWithDeadline(slug: string, fetcher: BenchFetcher, ms: number): Promise<ChainBenchmark> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<ChainBenchmark>((resolve) => {
+    timer = setTimeout(
+      () =>
+        resolve({
+          chain: slug,
+          domains: officialDomains(slug),
+          robots: { fetched: false, disallowed: [] },
+          menu: null,
+          nutrition: null,
+          verdict: "unreachable",
+          notes: [`benchmark deadline of ${Math.round(ms / 1000)} s reached`],
+        }),
+      ms,
+    );
+  });
+  try {
+    return await Promise.race([probeChain(slug, fetcher), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -34,6 +34,9 @@ if (!policy.useDatabaseUrl) {
 }
 const databaseUrl = /** @type {string} */ (process.env.DATABASE_URL);
 
+/** Advisory lock key for the migrator ("GSG" + 1). */
+const MIGRATION_LOCK = 4_741_831;
+
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
 async function main() {
@@ -52,7 +55,12 @@ async function main() {
 
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   const client = await pool.connect();
+  let locked = false;
   try {
+    // Two deployments building at once (e.g. quick successive pushes to the beta
+    // branch) must not apply the same file twice: one migrator at a time per database.
+    await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
+    locked = true;
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
@@ -64,6 +72,8 @@ async function main() {
     const label = labelled.rows[0]?.label ?? null;
     if (!labelAllows(policy.environment, label, labelled.rows[0]?.host_fingerprint, fingerprint)) {
       console.error(`[migrate] REFUSED: this database is labelled "${label}" and this is a ${policy.environment} build. Nothing was changed.`);
+      // Fail the build so a beta pointed at production is never served (DEC-036).
+      process.exitCode = 1;
       return;
     }
     const applied = (await client.query("SELECT name FROM _migrations")).rows.map(
@@ -98,7 +108,20 @@ async function main() {
       [labelFor(policy.environment), fingerprint],
     ).catch(() => undefined);
     console.log(count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.");
+    // One machine-readable line (no secrets) that the beta setup script reads
+    // from the build log to verify isolation and migrations (DEC-036).
+    const finalApplied = (await client.query("SELECT name FROM _migrations")).rows.map((r) => r.name);
+    const finalLabel = (await client.query("SELECT label FROM gsg_environment LIMIT 1").catch(() => ({ rows: [] }))).rows[0]?.label ?? null;
+    const missing = pendingMigrations(entries, finalApplied).map((m) => m.name);
+    console.log(
+      `[migrate] verify ${JSON.stringify({ environment: policy.environment, label: finalLabel, fingerprint, isolatedCopy: policy.environment !== "production" && finalLabel === "production" ? labelled.rows[0]?.host_fingerprint !== fingerprint : null, applied: count, pending: missing })}`,
+    );
+    if (missing.length) {
+      console.error(`[migrate] ${missing.length} migration(s) still pending after the run.`);
+      process.exitCode = 1;
+    }
   } finally {
+    if (locked) await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK]).catch(() => undefined);
     client.release();
     await pool.end();
   }

@@ -34,69 +34,31 @@ select evidence, count(*) from gsg_menu group by evidence order by 2 desc;
 
 **From now on (DEC-024):** the development code ignores `DATABASE_URL` in Preview and development unless you deliberately set `GSG_DB_ISOLATED=1` for a separate beta database. A database labelled "production" is refused by any non-production deployment even if that flag is set by mistake. Once the new code reaches production (after an approved merge), production labels its own database automatically.
 
-## 0b. Private beta on your phone (OC-4 §6, OC-7 §12–§14)
+## 0b. Private beta on your phone (OC-7 §12–§14; DEC-036)
 
-**Short version (about 20 minutes, no purchase):** Step 0 (keep the beta private), Step 4 (its own database), Step 4b (admin key), then Steps 5–10 on your phone. The beta is the Vercel **Preview** of branch `ccr-c2cf8bab-xqfpb2`. Its stable address is usually `https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app` (Vercel → project → **Deployments** → latest Preview → **Domains** shows the exact one; *unverified* from engineering's session, which cannot reach vercel.app).
+Engineering does the setup, deployment, database, migrations, checks and benchmark. You authorize accounts, test and give feedback.
 
-**Step 0: keep the beta private.** Vercel → project **gas-station-gains** → **Settings** → **Deployment Protection** → **Vercel Authentication** on, for Preview deployments ("Standard Protection"). Anyone opening the beta must then sign in to Vercel with an account on your team. This is included in Vercel's free plan (*verify on your plan's page*). On your phone, sign in to Vercel once in the same browser.
+**Your steps (one time):**
+1. **Let engineering in (2 keys, about 3 minutes).** When Claude shows a secure form in the chat:
+   - Vercel: https://vercel.com/account/settings/tokens → **Create** → scope **life-mechanics** (the team, not "Personal"), expiration 30 days → copy → paste into the form.
+   - Neon: https://console.neon.tech/app/settings/api-keys → **Create new API key** → copy → paste into the form. If your Neon database lives under your Vercel account, open it from Vercel → **Storage** → the database → **Open in Neon** first.
+   The keys are stored on the Claude environment as network secrets, never in chat or git. Revoke them any time on the same pages.
+2. **Engineering runs** `node scripts/beta/setup.mjs --apply`. It turns on Vercel Authentication for Preview deployments only, creates the Neon `beta` branch (a copy; production is never written), sets `DATABASE_URL`, `GSG_DB_ISOLATED=1` and `GSG_ADMIN_TOKEN` for Preview on the beta branch only, redeploys, and verifies isolation and migrations from the build log. Nothing for you to do.
+3. **Get your admin password.** Vercel → project **gas-station-gains** → **Settings** → **Environment Variables** → `GSG_ADMIN_TOKEN` (Preview, branch `ccr-c2cf8bab-xqfpb2`) → reveal → save it in your password manager.
+4. **On your phone:** open the beta address Claude gives you (sign in to Vercel once), add it to the home screen (iPhone: Share → Add to Home Screen; Android: ⋮ → Add to Home screen).
+5. **Open `<beta address>/admin`**, sign in with the admin password (you stay signed in for 12 hours), check the banner says **Beta is ready**, and tap **Run chain benchmark**. Keep the page open about 3–5 minutes. Results save themselves; engineering reads them from the beta database or the deployment log.
 
-Engineering cannot open Vercel or the data providers from its session, so every live result below is yours to observe. Nothing here costs money unless your Neon or Vercel plan says otherwise (check before creating anything; prices *unverified*). Do not change Production.
+**Then just use it:** search at real places (chains and local spots). When something is wrong, open the place and use **Report a problem with this place**. Reports appear on `/admin`. Optionally tap **Test restaurants near me** on `/admin` somewhere other than home.
 
-**Step 1: open the latest safe Preview.** Follow §3 below (GitHub → branch `ccr-c2cf8bab-xqfpb2` → latest commit → Vercel **Details** → **Visit**). Open the address on your phone. Use the latest commit: the build footer and the steps below need the commit after `6019424` or later. Avoid `056e912` and `76c1682`.
+**What `/admin` shows:** readiness checks (Preview, database answers, production protected, saved menus persist, migrations complete, no external AI, no paid services), benchmark runs and results (with **Resume** if a run stopped), problem reports, chain evidence waiting for review, and the phone timing report. The admin password is never put in a link.
 
-**Step 2: check the deployed commit.** Scroll to the bottom of the app: it says **Build `xxxxxxx` · preview**. Those seven characters must match the latest commit shown on GitHub for the branch. For more detail, add `/api/health` to the address. It shows `"commit"`, `"branch"` and `"environment"`. It shows no passwords or keys.
+**If a check fails:** take a screenshot of `/admin` and paste it in the chat.
 
-**Step 3: confirm isolation.** On the same `/api/health` page, read `"database"`:
+**Manual fallback (only if you prefer not to create API keys):** Vercel → Settings → **Deployment Protection** → Vercel Authentication on for Preview. Neon → **Branches** → create `beta` from the production branch → **Connect** → pooled connection string. Vercel → Settings → **Environment Variables**, each for **Preview** and branch `ccr-c2cf8bab-xqfpb2` only: `DATABASE_URL` = that string, `GSG_DB_ISOLATED` = `1`, `GSG_ADMIN_TOKEN` = a random password of at least 24 characters. Vercel → **Deployments** → latest Preview → ⋯ → **Redeploy**. Then steps 4–5 above. A Preview given the production database fails its build and is never served (DEC-024, DEC-036).
 
-| What it says | Meaning | Action |
-|---|---|---|
-| `"source": "pglite"`, `"refusal": null` | The Preview uses a temporary in-memory database. It cannot touch production. Saved menus are lost when the server restarts. | Fine for a first look; Step 4 gives the Preview a lasting database |
-| `"source": "neon"`, `"label": "preview"` or `"copy-of-production"` | The Preview uses its own database (a Neon branch). Production is untouched. | This is the beta setup |
-| `"refusal": "production_database_outside_production"` | The Preview was given the **production** database and refused to use it. No harm done. | Fix the Preview `DATABASE_URL` (Step 4) |
-| `"label": "production"` together with `"environment": "preview"` | Should never happen | Stop and tell engineering |
+**Background research (optional, later):** queued menus are researched while someone has the app open. A scheduler for `/api/research/drain` (with `GSG_DRAIN_SECRET`, Preview only) is a new third-party service: your decision.
 
-**Step 4 (recommended): give the beta its own database.** This is owner decision O-DEC-04; skip it if you prefer to wait.
-1. In the Neon console (or Vercel → **Storage** → your Neon database → open in Neon), create a **branch** named `beta` from the production branch. A branch is a copy; changes to it never reach production.
-2. Copy the branch's **pooled** connection string. Do not paste it anywhere except the Vercel field below.
-3. Vercel → project **gas-station-gains** → **Settings** → **Environment Variables**:
-   - Add `DATABASE_URL` = the branch connection string, environment **Preview only** (optionally limited to branch `ccr-c2cf8bab-xqfpb2`). If an existing `DATABASE_URL` row covers both Production and Preview, edit it so it covers **Production only** first.
-   - Add `GSG_DB_ISOLATED` = `1`, environment **Preview only**. Never add it to Production.
-4. Vercel → **Deployments** → the latest Preview → **⋯** → **Redeploy**. The build applies migrations to the branch only.
-5. Repeat Step 3. You should see `"source": "neon"` and `"label": "copy-of-production"` (a branch copied from production) or `"preview"`. A production database is refused automatically even if a variable is set by mistake.
-
-**Step 4b: admin key for reports.** Create a random key of at least 24 characters (for example from a password manager). Vercel → **Settings** → **Environment Variables** → add `GSG_ADMIN_TOKEN` = that key, environment **Preview only**. Redeploy. Keep the key private; anyone with it can read the timing report, feedback list, review queue and run the benchmark (it cannot change menus). If you share a link containing it, replace the key afterwards.
-
-**Step 5: test live discovery.** On your phone, allow location (or type a town or ZIP). Places should list within a few seconds. Try **Quick stop** and **Lunch**. Write down anything that is missing, wrong or slow.
-
-**Step 6: test actual menus.** Open several places, including a national chain and a local independent restaurant. What you should see:
-- Meals only with a source link; nothing invented.
-- "Searching this menu", "Checking this restaurant's menu" or "Still reading this restaurant's menu in the background" only while research is really running; "Queued for research" when it is waiting in the queue. Anything else means the menu is not being researched right now, and the app says so.
-- A chain whose menu is not yet verified for that location says **"Chain menu found, checking this location"** and shows no meals from it (OC-6 §2). Meals inferred from other stores are not shown either (OC-7 §16).
-- Breakfast items after breakfast hours appear only under **Served at other times**.
-- To report anything wrong, open the place and use **Report a problem with this place** at the bottom (or **Report a problem** at the bottom of the home screen). Reports are saved for review and never change a menu by themselves.
-
-**Step 7: measure real phone timing.** Just use the app for a while. Your phone reports anonymous timings (no location, no place names). Then open, on any device:
-`<preview address>/api/timing/report?device=mobile&format=text&key=<your admin key>` (without the key it answers "not found")
-Add `&build=xxxxxxx` (the footer's build) to see only the current build. Read `first_useful_ms` (search to first confirmed recommendation) and `complete_ms` (search to all menus settled): **n** is the number of samples, then p50, p95 and p99 in milliseconds. Figures with a small n are not evidence yet. Optional, from a computer with Node: `node scripts/measure/beta-timing.mjs --base <preview address> --runs 3 --concurrency 4` runs emulated phones in parallel. Those runs are labelled `synthetic` and never mixed with your phone's figures. If Vercel asks for a login, it needs a **Protection Bypass for Automation** token (Vercel → Settings → Deployment Protection), passed as `--bypass <token>`; keep the token out of the repository.
-
-**Step 8 (optional): background research.** Queued menus are researched whenever someone has the app open. To keep the queue moving when nobody does, add `GSG_DRAIN_SECRET` (a random string of at least 24 characters) to **Preview** only and ask engineering to set up a scheduler that calls `/api/research/drain`. A free external scheduler is a new third-party service: your decision.
-
-**Step 8b: real-world chain benchmark (OC-7 §14).** Engineering's session cannot reach chain websites; the beta can. Open each of these on any device (about 30–60 s each):
-- `<preview address>/api/admin/benchmark?key=<key>&offset=0&limit=6`
-- then `offset=6`, `12`, `18`, `24`, `30` (the reply's `"next"` gives the next offset; `null` when done).
-Each reply shows, per chain, whether its official menu could be read, with nutrition, whether it needs a browser, is blocked, or its robots.txt disallows reading. Results are also saved in the beta database. Copy the replies (or just tell engineering the run time shown as `"run"`) and paste them here.
-
-**Step 8c: independent restaurant benchmark.** At a place you know, open `<preview address>/api/admin/benchmark?key=<key>&kind=independent&lat=<lat>&lng=<lng>&n=5` (latitude and longitude from your map app, e.g. 40.71 and -74.01). It researches up to 5 nearby independent restaurants and reports what was found. Do not use your home coordinates if you would rather keep them out of the results; any public spot nearby works.
-
-**Step 8d: what people reported.** `<preview address>/api/admin/feedback?key=<key>` lists beta reports; `/api/admin/review?key=<key>` lists the chain evidence exceptions waiting for review.
-
-**Step 9: report defects.** For each problem, send engineering:
-- the **Build** text from the footer and the time;
-- the town or place name, and Quick stop or Lunch;
-- what you expected and what you saw, with a screenshot if possible;
-- for slowness, roughly how long it took.
-
-Paste them in this chat, or open a GitHub issue on the repository. Leave out your home address or anything else private.
+**Reporting defects:** the **Build** text from the footer, time, place, what you expected and what you saw, a screenshot. Leave out your home address.
 
 ## 1. Make the repository private and protect `main` (O-DEC-10)
 

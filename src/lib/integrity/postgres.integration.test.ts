@@ -30,9 +30,9 @@ function clean(env: Record<string, string>) {
 }
 
 /** Runs the migrator; returns stdout and stderr together. */
-function migrate(env: Record<string, string>) {
+function migrate(env: Record<string, string>, expectStatus = 0) {
   const run = spawnSync("node", ["scripts/migrate.mjs"], { cwd, env: clean(env), encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.status, expectStatus, run.stderr);
   return `${run.stdout}\n${run.stderr}`;
 }
 
@@ -58,7 +58,8 @@ test("TST-DB-05 production migrates and labels its database; preview without iso
 test("TST-DB-06 preview declared isolated but pointed at production is refused and changes nothing", { skip }, () => {
   psql("create table gsg_canary (x int)", PROD);
   psql("delete from _migrations where name = '0004_durable_limits.sql'", PROD); // pretend one is pending
-  const out = migrate({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(PROD) });
+  // The refusal fails the build (DEC-036) so a beta pointed at production is never served.
+  const out = migrate({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(PROD) }, 1);
   assert.match(out, /REFUSED/);
   assert.equal(psql("select count(*) from _migrations where name = '0004_durable_limits.sql'", PROD), "0", "nothing applied");
   psql("insert into _migrations (name) values ('0004_durable_limits.sql')", PROD);
@@ -71,6 +72,7 @@ test("TST-DB-07 a branch copied from production is recognised as a copy and may 
   const out = migrate({ VERCEL_ENV: "preview", GSG_DB_ISOLATED: "1", DATABASE_URL: dbUrl(BRANCH) });
   assert.match(out, /applied 0004_durable_limits\.sql/);
   assert.equal(psql("select label from gsg_environment", BRANCH), "production", "copied label kept; host fingerprint differs");
+  assert.match(out, /\[migrate\] verify \{"environment":"preview","label":"production","fingerprint":"[0-9a-f]{16}","isolatedCopy":true,"applied":1,"pending":\[\]\}/);
 });
 
 test("TST-DB-08 a non-production runtime refuses the production database and falls back to in-memory PGLite", { skip }, () => {
