@@ -30,7 +30,7 @@ export type DiscoveryResult = {
   error?: string;
 };
 
-type OsmElement = {
+export type OsmElement = {
   type?: string;
   id?: number;
   lat?: number;
@@ -172,8 +172,8 @@ export function inferCuisine(name: string, kinds: string[], cuisineTag = "") {
 }
 
 function foodServiceFor(kinds: string[], cuisine?: string): FoodService {
-  if (kinds.includes("restaurant") || kinds.includes("fast_food") || kinds.includes("deli") || cuisine) return "kitchen";
-  if (kinds.includes("convenience")) return "packaged";
+  if (["restaurant", "fast_food", "deli", "cafe", "food_court", "ice_cream", "bakery"].some((k) => kinds.includes(k)) || cuisine) return "kitchen";
+  if (kinds.includes("convenience") || kinds.includes("supermarket") || kinds.includes("greengrocer")) return "packaged";
   if (kinds.includes("fuel")) return "none";
   return "none";
 }
@@ -186,28 +186,57 @@ function laneFor(kinds: string[], cuisine?: string): "quick" | "lunch" {
 
 async function overpass(query: string): Promise<{ elements: OsmElement[]; answered: boolean }> {
   const mirrors = [
+    "https://overpass-api.de/api/interpreter",
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
-  const attempts = mirrors.map(async (mirror) => {
+  const ask = async (mirror: string) => {
     const response = await fetch(mirror, {
       method: "POST",
       headers: { Accept: "application/json", "User-Agent": "GasStationGains/1.0" },
       body: new URLSearchParams({ data: query }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) throw new Error("map");
     const text = await response.text();
     if (!text.trim().startsWith("{")) throw new Error("map");
-    const data = JSON.parse(text) as { elements?: OsmElement[] };
+    const data = JSON.parse(text) as { elements?: OsmElement[]; remark?: string };
+    // A runtime error or timeout inside Overpass comes back as 200 with a remark and partial data.
+    if (data.remark && /error|timed out|runtime/i.test(data.remark)) throw new Error("map");
     return { elements: Array.isArray(data.elements) ? data.elements : [], answered: true };
+  };
+  // Hedged: the next mirror starts only when the previous one fails or stalls, not all at once.
+  return new Promise((resolve) => {
+    let pending = mirrors.length;
+    let done = false;
+    let next = 0;
+    const launch = () => {
+      if (done || next >= mirrors.length) return;
+      const mirror = mirrors[next++];
+      const stall = setTimeout(launch, HEDGE_MS);
+      ask(mirror)
+        .then((r) => {
+          clearTimeout(stall);
+          if (!done) {
+            done = true;
+            resolve(r);
+          }
+        })
+        .catch(() => {
+          clearTimeout(stall);
+          pending -= 1;
+          if (next < mirrors.length) launch();
+          else if (pending <= 0 && !done) {
+            done = true;
+            resolve({ elements: [], answered: false });
+          }
+        });
+    };
+    launch();
   });
-  try {
-    return await Promise.any(attempts);
-  } catch {
-    return { elements: [], answered: false };
-  }
 }
+
+const HEDGE_MS = 4000;
 
 function around(lat: number, lng: number, filter: string, cap: number) {
   return `[out:json][timeout:8];(node${filter}(around:${RADIUS_METERS},${lat},${lng});way${filter}(around:${RADIUS_METERS},${lat},${lng}););out center ${cap};`;
@@ -380,34 +409,47 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
   return { places: [...pickLane(places, "quick"), ...pickLane(places, "lunch")], provider: "google" };
 }
 
-async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
-  const filters = [
-    '["amenity"="fuel"]',
-    '["shop"="convenience"]',
-    '["amenity"="fast_food"]',
-    '["amenity"="restaurant"]',
-    '["shop"="deli"]',
-  ];
-  let answered = false;
-  const elements: OsmElement[] = [];
-  const batches = await Promise.all(filters.map((filter) => overpass(around(lat, lng, filter, 18))));
-  for (const result of batches) {
-    if (result.answered) answered = true;
-    elements.push(...result.elements);
+/** Food establishments of every kind: restaurants, cafés, fast food, delis, bakeries, grocery and convenience stores, fuel stations. */
+const FOOD_FILTERS = [
+  '["amenity"~"^(fuel|fast_food|restaurant|cafe|food_court|ice_cream)$"]',
+  '["shop"~"^(convenience|deli|supermarket|bakery|greengrocer)$"]',
+];
+/** Overpass cannot sort by distance, so nearer rings are asked separately: a capped answer is still the nearby places. */
+const RINGS_METERS = [1600, 4000, RADIUS_METERS];
+const RING_CAP = 300;
+
+export function unionQuery(lat: number, lng: number, radius: number, cap = RING_CAP) {
+  const parts = FOOD_FILTERS.flatMap((f) => [`node${f}(around:${radius},${lat},${lng});`, `way${f}(around:${radius},${lat},${lng});`]);
+  return `[out:json][timeout:10];(${parts.join("")});out center ${cap};`;
+}
+
+const normalName = (name: string) => name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * One establishment mapped twice (a point and its building, or a fuel station and
+ * its store under the same name) is merged: same name within about 100 m.
+ */
+export function mergeDuplicates(places: DiscoveredPlace[]): DiscoveredPlace[] {
+  const out: DiscoveredPlace[] = [];
+  for (const place of places) {
+    const twin = out.find((p) => normalName(p.name) === normalName(place.name) && milesBetween(p.lat, p.lng, place.lat, place.lng) <= 0.07);
+    if (!twin) {
+      out.push({ ...place });
+      continue;
+    }
+    twin.kinds = [...new Set([...twin.kinds, ...place.kinds])];
+    twin.website ??= place.website;
+    twin.phone ??= place.phone;
+    twin.cuisine ??= place.cuisine;
+    if (twin.detail === "Nearby" && place.detail !== "Nearby") twin.detail = place.detail;
+    const rank = { kitchen: 2, packaged: 1, none: 0 } as const;
+    if (rank[place.foodService] > rank[twin.foodService]) twin.foodService = place.foodService;
+    if (place.lane === "quick") twin.lane = "quick";
   }
-  if (!answered) {
-    return {
-      places: [],
-      provider: "none",
-      error: "The map search did not answer. No saved town was substituted.",
-    };
-  }
-  let chains: ChainHit[] = [];
-  try {
-    chains = await chainIndex();
-  } catch {
-    chains = [];
-  }
+  return out;
+}
+
+export function placesFromElements(elements: OsmElement[], lat: number, lng: number, chains: ChainHit[]): DiscoveredPlace[] {
   const seen = new Set<string>();
   const places: DiscoveredPlace[] = [];
   for (const element of elements) {
@@ -434,20 +476,94 @@ async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
       menuSlug: matchChain(name, tags.brand ?? "", chains),
     });
   }
+  return mergeDuplicates(places.sort((a, b) => a.miles - b.miles));
+}
+
+async function fromMap(lat: number, lng: number): Promise<DiscoveryResult> {
+  const rings = await Promise.all(RINGS_METERS.map((radius) => overpass(unionQuery(lat, lng, radius))));
+  if (!rings.some((r) => r.answered)) {
+    return {
+      places: [],
+      provider: "none",
+      error: "The map search did not answer. No saved town was substituted.",
+    };
+  }
+  let chains: ChainHit[] = [];
+  try {
+    chains = await chainIndex();
+  } catch {
+    chains = [];
+  }
+  const places = placesFromElements(rings.flatMap((r) => r.elements), lat, lng, chains);
+  // The outer rings did not answer: nearby results are real but may be incomplete. Said, never hidden.
+  const incomplete = !rings[rings.length - 1].answered;
   return {
     places: [...pickLane(places, "quick"), ...pickLane(places, "lunch")],
     provider: "openstreetmap",
+    ...(incomplete ? { error: "Part of the map search did not answer; farther places may be missing." } : {}),
   };
 }
 
 const discoveryCache = new Map<string, { at: number; result: DiscoveryResult }>();
 
+const DISCOVERY_TTL_MS = 30 * 60 * 1000;
+
+async function sharedCached(cell: string): Promise<DiscoveryResult | null> {
+  try {
+    const { getSql } = await import("./db");
+    const sql = await getSql();
+    const rows = await sql.query<{ result_json: string }>(
+      "select result_json from gsg_discovery_cache where cell = $1 and fetched_at > $2",
+      [cell, new Date(Date.now() - DISCOVERY_TTL_MS).toISOString()],
+    );
+    return rows[0] ? (JSON.parse(rows[0].result_json) as DiscoveryResult) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function shareResult(cell: string, result: DiscoveryResult) {
+  try {
+    const { getSql } = await import("./db");
+    const sql = await getSql();
+    await sql.query(
+      `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, now())
+       on conflict (cell) do update set result_json = excluded.result_json, fetched_at = now()`,
+      [cell, JSON.stringify(result)],
+    );
+  } catch {
+    // The shared cache is an optimization; discovery works without it.
+  }
+}
+
+/**
+ * Nearby food establishments. Answers are shared per ~1 km cell for 30 minutes
+ * (in process, then in the database) so an area costs one map query, not one per
+ * customer. Distances are recomputed from the customer's own point.
+ */
 export async function discover(lat: number, lng: number): Promise<DiscoveryResult> {
   const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   const hit = discoveryCache.get(key);
-  if (hit && Date.now() - hit.at < 30 * 60 * 1000 && hit.result.places.length > 0) return hit.result;
+  if (hit && Date.now() - hit.at < DISCOVERY_TTL_MS && hit.result.places.length > 0) return fromPoint(hit.result, lat, lng);
+  const shared = await sharedCached(key);
+  if (shared && shared.places.length > 0) {
+    discoveryCache.set(key, { at: Date.now(), result: shared });
+    return fromPoint(shared, lat, lng);
+  }
   const google = await fromGoogle(lat, lng);
   const result = google ?? (await fromMap(lat, lng));
-  if (result.places.length > 0) discoveryCache.set(key, { at: Date.now(), result });
+  // Only complete answers are shared; a partial one is returned to this customer and asked again next time.
+  if (result.places.length > 0 && !result.error) {
+    discoveryCache.set(key, { at: Date.now(), result });
+    void shareResult(key, result);
+  }
   return result;
+}
+
+/** A cached answer seen from a nearby point in the same cell: distances from this point, nearest first. */
+function fromPoint(result: DiscoveryResult, lat: number, lng: number): DiscoveryResult {
+  const places = result.places
+    .map((p) => ({ ...p, miles: Math.round(milesBetween(lat, lng, p.lat, p.lng) * 10) / 10 }))
+    .filter((p) => p.miles <= RADIUS_MILES);
+  return { ...result, places };
 }
