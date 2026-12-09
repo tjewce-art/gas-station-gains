@@ -29,6 +29,7 @@ import {
   type ExtractMethod,
   structuredItems,
 } from "./structured.ts";
+import { markupItems } from "./markup.ts";
 import { validateItems } from "./validate.ts";
 
 export const ENGINE_VERSION = "engine/1";
@@ -153,10 +154,12 @@ export function extractPage(
       via: "html" as const,
     }));
   methods.html = html.length;
+  const markup = markupItems(text);
+  if (markup.length) methods.markup = markup.length;
   const linked = linkedItems(text, url);
   if (linked.length) methods.item_links = linked.length;
   const byName = new Map<string, EngineItem>();
-  for (const item of [...structured.items, ...html, ...linked]) {
+  for (const item of [...structured.items, ...markup, ...html, ...linked]) {
     const k = key(item.name);
     if (!byName.has(k)) byName.set(k, item);
   }

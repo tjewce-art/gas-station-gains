@@ -770,3 +770,23 @@ test("TST-ENG-20 catering and group orders are not meals for one traveller", () 
     assert.equal(plausibleName(name), true, name);
   }
 });
+
+test("TST-ENG-21 builder menu markup: marked titles with marked descriptions and prices, no invented price", async () => {
+  const { markupItems } = await import("./markup.ts");
+  const block = (title: string, desc: string, price = "") =>
+    `<div class="menu-item"><div class="menu-item-title">${title}</div><div class="menu-item-description">${desc}</div>${price ? `<span class="menu-item-price-top">${price}</span>` : ""}</div>`;
+  const html = `<html><body><nav><div class="menu-item-title">Home</div></nav><div class="menu-section"><div class="menu-section-title">Breakfast Menu</div>
+    ${block("#1. Classic Breakfast", "Two Eggs, Ham, Bacon, or Sausage &amp; slice of toast and hash browns")}
+    ${block("#2. Buttermilk Pancakes", "Two pancakes, two eggs, two strips of bacon")}
+    ${block("#6. Charlie&rsquo;s Biscuits and Gravy", "Two buttermilk biscuits covered with home-made sausage gravy, two eggs any style", "$9.50")}
+    ${block("Turkey Club", "Turkey, bacon, lettuce, tomato on toast")}
+    ${block("Patty Melt", "Grilled onions and Swiss on rye")}</div></body></html>`;
+  const items = markupItems(html);
+  assert.deepEqual(items.map((i) => i.name), ["Classic Breakfast", "Buttermilk Pancakes", "Charlie's Biscuits and Gravy", "Turkey Club", "Patty Melt"]);
+  assert.equal(items[0].price, null, "no price is invented");
+  assert.equal(items[2].price, 9.5);
+  assert.match(items[0].description ?? "", /Two Eggs, Ham/);
+  const v = validateItems(items);
+  assert.equal(v.reason, null, "described dishes are menu evidence");
+  assert.equal(v.valid.length, 5);
+});

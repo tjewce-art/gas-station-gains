@@ -28,7 +28,7 @@ export type EngineItem = {
   itemPage?: boolean;
 };
 export type ExtractMethod =
-  "jsonld" | "next_data" | "embedded_json" | "state_assignment" | "html" | "item_links" | "pdf";
+  "jsonld" | "next_data" | "embedded_json" | "state_assignment" | "html" | "markup" | "item_links" | "pdf";
 export type EmbeddedBlock = { method: ExtractMethod; data: unknown; bytes: number; label: string };
 
 const NAME_KEYS = [

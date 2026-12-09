@@ -124,7 +124,9 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
       i.price != null ||
       FOOD.test(i.name) ||
       DRINK_OR_SNACK.test(i.name) ||
-      (i.category && (FOOD.test(i.category) || DRINK_OR_SNACK.test(i.category))),
+      (i.category && (FOOD.test(i.category) || DRINK_OR_SNACK.test(i.category))) ||
+      // A dish described with food words ("Two eggs, ham and toast") on a marked menu.
+      (i.via === "markup" && i.description && (FOOD.test(i.description) || DRINK_OR_SNACK.test(i.description))),
   );
   const foodShare = kept.length ? evidence.length / kept.length : 0;
   if (kept.length < minItems)
