@@ -72,6 +72,8 @@ export type Attempt = {
   outcome: Outcome;
   reason: string | null;
   bestMethod: ExtractMethod | null;
+  /** Names of rejected candidates (diagnostics only). */
+  sample?: string[];
 };
 export type Failure =
   | "unreachable"
@@ -142,13 +144,13 @@ export function extractPage(
   const html: EngineItem[] = extractDishes(text)
     .filter((d) => d.via !== "text" || FOOD.test(d.name))
     .map((d) => ({
-    name: d.name,
-    price: d.price,
-    nutrition: null,
-    category: null,
-    description: null,
-    via: "html" as const,
-  }));
+      name: d.name,
+      price: d.price,
+      nutrition: null,
+      category: null,
+      description: null,
+      via: "html" as const,
+    }));
   methods.html = html.length;
   const byName = new Map<string, EngineItem>();
   for (const item of [...structured.items, ...html]) {
@@ -176,6 +178,9 @@ function dominant(items: EngineItem[]): ExtractMethod | null {
   for (const i of items) counts.set(i.via, (counts.get(i.via) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
+
+/** robots.txt is small; a slow answer is treated as no answer. */
+export const ROBOTS_TIMEOUT_MS = 6_000;
 
 export type ResearchOptions = {
   fetcher: EngineFetcher;
@@ -221,13 +226,37 @@ export async function researchSite(
     diagnostics,
     ...partial,
   });
-  const fetchOne = async (url: string) => {
+  // Every fetch is bounded by the remaining time budget, so research always
+  // returns its diagnostics even when a site stalls mid-response.
+  const fetchOne = async (url: string, capMs = Infinity): Promise<Fetched> => {
     fetches += 1;
-    return options.fetcher(url);
+    const remaining = Math.min(capMs, budget - (now() - started));
+    if (remaining <= 0) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), remaining);
+    });
+    try {
+      return await Promise.race([options.fetcher(url).catch(() => null), stalled]);
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
-  // robots.txt first: 401/403 means disallow everything (RFC 9309); 404/5xx means allowed.
-  const robots = await fetchOne(new URL("/robots.txt", origin).toString());
+  // robots.txt first (RFC 9309): 401/403 means disallow everything; 404 and other
+  // 4xx mean no restrictions; a server error or no answer means we must assume
+  // complete disallow, so the site is reported unreachable and retried later.
+  const robots = await fetchOne(new URL("/robots.txt", origin).toString(), ROBOTS_TIMEOUT_MS);
+  if (!robots || robots.status >= 500) {
+    diagnostics.robots = robots ? { status: robots.status, ms: robots.ms } : { status: null };
+    return result({
+      failure: "unreachable",
+      diagnostics: {
+        ...diagnostics,
+        note: "robots.txt did not answer; RFC 9309 requires assuming the site is closed to crawlers",
+      },
+    });
+  }
   let rules = { disallow: [] as string[], allow: [] as string[] };
   if (robots && (robots.status === 401 || robots.status === 403))
     rules = { disallow: ["/"], allow: [] };
@@ -258,8 +287,24 @@ export async function researchSite(
   // A home page that redirects to another site is not this establishment's site.
   const home = fetchedHome && sameSite(fetchedHome.url, origin) ? fetchedHome : null;
   const homeOk = Boolean(home && home.status < 400 && home.text);
-  if (home && (home.status === 401 || home.status === 403 || home.status === 429 || BOT_CHECK.test(home.text.slice(0, 5000)))) {
-    return result({ stages: { reachable: true, sourceDiscovered: false, extracted: false, validated: false, nutritionPublished: false }, failure: "blocked", diagnostics: { ...diagnostics, home: { status: home.status } } });
+  if (
+    home &&
+    (home.status === 401 ||
+      home.status === 403 ||
+      home.status === 429 ||
+      BOT_CHECK.test(home.text.slice(0, 5000)))
+  ) {
+    return result({
+      stages: {
+        reachable: true,
+        sourceDiscovered: false,
+        extracted: false,
+        validated: false,
+        nutritionPublished: false,
+      },
+      failure: "blocked",
+      diagnostics: { ...diagnostics, home: { status: home.status } },
+    });
   }
   if (fetchedHome && !home) diagnostics.offSite = new URL(fetchedHome.url).hostname;
   diagnostics.home = home
@@ -329,10 +374,16 @@ export async function researchSite(
   const discoveredBySite = candidates.some((c) => c.from !== "fallback");
   candidates.push(...fallbackCandidates(origin));
   const intelMap = new Map((options.intel ?? []).map((h) => [h.url, h]));
-  const queue = rankCandidates(candidates.filter((c) => sameSite(c.url, origin)), intelMap, 16).filter((c) => c.kind !== "location");
+  const queue = rankCandidates(
+    candidates.filter((c) => sameSite(c.url, origin)),
+    intelMap,
+    16,
+  ).filter((c) => c.kind !== "location");
   // The home page itself is also a source (many small restaurants list the menu there).
   const pages: { cand: Candidate; fetched: NonNullable<Fetched> }[] =
-    home && homeOk ? [{ cand: { url: home.url, kind: "home", score: 0.3, from: "home" }, fetched: home }] : [];
+    home && homeOk
+      ? [{ cand: { url: home.url, kind: "home", score: 0.3, from: "home" }, fetched: home }]
+      : [];
   const tried = new Set<string>([homeUrl, ...(home ? [home.url] : [])]);
   const kept: { url: string; text: string }[] = [];
 
@@ -364,6 +415,8 @@ export async function researchSite(
     attempt.bestMethod = dominant(v.valid);
     if (v.valid.length === 0) {
       attempt.outcome = ex.items.length ? "invalid" : "empty";
+      // A few rejected names make the next adaptation possible (names only, no page text).
+      if (ex.items.length) attempt.sample = ex.items.slice(0, 6).map((i) => i.name.slice(0, 60));
       attempt.reason =
         v.reason ??
         (jsOnly(fetched.text)
@@ -395,7 +448,8 @@ export async function researchSite(
       );
       menuSources.add(fetched.url);
     }
-    if (options.keepText && kept.length < 6) kept.push({ url: fetched.url, text: fetched.text.slice(0, 400_000) });
+    if (options.keepText && kept.length < 6)
+      kept.push({ url: fetched.url, text: fetched.text.slice(0, 400_000) });
     // A menu root often links to category pages that hold the items.
     if (cand.kind === "menu" && v.valid.length < 8) {
       for (const sub of linkCandidates(fetched.text, fetched.url))

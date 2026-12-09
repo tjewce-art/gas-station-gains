@@ -9,14 +9,42 @@
  */
 import { decodeEntities } from "../../menu-extract.ts";
 
-export type Nutrients = { cal: number | null; p: number | null; c: number | null; f: number | null; fiber: number | null; sodium: number | null };
-export type EngineItem = { name: string; price: number | null; nutrition: Nutrients | null; category: string | null; description: string | null; via: ExtractMethod };
-export type ExtractMethod = "jsonld" | "next_data" | "embedded_json" | "state_assignment" | "html" | "pdf";
+export type Nutrients = {
+  cal: number | null;
+  p: number | null;
+  c: number | null;
+  f: number | null;
+  fiber: number | null;
+  sodium: number | null;
+};
+export type EngineItem = {
+  name: string;
+  price: number | null;
+  nutrition: Nutrients | null;
+  category: string | null;
+  description: string | null;
+  via: ExtractMethod;
+};
+export type ExtractMethod =
+  "jsonld" | "next_data" | "embedded_json" | "state_assignment" | "html" | "pdf";
 export type EmbeddedBlock = { method: ExtractMethod; data: unknown; bytes: number; label: string };
 
-const NAME_KEYS = ["name", "displayName", "productName", "itemName", "title", "label", "menuItemName", "display_name", "product_name", "item_name"];
-const FOOD_SIGNAL = /calor|nutri|price|cost|protein|carb|ingredient|allergen|serving|kcal|menu|product|item|dish|category|description|image|sku|modifier/i;
-const NOT_FOOD_NAME = /^(home|menu|menus|about|about us|contact|careers?|jobs|sign in|log ?in|sign up|join|rewards?|gift cards?|locations?|find a (store|location|restaurant)|order( now| online)?|privacy|terms|cookies?|faq|help|blog|news|press|franchis\w*|app|download|view (all|more)|see (all|more)|learn more|start order|nutrition|allergens?|back|next|previous|close|search|cart|checkout|account|catering|deals?|offers?)$/i;
+const NAME_KEYS = [
+  "name",
+  "displayName",
+  "productName",
+  "itemName",
+  "title",
+  "label",
+  "menuItemName",
+  "display_name",
+  "product_name",
+  "item_name",
+];
+const FOOD_SIGNAL =
+  /calor|nutri|price|cost|protein|carb|ingredient|allergen|serving|kcal|menu|product|item|dish|category|description|image|sku|modifier/i;
+const NOT_FOOD_NAME =
+  /^(home|menu|menus|about|about us|contact|careers?|jobs|sign in|log ?in|sign up|join|rewards?|gift cards?|locations?|find a (store|location|restaurant)|order( now| online)?|privacy|terms|cookies?|faq|help|blog|news|press|franchis\w*|app|download|view (all|more)|see (all|more)|learn more|start order|nutrition|allergens?|back|next|previous|close|search|cart|checkout|account|catering|deals?|offers?)$/i;
 
 function num(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -26,7 +54,8 @@ function num(value: unknown): number | null {
   }
   if (value && typeof value === "object") {
     const row = value as Record<string, unknown>;
-    for (const key of ["value", "amount", "quantity", "val", "displayValue", "Value"]) if (key in row) return num(row[key]);
+    for (const key of ["value", "amount", "quantity", "val", "displayValue", "Value"])
+      if (key in row) return num(row[key]);
   }
   return null;
 }
@@ -72,27 +101,37 @@ export function embeddedBlocks(html: string): EmbeddedBlock[] {
     if (!body) continue;
     if (/application\/ld\+json/i.test(attrs)) {
       const data = tryJson(body) ?? tryJson(decodeEntities(body));
-      if (data !== undefined) out.push({ method: "jsonld", data, bytes: body.length, label: "ld+json" });
+      if (data !== undefined)
+        out.push({ method: "jsonld", data, bytes: body.length, label: "ld+json" });
     } else if (/id=["']__NEXT_DATA__["']/i.test(attrs)) {
       const data = tryJson(body);
-      if (data !== undefined) out.push({ method: "next_data", data, bytes: body.length, label: "__NEXT_DATA__" });
+      if (data !== undefined)
+        out.push({ method: "next_data", data, bytes: body.length, label: "__NEXT_DATA__" });
     } else if (/type=["']application\/json["']/i.test(attrs)) {
       const data = tryJson(body) ?? tryJson(decodeEntities(body));
       const id = attrs.match(/id=["']([^"']+)["']/i)?.[1] ?? "application/json";
-      if (data !== undefined) out.push({ method: "embedded_json", data, bytes: body.length, label: id });
+      if (data !== undefined)
+        out.push({ method: "embedded_json", data, bytes: body.length, label: id });
     } else if (!/\bsrc=/i.test(attrs)) {
       // window.__INITIAL_STATE__ = {...}; __NUXT__, __APOLLO_STATE__, __PRELOADED_STATE__ and similar.
-      for (const a of body.matchAll(/(?:window\.|self\.)?(__[A-Z0-9_]+__|[A-Za-z_$][\w$]*(?:State|STATE|Data|DATA))\s*=\s*(?=[[{])/g)) {
+      for (const a of body.matchAll(
+        /(?:window\.|self\.)?(__[A-Z0-9_]+__|[A-Za-z_$][\w$]*(?:State|STATE|Data|DATA))\s*=\s*(?=[[{])/g,
+      )) {
         const json = balancedJson(body, (a.index ?? 0) + a[0].length);
         const data = json ? tryJson(json) : undefined;
-        if (data !== undefined) out.push({ method: "state_assignment", data, bytes: json?.length ?? 0, label: a[1] });
+        if (data !== undefined)
+          out.push({ method: "state_assignment", data, bytes: json?.length ?? 0, label: a[1] });
       }
       // Next.js app router streams JSON fragments through self.__next_f.push([1,"..."]).
       if (body.includes("__next_f.push")) {
         for (const p of body.matchAll(/__next_f\.push\(\[\d+,\s*("(?:[^"\\]|\\.)*")\]\)/g)) {
           const chunk = tryJson(p[1]);
           if (typeof chunk !== "string") continue;
-          for (let i = chunk.indexOf("{"); i >= 0 && i < chunk.length; i = chunk.indexOf("{", i + 1)) {
+          for (
+            let i = chunk.indexOf("{");
+            i >= 0 && i < chunk.length;
+            i = chunk.indexOf("{", i + 1)
+          ) {
             const json = balancedJson(chunk, i);
             if (json && json.length > 200) {
               const data = tryJson(json);
@@ -113,13 +152,19 @@ function nameOf(row: Record<string, unknown>): string | null {
   for (const key of NAME_KEYS) {
     const v = row[key];
     if (typeof v === "string") {
-      const t = decodeEntities(v).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      const t = decodeEntities(v)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
       if (t.length >= 2 && t.length <= 90) return t;
     } else if (v && typeof v === "object" && !Array.isArray(v)) {
       // Localized names: { en: "...", "en-US": "..." } or { value: "..." }.
       const inner = v as Record<string, unknown>;
-      const text = [inner["en-US"], inner.en, inner.value, inner.text, inner.default].find((x) => typeof x === "string");
-      if (typeof text === "string" && text.trim().length >= 2 && text.length <= 90) return text.trim();
+      const text = [inner["en-US"], inner.en, inner.value, inner.text, inner.default].find(
+        (x) => typeof x === "string",
+      );
+      if (typeof text === "string" && text.trim().length >= 2 && text.length <= 90)
+        return text.trim();
     }
   }
   return null;
@@ -128,7 +173,10 @@ function nameOf(row: Record<string, unknown>): string | null {
 const NUTRIENT_KEYS: [keyof Nutrients, RegExp][] = [
   ["cal", /^(calories|calorie|kcal|energy|cal|calorieCount|caloriesValue|totalCalories)$/i],
   ["p", /^(protein|proteins|proteinContent|protein_g|proteinGrams)$/i],
-  ["c", /^(carbohydrates?|carbs?|totalCarbohydrates?|carbohydrateContent|total_carbohydrate|carbohydrate_g)$/i],
+  [
+    "c",
+    /^(carbohydrates?|carbs?|totalCarbohydrates?|carbohydrateContent|total_carbohydrate|carbohydrate_g)$/i,
+  ],
   ["f", /^(fat|totalFat|fatContent|total_fat|fat_g)$/i],
   ["fiber", /^(fiber|fibre|dietaryFiber|fiberContent|dietary_fiber)$/i],
   ["sodium", /^(sodium|sodiumContent|sodium_mg)$/i],
@@ -138,7 +186,11 @@ const NUTRIENT_KEYS: [keyof Nutrients, RegExp][] = [
  * Nutrients anywhere inside an item (depth-limited): plain keys, schema.org
  * NutritionInformation, and lists of { name: "Protein", value: 30 } facts.
  */
-export function nutrientsOf(row: unknown, depth = 0, acc: Nutrients = { cal: null, p: null, c: null, f: null, fiber: null, sodium: null }): Nutrients {
+export function nutrientsOf(
+  row: unknown,
+  depth = 0,
+  acc: Nutrients = { cal: null, p: null, c: null, f: null, fiber: null, sodium: null },
+): Nutrients {
   if (!row || typeof row !== "object" || depth > 4) return acc;
   if (Array.isArray(row)) {
     for (const child of row.slice(0, 60)) nutrientsOf(child, depth + 1, acc);
@@ -146,7 +198,9 @@ export function nutrientsOf(row: unknown, depth = 0, acc: Nutrients = { cal: nul
   }
   const obj = row as Record<string, unknown>;
   // A fact row: { name|label|nutrient|key: "Protein", value|amount: "30g" }.
-  const factName = [obj.name, obj.label, obj.nutrient, obj.key, obj.type, obj.id, obj.code].find((x) => typeof x === "string") as string | undefined;
+  const factName = [obj.name, obj.label, obj.nutrient, obj.key, obj.type, obj.id, obj.code].find(
+    (x) => typeof x === "string",
+  ) as string | undefined;
   const factValue = obj.value ?? obj.amount ?? obj.quantity ?? obj.qty ?? obj.valueNumeric;
   if (factName && factValue !== undefined) {
     const key = factName.replace(/[\s_-]+/g, "").toLowerCase();
@@ -162,21 +216,28 @@ export function nutrientsOf(row: unknown, depth = 0, acc: Nutrients = { cal: nul
   }
   for (const [k, v] of Object.entries(obj)) {
     for (const [n, re] of NUTRIENT_KEYS) {
-      if (re.test(k) && acc[n] == null && (typeof v !== "object" || (v && !Array.isArray(v)))) acc[n] = num(v);
+      if (re.test(k) && acc[n] == null && (typeof v !== "object" || (v && !Array.isArray(v))))
+        acc[n] = num(v);
     }
-    if (v && typeof v === "object" && /nutri|fact|macro|detail|info|attribute/i.test(k)) nutrientsOf(v, depth + 1, acc);
+    if (v && typeof v === "object" && /nutri|fact|macro|detail|info|attribute/i.test(k))
+      nutrientsOf(v, depth + 1, acc);
   }
   return acc;
 }
 
 function priceOf(row: Record<string, unknown>): number | null {
-  const keys = Object.keys(row).filter((k) => /^(price|baseprice|pricevalue|amount|displayprice|unitprice|cost|offers)$|price/i.test(k) && !/(range|level|tier|label|text|currency|code|id)$/i.test(k));
+  const keys = Object.keys(row).filter(
+    (k) =>
+      /^(price|baseprice|pricevalue|amount|displayprice|unitprice|cost|offers)$|price/i.test(k) &&
+      !/(range|level|tier|label|text|currency|code|id)$/i.test(k),
+  );
   for (const key of keys) {
     const v = row[key];
     if (v == null) continue;
     let n: number | null;
     if (Array.isArray(v)) n = num((v[0] as Record<string, unknown> | undefined)?.price ?? v[0]);
-    else if (typeof v === "object") n = num((v as Record<string, unknown>).price ?? (v as Record<string, unknown>).amount ?? v);
+    else if (typeof v === "object")
+      n = num((v as Record<string, unknown>).price ?? (v as Record<string, unknown>).amount ?? v);
     else n = num(v);
     if (n == null) continue;
     if (/cents/i.test(key)) n = n / 100;
@@ -203,10 +264,22 @@ function hasNutrients(n: Nutrients) {
 
 /** A category or section: an object that itself holds a list of named objects. Not an item. */
 function isContainer(row: Record<string, unknown>) {
-  if (/^(Menu|MenuSection|ItemList|Restaurant|FoodEstablishment|WebPage|Organization)$/i.test(String(row["@type"] ?? ""))) return true;
+  if (
+    /^(Menu|MenuSection|ItemList|Restaurant|FoodEstablishment|WebPage|Organization)$/i.test(
+      String(row["@type"] ?? ""),
+    )
+  )
+    return true;
   // An object with its own price or nutrition is an item, even with nested lists (facts, sizes, modifiers).
   if (priceOf(row) != null || hasNutrients(nutrientsOf(row))) return false;
-  return Object.values(row).some((v) => Array.isArray(v) && v.filter((x) => x && typeof x === "object" && !Array.isArray(x) && nameOf(x as Record<string, unknown>)).length >= 2);
+  return Object.values(row).some(
+    (v) =>
+      Array.isArray(v) &&
+      v.filter(
+        (x) =>
+          x && typeof x === "object" && !Array.isArray(x) && nameOf(x as Record<string, unknown>),
+      ).length >= 2,
+  );
 }
 
 /** How much a set of sibling objects looks like a list of menu items (0..1). */
@@ -218,7 +291,11 @@ function collectionScore(rows: Record<string, unknown>[]) {
   const bare = rows.every((r) => priceOf(r) == null && !hasNutrients(nutrientsOf(r)));
   if (bare) {
     const named = rows.map(nameOf).filter((n): n is string => Boolean(n));
-    const headings = named.filter((n) => /\b(menus?)$/i.test(n) || (n.split(/\s+/).length <= 3 && /[a-z]s$/i.test(n) && !/\d|,|&/.test(n)));
+    const headings = named.filter(
+      (n) =>
+        /\b(menus?)$/i.test(n) ||
+        (n.split(/\s+/).length <= 3 && /[a-z]s$/i.test(n) && !/\d|,|&/.test(n)),
+    );
     if (named.length && headings.length / named.length >= 0.6) return 0;
   }
   let named = 0;
@@ -235,7 +312,12 @@ function collectionScore(rows: Record<string, unknown>[]) {
     if (hasNutrients(nutrientsOf(row))) nutrition += 1;
   }
   const distinct = names.size / rows.length;
-  return (named / rows.length) * 0.5 + (signal / rows.length) * 0.3 + (nutrition / rows.length) * 0.2 - (distinct < 0.6 ? 0.3 : 0);
+  return (
+    (named / rows.length) * 0.5 +
+    (signal / rows.length) * 0.3 +
+    (nutrition / rows.length) * 0.2 -
+    (distinct < 0.6 ? 0.3 : 0)
+  );
 }
 
 /**
@@ -246,17 +328,29 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
   const out: EngineItem[] = [];
   const seen = new Set<unknown>();
   const visit = (node: unknown, category: string | null, depth: number) => {
-    if (!node || typeof node !== "object" || depth > 18 || seen.has(node) || out.length >= limit) return;
+    if (!node || typeof node !== "object" || depth > 18 || seen.has(node) || out.length >= limit)
+      return;
     seen.add(node);
     if (Array.isArray(node)) {
-      const objects = node.filter((x) => x && typeof x === "object" && !Array.isArray(x)) as Record<string, unknown>[];
+      const objects = node.filter((x) => x && typeof x === "object" && !Array.isArray(x)) as Record<
+        string,
+        unknown
+      >[];
       if (objects.length >= 3 && collectionScore(objects) >= 0.55) {
         for (const row of objects) {
           const name = nameOf(row);
           if (name && !NOT_FOOD_NAME.test(name) && !isContainer(row)) {
             const nutrition = nutrientsOf(row);
-            const description = typeof row.description === "string" ? row.description.slice(0, 300) : null;
-            out.push({ name, price: priceOf(row), nutrition: hasNutrients(nutrition) ? nutrition : null, category: categoryOf(row, category), description, via });
+            const description =
+              typeof row.description === "string" ? row.description.slice(0, 300) : null;
+            out.push({
+              name,
+              price: priceOf(row),
+              nutrition: hasNutrients(nutrition) ? nutrition : null,
+              category: categoryOf(row, category),
+              description,
+              via,
+            });
           }
         }
       }
@@ -266,16 +360,39 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
     const row = node as Record<string, unknown>;
     // schema.org JSON-LD: MenuItem (and Product with nutrition) anywhere.
     const type = String(row["@type"] ?? "");
-    if (/^(MenuItem|Product)$/i.test(type) && typeof row.name === "string" && (/MenuItem/i.test(type) || row.nutrition)) {
+    if (
+      /^(MenuItem|Product)$/i.test(type) &&
+      typeof row.name === "string" &&
+      (/MenuItem/i.test(type) || row.nutrition)
+    ) {
       const nutrition = nutrientsOf(row.nutrition ?? {});
-      out.push({ name: row.name.trim(), price: priceOf(row), nutrition: hasNutrients(nutrition) ? nutrition : null, category, description: typeof row.description === "string" ? row.description.slice(0, 300) : null, via });
+      out.push({
+        name: row.name.trim(),
+        price: priceOf(row),
+        nutrition: hasNutrients(nutrition) ? nutrition : null,
+        category,
+        description: typeof row.description === "string" ? row.description.slice(0, 300) : null,
+        via,
+      });
     }
-    const here = /MenuSection/i.test(type) && typeof row.name === "string" ? row.name : (nameOf(row) && Object.values(row).some(Array.isArray) ? nameOf(row) : category);
+    const here =
+      /MenuSection/i.test(type) && typeof row.name === "string"
+        ? row.name
+        : nameOf(row) && Object.values(row).some(Array.isArray)
+          ? nameOf(row)
+          : category;
     // Maps of similar objects (normalized caches such as "Product:123": {...}).
     const values = Object.values(row);
     if (values.length >= 3) {
-      const objects = values.filter((x) => x && typeof x === "object" && !Array.isArray(x)) as Record<string, unknown>[];
-      if (objects.length >= 3 && objects.length >= values.length * 0.8 && collectionScore(objects) >= 0.6) visit(objects, here, depth + 1);
+      const objects = values.filter(
+        (x) => x && typeof x === "object" && !Array.isArray(x),
+      ) as Record<string, unknown>[];
+      if (
+        objects.length >= 3 &&
+        objects.length >= values.length * 0.8 &&
+        collectionScore(objects) >= 0.6
+      )
+        visit(objects, here, depth + 1);
     }
     for (const value of values) visit(value, here, depth + 1);
   };
@@ -284,13 +401,21 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
 }
 
 /** All structured items a page yields, de-duplicated by name (richest record kept). */
-export function structuredItems(html: string): { items: EngineItem[]; blocks: { method: ExtractMethod; label: string; bytes: number; items: number }[] } {
+export function structuredItems(html: string): {
+  items: EngineItem[];
+  blocks: { method: ExtractMethod; label: string; bytes: number; items: number }[];
+} {
   const blocks = embeddedBlocks(html);
   const byName = new Map<string, EngineItem>();
   const summary: { method: ExtractMethod; label: string; bytes: number; items: number }[] = [];
   for (const block of blocks) {
     const found = itemsFromData(block.data, block.method);
-    summary.push({ method: block.method, label: block.label, bytes: block.bytes, items: found.length });
+    summary.push({
+      method: block.method,
+      label: block.label,
+      bytes: block.bytes,
+      items: found.length,
+    });
     for (const item of found) {
       const key = item.name.toLowerCase();
       const prior = byName.get(key);
@@ -304,11 +429,13 @@ export function structuredItems(html: string): { items: EngineItem[]; blocks: { 
 /** Compact shape description of embedded data for benchmark diagnostics (no page text dumps). */
 export function dataShape(data: unknown, depth = 0, budget = { n: 60 }): unknown {
   if (budget.n-- <= 0) return "…";
-  if (Array.isArray(data)) return data.length ? [`${data.length}×`, dataShape(data[0], depth + 1, budget)] : [];
+  if (Array.isArray(data))
+    return data.length ? [`${data.length}×`, dataShape(data[0], depth + 1, budget)] : [];
   if (data && typeof data === "object") {
     if (depth >= 4) return `{${Object.keys(data).slice(0, 8).join(",")}}`;
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(data).slice(0, 12)) out[k] = dataShape(v, depth + 1, budget);
+    for (const [k, v] of Object.entries(data).slice(0, 12))
+      out[k] = dataShape(v, depth + 1, budget);
     return out;
   }
   if (typeof data === "string") return data.length > 40 ? `str(${data.length})` : data;

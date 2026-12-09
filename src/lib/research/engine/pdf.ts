@@ -14,13 +14,21 @@ import type { EngineItem, Nutrients } from "./structured.ts";
  * the browser imports a Node built-in (TST-SEC-08). Research runs on the server only.
  */
 function inflate(data: Buffer): Buffer | null {
-  const zlib = (globalThis.process as unknown as { getBuiltinModule?: (id: string) => { inflateSync(b: Buffer): Buffer } | undefined } | undefined)?.getBuiltinModule?.("node:zlib");
+  const zlib = (
+    globalThis.process as unknown as
+      | { getBuiltinModule?: (id: string) => { inflateSync(b: Buffer): Buffer } | undefined }
+      | undefined
+  )?.getBuiltinModule?.("node:zlib");
   return zlib ? zlib.inflateSync(data) : null;
 }
 
 function unescapePdfString(s: string) {
   return s
-    .replace(/\\([nrtbf()\\])/g, (_, c: string) => ({ n: "\n", r: "\r", t: "\t", b: "", f: "", "(": "(", ")": ")", "\\": "\\" })[c] ?? c)
+    .replace(
+      /\\([nrtbf()\\])/g,
+      (_, c: string) =>
+        ({ n: "\n", r: "\r", t: "\t", b: "", f: "", "(": "(", ")": ")", "\\": "\\" })[c] ?? c,
+    )
     .replace(/\\(\d{1,3})/g, (_, o: string) => String.fromCharCode(parseInt(o, 8)));
 }
 
@@ -29,7 +37,8 @@ function hexString(h: string) {
   let out = "";
   // Two-byte (UTF-16BE-like) strings are common in CID fonts; keep printable results only.
   const step = clean.length % 4 === 0 && /^(00[2-7][0-9a-f])+$/i.test(clean.slice(0, 8)) ? 4 : 2;
-  for (let i = 0; i + step <= clean.length; i += step) out += String.fromCharCode(parseInt(clean.slice(i, i + step), 16));
+  for (let i = 0; i + step <= clean.length; i += step)
+    out += String.fromCharCode(parseInt(clean.slice(i, i + step), 16));
   return out;
 }
 
@@ -42,7 +51,8 @@ export function contentText(content: string): string[] {
     if (t) lines.push(t);
     line = "";
   };
-  const re = /\((?:\\.|[^\\)])*\)\s*(?:Tj|'|")|\[(?:\\.|[^\]])*\]\s*TJ|<[0-9a-fA-F\s]+>\s*Tj|\b(?:T\*|Td|TD|Tm|ET)\b/g;
+  const re =
+    /\((?:\\.|[^\\)])*\)\s*(?:Tj|'|")|\[(?:\\.|[^\]])*\]\s*TJ|<[0-9a-fA-F\s]+>\s*Tj|\b(?:T\*|Td|TD|Tm|ET)\b/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(content))) {
     const op = m[0];
@@ -79,7 +89,8 @@ export function pdfLines(latin1: string, maxStreams = 400): string[] {
     if (end < 0) break;
     re.lastIndex = end;
     const dict = m[1];
-    if (/\/(Subtype\s*\/Image|Type\s*\/XObject\s*\/Subtype\s*\/Image|FontFile|Length1)/.test(dict)) continue;
+    if (/\/(Subtype\s*\/Image|Type\s*\/XObject\s*\/Subtype\s*\/Image|FontFile|Length1)/.test(dict))
+      continue;
     n += 1;
     let body = latin1.slice(start, end).replace(/\r?\n$/, "");
     if (/FlateDecode/.test(dict)) {
@@ -97,62 +108,166 @@ export function pdfLines(latin1: string, maxStreams = 400): string[] {
   return out.filter((l) => /[A-Za-z]{2}/.test(l) || /\d/.test(l));
 }
 
-const COLUMNS: [keyof Nutrients | "skip", RegExp][] = [
-  ["cal", /^(calories|cal|kcal|energy)$/i],
-  ["skip", /^(calories from fat|fat cal|cal from fat)/i],
-  ["f", /^(total fat|fat)( \(g\))?$/i],
-  ["skip", /^(sat|saturated|trans|chol|cholesterol|sugars?|added sugars?|potassium|vitamin|calcium|iron|serving|weight)/i],
-  ["sodium", /^sodium/i],
-  ["c", /^(total carb|carb|carbohydrates?)/i],
-  ["fiber", /^(dietary fiber|fiber|fibre)/i],
-  ["p", /^protein/i],
+/**
+ * Known nutrition-table column phrases, longest first, so that "Fat Calories" is
+ * one (skipped) column and not "Fat" followed by "Calories". Unknown words are
+ * ignored; an unknown column changes the count and the row is then not read.
+ */
+const PHRASES: [RegExp, keyof Nutrients | "skip"][] = [
+  [/^(calories from fat|cal(ories)? from fat|fat calories|fat cal)\b/, "skip"],
+  [/^(saturated fat|sat\.? fat|trans fat|saturated|trans)\b/, "skip"],
+  [/^(total fat|fat)\b/, "f"],
+  [/^(cholesterol|chol\.?)(?=\s|$)/, "skip"],
+  [/^sodium\b/, "sodium"],
+  [/^(total carbohydrates?|total carbs?|carbohydrates?|carbs?)\b/, "c"],
+  [/^(dietary fiber|dietary fibre|fiber|fibre)\b/, "fiber"],
+  [/^(total sugars?|added sugars?|incl\.? added sugars?|sugars?)\b/, "skip"],
+  [/^protein\b/, "p"],
+  [/^(calories|kcal|cal\.?|energy)(?=\s|$)/, "cal"],
+  [
+    /^(serving size|serving|weight|portion|vitamin [a-z]\d?|calcium|iron|potassium|caffeine)\b/,
+    "skip",
+  ],
 ];
+
+function columnPhrases(line: string): { cols: (keyof Nutrients | "skip")[]; unknownWords: number } {
+  let rest = line
+    .toLowerCase()
+    .replace(/\((?:g|mg|kcal|%\s*dv|%|oz|mcg)\)|%\s*dv|\b(g|mg|mcg)\b/g, " ")
+    .replace(/[|,/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const cols: (keyof Nutrients | "skip")[] = [];
+  let unknownWords = 0;
+  while (rest) {
+    const hit = PHRASES.find(([re]) => re.test(rest));
+    if (hit) {
+      cols.push(hit[1]);
+      rest = rest.replace(hit[0], "").trim();
+    } else {
+      unknownWords += 1;
+      rest = rest.replace(/^\S+\s*/, "");
+    }
+  }
+  return { cols, unknownWords };
+}
 
 /** Column order from a header line such as "Calories Total Fat (g) Sat Fat ... Protein (g)". */
 export function headerColumns(line: string): (keyof Nutrients | "skip")[] | null {
-  if (!/calor/i.test(line) || !/protein|fat|carb/i.test(line)) return null;
-  const tokens = line
-    .replace(/\((?:g|mg|kcal|%|oz)\)/gi, " ")
-    .replace(/\b(total|dietary|saturated|trans|added)\s+(?=\w)/gi, (m) => m.replace(/\s+/g, "_"))
-    .split(/\s{2,}|\t|\||,|\s(?=(?:calories|cal\b|fat|sat|trans|chol|sodium|carb|total_|dietary_|fiber|sugars?|protein|added_))/i)
-    .map((t) => t.replace(/_/g, " ").trim())
-    .filter(Boolean);
-  const cols: (keyof Nutrients | "skip")[] = [];
-  for (const t of tokens) {
-    const hit = COLUMNS.find(([, re]) => re.test(t));
-    if (hit) cols.push(hit[0]);
-  }
+  if (!/calor|kcal/i.test(line) || !/protein|fat|carb/i.test(line)) return null;
+  const { cols } = columnPhrases(line);
   return cols.includes("cal") && cols.length >= 3 ? cols : null;
 }
 
+/** A short line that is nothing but column names (one cell of a stacked header). */
+function headerCell(line: string) {
+  if (line.length > 40) return false;
+  const { cols, unknownWords } = columnPhrases(line);
+  return cols.length >= 1 && unknownWords === 0;
+}
+
+const NUMBERS_ONLY = /^(?:<?\d+(?:\.\d+)?\s*(?:g|mg|%)?\s+)*<?\d+(?:\.\d+)?\s*(?:g|mg|%)?$/;
+
 /**
- * Item rows of nutrition tables: a name followed by as many numbers as the most
- * recent header has columns (one extra leading serving-size number tolerated).
- * Values are published facts from the document, never estimates.
+ * Published values must be arithmetically possible: energy from fat, carbohydrate
+ * and protein cannot far exceed the stated calories. A misread column fails this.
+ */
+function plausible(n: Nutrients) {
+  if (n.cal == null || n.cal > 4000) return false;
+  const limit = n.cal * 1.35 + 25;
+  if (n.f != null && n.f * 9 > limit) return false;
+  if (n.c != null && n.c * 4 > limit) return false;
+  if (n.p != null && n.p * 4 > limit) return false;
+  if (n.f != null && n.c != null && n.p != null && n.f * 9 + n.c * 4 + n.p * 4 > limit + 40)
+    return false;
+  if (n.fiber != null && n.c != null && n.fiber > n.c + 1) return false;
+  return true;
+}
+
+function rowItem(
+  name: string,
+  nums: number[],
+  cols: (keyof Nutrients | "skip")[],
+): EngineItem | null {
+  const clean = name
+    .replace(/[®™*†‡]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (clean.length < 3 || clean.length > 80 || !/[A-Za-z]{2}/.test(clean)) return null;
+  const offset = nums.length === cols.length + 1 ? 1 : nums.length === cols.length ? 0 : -1;
+  if (offset < 0) return null;
+  const n: Nutrients = { cal: null, p: null, c: null, f: null, fiber: null, sodium: null };
+  cols.forEach((col, i) => {
+    if (col !== "skip") n[col] = nums[i + offset];
+  });
+  if (!plausible(n)) return null;
+  return { name: clean, price: null, nutrition: n, category: null, description: null, via: "pdf" };
+}
+
+const numbersOf = (s: string) =>
+  s.match(/<?\d+(?:\.\d+)?/g)?.map((x) => Number(x.replace("<", ""))) ?? [];
+
+/**
+ * Item rows of nutrition tables. The header may be one line or stacked one column
+ * name per line; a row is a name followed by as many numbers as the header has
+ * columns (one extra leading serving-size number tolerated), on the same line or
+ * on a following numbers-only line (short allergen-code lines in between are
+ * skipped). Values are published facts from the document, never estimates.
  */
 export function nutritionRows(lines: string[]): EngineItem[] {
   const out: EngineItem[] = [];
   let cols: (keyof Nutrients | "skip")[] | null = null;
+  let stacked: string[] = [];
+  let pendingName: string | null = null;
+  let sincePending = 0;
   for (const line of lines) {
     const header = headerColumns(line);
     if (header) {
       cols = header;
+      stacked = [];
+      pendingName = null;
       continue;
     }
+    if (headerCell(line)) {
+      stacked.push(line);
+      continue;
+    }
+    if (stacked.length >= 3) {
+      const joined = headerColumns(stacked.join(" "));
+      if (joined) {
+        cols = joined;
+        pendingName = null;
+      }
+    }
+    stacked = [];
     if (!cols) continue;
-    const m = line.match(/^(.*?[A-Za-z][^\d]*?)\s+((?:<?\d+(?:\.\d+)?\s*(?:g|mg|%)?\s+){2,}<?\d+(?:\.\d+)?\s*(?:g|mg|%)?)\s*$/);
-    if (!m) continue;
-    const name = m[1].replace(/[®™*†]+/g, "").trim();
-    if (name.length < 3 || name.length > 80) continue;
-    const nums = m[2].match(/<?\d+(?:\.\d+)?/g)?.map((x) => Number(x.replace("<", ""))) ?? [];
-    const offset = nums.length === cols.length + 1 ? 1 : nums.length === cols.length ? 0 : -1;
-    if (offset < 0) continue;
-    const n: Nutrients = { cal: null, p: null, c: null, f: null, fiber: null, sodium: null };
-    cols.forEach((col, i) => {
-      if (col !== "skip") n[col] = nums[i + offset];
-    });
-    if (n.cal == null || n.cal > 4000) continue;
-    out.push({ name, price: null, nutrition: n, category: null, description: null, via: "pdf" });
+    if (NUMBERS_ONLY.test(line)) {
+      const nums = numbersOf(line);
+      if (
+        pendingName &&
+        sincePending <= 2 &&
+        (nums.length === cols.length || nums.length === cols.length + 1)
+      ) {
+        const item = rowItem(pendingName, nums, cols);
+        if (item) out.push(item);
+        pendingName = null;
+      } else sincePending += 1;
+      continue;
+    }
+    const m = line.match(
+      /^(.*?[A-Za-z][^\d]*?)\s+((?:<?\d+(?:\.\d+)?\s*(?:g|mg|%)?\s+){2,}<?\d+(?:\.\d+)?\s*(?:g|mg|%)?)\s*$/,
+    );
+    if (m) {
+      const item = rowItem(m[1], numbersOf(m[2]), cols);
+      if (item) {
+        out.push(item);
+        pendingName = null;
+        continue;
+      }
+    }
+    // A text line may be the name of the row whose numbers follow.
+    pendingName = line;
+    sincePending = 0;
   }
   return out;
 }
