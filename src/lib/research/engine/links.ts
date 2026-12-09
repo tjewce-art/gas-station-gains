@@ -144,6 +144,7 @@ export function linkedItems(html: string, pageUrl: string): EngineItem[] {
         category,
         description: null,
         via: "item_links",
+        ...(itemGroups.length ? { itemPage: true } : {}),
       });
   }
   return out.slice(0, 300);

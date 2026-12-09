@@ -756,4 +756,8 @@ test("TST-ENG-19 pipeline: section links repeated on every category page are nav
   const names = r.items.map((i) => i.name);
   assert.ok(names.includes("Baconator") && names.includes("Asiago Ranch Club"), names.join(", "));
   assert.ok(!names.some((n) => /^(Everyday Value|Frosty|Kids' Meal|Breakfast Burrito)$/i.test(n)), `navigation kept: ${names.join(", ")}`);
+
+  const featured = ["big-mac|Big Mac", "mcchicken|McChicken", "egg-mcmuffin|Egg McMuffin", "mcdouble|McDouble"].map((x) => x.split("|")).map(([slug, text]) => `<a href="/product/${slug}">${text}</a>`).join("");
+  const items = ["https://www.burger.example/menu/burgers", "https://www.burger.example/menu/chicken-sandwiches", "https://www.burger.example/menu/breakfast-combos"].flatMap((u) => linkedItems(`<main>${featured}</main>`, u));
+  assert.ok(items.every((i) => i.itemPage), "links to dedicated item pages are marked, and exempt from the navigation rule");
 });

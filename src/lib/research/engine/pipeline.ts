@@ -440,7 +440,8 @@ export async function researchSite(
         nutritionByName.set(k, item);
         nutritionSources.add(fetched.url);
       }
-      if (item.via === "item_links") linkPages.set(k, (linkPages.get(k) ?? 0) + 1);
+      // Links to dedicated item pages ("/product/…") are items even when featured on many pages.
+      if (item.via === "item_links" && !item.itemPage) linkPages.set(k, (linkPages.get(k) ?? 0) + 1);
       const prior = collected.get(k);
       // Same item from two pages of the site: keep every published field (price from one, nutrition from another).
       collected.set(
@@ -559,7 +560,7 @@ export async function researchSite(
   }
 
   // Nutrition from nutrition pages and PDFs joins menu items by name; it is published data from the site.
-  // A names-only link repeated on three or more pages of the site is navigation between sections, not an item.
+  // A names-only section link repeated on three or more pages of the site is navigation, not an item.
   for (const [k, pages] of linkPages) {
     const item = collected.get(k);
     if (pages >= 3 && item && item.price == null && !item.nutrition && !nutritionByName.has(k)) collected.delete(k);

@@ -24,6 +24,8 @@ export type EngineItem = {
   category: string | null;
   description: string | null;
   via: ExtractMethod;
+  /** item_links only: the link points at a dedicated item page ("/product/…"). */
+  itemPage?: boolean;
 };
 export type ExtractMethod =
   "jsonld" | "next_data" | "embedded_json" | "state_assignment" | "html" | "item_links" | "pdf";
