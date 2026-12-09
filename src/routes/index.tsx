@@ -1462,6 +1462,18 @@ function PlaceView({
     });
     return rows;
   }, [orders, intent, focus, goals, lane, strictGoals, profile]);
+  // Items read from the menu without known protein and calories: listed by name only, never scored (NUT-03).
+  const unscored = orders.filter((order) => {
+    if (!isAvailableNow(order) || order.intent !== intent) return false;
+    const plate = sum(order.lines);
+    return !plate.known.p || !plate.known.cal || plate.p <= 0 || plate.cal <= 0;
+  });
+  const filtered =
+    strictGoals ||
+    profile.minProtein != null ||
+    profile.maxCalories != null ||
+    profile.maxPrice != null ||
+    profile.maxMinutes != null;
   useEffect(() => {
     const at = changedAt.current;
     if (at == null) return;
@@ -1596,10 +1608,24 @@ function PlaceView({
             stays off a budget list.
           </p>
         ) : null}
-        {shown.length === 0 ? (
+        {shown.length === 0 && unscored.length > 0 && !filtered ? (
+          <section className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+            <p className="text-sm text-fg">
+              The official menu was found, but it does not list nutrition where GSG can read it, so
+              these items are not scored or ranked yet.
+            </p>
+            <ul className="mt-2 grid gap-1 text-sm text-muted">
+              {unscored.slice(0, 20).map((order) => (
+                <li key={order.id}>{order.title} · nutrition not listed</li>
+              ))}
+            </ul>
+          </section>
+        ) : shown.length === 0 ? (
           <p className="text-sm text-fg">
             {orders.some(isAvailableNow)
-              ? "Nothing here fits the goals, price, or time you set."
+              ? unscored.length > 0 && !filtered
+                ? "This menu does not list nutrition GSG can read yet."
+                : "Nothing here fits the goals, price, or time you set."
               : orders.some(isLocationConfirmed)
                 ? "Nothing on this menu is being served right now."
                 : "No meal is confirmed for this location yet."}
