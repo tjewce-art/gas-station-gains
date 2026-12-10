@@ -1,16 +1,45 @@
 # GSG Development Status
 
-Active document 3 of 4. Updated 2026-12-09.
+Active document 3 of 4. Updated 2026-12-10.
 
 | Field | Value |
 |---|---|
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Beta | https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app (Vercel Preview, own Neon `beta` branch, Vercel sign-in required) |
 | Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
-| Cycle | **Cycle 2 technically complete; owner acceptance pending phone test.** Completed at commit `1e08aca`. Cycle 3 awaits authorization after the phone-test review (§6). No implementation authorized meanwhile. |
+| Cycle | **Cycle 3A (limited stabilization) complete at commit `d228971`, deployed to the beta; owner review pending.** Cycle 2 technically complete at `1e08aca` (owner acceptance pending phone test). Cycle 3B not authorized. |
 | Production | Unchanged. |
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
+
+## C3A. Cycle 3A: limited stabilization (2026-12-10, DEC-048)
+
+Diagnosis: `archive/historical/GSG-DIAGNOSTIC-REPORT-2026-12-10.md` (overnight diagnostic, with appendix and erratum).
+
+| Defect | Correction (commit `d228971`) |
+|---|---|
+| Saved menus hidden in the list until a place was opened (Dooley's, Giovanni's) | One read-only request after each search returns saved menus, recent misses and research in progress for up to 60 listed places (`peekPlaceMenus`). |
+| Switching lanes started no research; prefetch ran once, lane-first, nearest-first | Prefetch waits for saved menus, then researches the selected lane, likely kitchens first (`prefetch.ts`), and runs again on a lane switch. Same bound: 24 per pass, 4 at a time. |
+| Inaccurate list statuses | "Menu found, nutrition not published"; "No meals fit your limits"; "Chain menu found, checking this location"; kitchens rank before packaged-food stops. |
+| Non-food businesses listed as food (Brake Shop, Cosmopolitan Linen Supply, Karnafully Distribution, "Desh Corp.-sba…") | Left out when directory records are read (`classify.ts` `nonFoodBusiness`); no record changed. |
+| Another location's menu (Peppino's, a New Jersey page) | Pages whose path names another state are refused in research and not served from saved menus (`source-state.ts`). |
+| Malformed items ("Vegetable & Tofu Soup: .5"), soup estimated as a tofu plate | Names with a fused price rejected; soups get no plate estimate (combos and pho/ramen unchanged). |
+| `first_useful_ms` counted any item | Counts only eligible meals with known protein and calories. |
+
+### Measurements (beta, browser, Lunch lane, phone-sized; 62 s per run)
+
+Metric: places with at least 5 qualifying meals. Fresh areas (no researched place within 1.5 mi). Before and after use different matched areas so that saved research from the first run cannot improve the second.
+
+| Before (`a848428`) | 10 s | 30 s | 60 s | | After (`d228971`) | 10 s | 30 s | 60 s |
+|---|---|---|---|---|---|---|---|---|
+| Hicksville | 0 | 1 | 1 | | Smithtown | 0 | 1 | 2 |
+| Riverhead | 0 | 0 | 0 | | Patchogue | 0 | 2 | 4 |
+| Astoria | 0 | 0 | 0 | | Flatbush | 0 | 0 | 0 |
+| Saratoga | 0 | 0 | 0 | | Ithaca | 0 | 2 | 2 |
+
+- Before, 16 of 24 Lunch rows stayed "Tap to check the menu" (never researched). After, every Lunch row was researched or answered within 60 s.
+- Saved menus near the West Babylon / Lindenhurst line, with no place opened: Dooley's "7 qualifying" and two others by 10 s; near Giovanni's, 5 places with 5 or more qualifying meals by 10 s (Giovanni's "44 qualifying").
+- Discovery unchanged: listed in 1.9 to 2.6 s.
 
 ## C2. Cycle 2: New York Overture directory and independent benchmark
 
@@ -147,13 +176,10 @@ Cycle 2: attribution checked against docs.overturemaps.org/attribution and publi
 
 Open items to observe or resolve:
 
-- **Owner phone test, first pass (2026-12-10, Long Island, GPS).** Places recognized; list comprehensive; listings correct. **Menus mostly did not appear.** Where meals appeared, the numbers looked good. Details still to collect: a screenshot of a place without a menu and its status text, 2 or 3 places expected to have menus, and whether meals appeared after waiting. This is the top input for Cycle 3 (not yet authorized).
-
-- **Restaurant-list status discrepancy (observe in the phone test).** In the hosted West Babylon GPS run the list never reported a place "with meals", yet opening Giovanni's Pizza immediately showed "32 qualifying · top 15 shown". The list status lagged, or research was still running; cause not investigated.
-- **Foursquare licence notice (open compliance item).** Its text could not be read from the session; `/attribution.html` links to it. Closed only once the notice has been read and its requirements confirmed.
-
+- **Independent menus remain the main limit.** About 75 to 80% of researched places end "No menu found yet" (missing or stale websites, JavaScript menus, unreachable sites). Cycle 3A made research reach them; it did not raise the success rate. Flatbush: 0 of 24.
+- **Chain menus without nutrition.** 54 chain jobs are queued and never run (no background drain); only Smoothie King has published nutrition. Chains show "Menu found, nutrition not published" or "No menu found yet".
+- **Default lane is Quick Stop** (mostly fuel and convenience stores, rarely with menus). Owner decision.
+- **Foursquare licence notice (open compliance item).** Its text could not be read from the session; `/attribution.html` links to it.
 - Public Overpass mirrors fail often outside New York; the labelled known-places fallback covers only areas already searched.
-- Most chain menus have no published nutrition in GSG's store.
-- Independent menus: 24% of benchmark places produce a menu; missing or stale websites and JavaScript sites are the largest losses.
-- Estimates are keyword-based: a soup with tofu is estimated as a tofu plate.
 - Directory records do not carry opening hours.
+- Resolved in Cycle 3A: Giovanni's list-status discrepancy, Dooley's hidden menu, soup-as-tofu-plate estimate.

@@ -23,6 +23,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-045 | No driving, preparation or waiting times or time budgets. Address and phone shown. Same-website menu reuse. |
 | DEC-046 | Cycle 1 (below). |
 | DEC-047 | Cycle 2: Overture directory for New York, refresh identity rules, protein defaults, drink exclusion, same-menu-page reuse (below). |
+| DEC-048 | Cycle 3A: saved menus in the list, lane-aware research priority, honest statuses, data-quality corrections (below). |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -39,6 +40,15 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 - **Shared menu reuse.** A menu is reused across locations only when the saved menu page itself applies to both: same website host, same normalized name, within 25 miles, and a page without store, location, ordering or cart path segments, numeric store ids, query strings or fragments. Never on proximity, name or domain alone (`place-registry.ts` `sharedMenuPage`).
 - **Attribution.** `/attribution.html` lists the Overture places sources and licences (CDLA Permissive 2.0, Apache 2.0 with the Foursquare notice link, CC0) and keeps the OpenStreetMap ODbL notice. Engineering reading, not legal review.
 - **Not authorized.** Nationwide import, Brave, paid AI, Neon upgrade, additional hosting.
+
+### DEC-048 (2026-12-10). Cycle 3A: limited stabilization
+
+- Authorized by the owner as "Overnight limited stabilization, Cycle 3A only", after the diagnostic of 2026-12-10 (`archive/historical/GSG-DIAGNOSTIC-REPORT-2026-12-10.md`).
+- The list shows saved knowledge at once: one read-only server request per search (`nearby.ts` `peekPlaceMenus`, `food-store.ts` `peekMenu`), at most 60 places, stored place records only (never rediscovers), no research started.
+- Client research priority within the existing bound (24, 4 at a time): selected lane only, kitchens with a website, then chains, then other kitchens, then packaged-food stops; fuel never. Runs again on a lane switch (`prefetch.ts`).
+- Read-time corrections only, nothing stored is changed: non-food directory names (`classify.ts` `nonFoodBusiness`), other-state menu pages (`source-state.ts`).
+- Soups get no plate estimate; names with a fused price are rejected. Eligibility and evidence rules unchanged.
+- Not done (planning only, needs authorization): background drain and the 54 chain jobs, advance research, chain nutrition, region alignment, concurrency, Brave, other acquisition methods. Default lane unchanged (owner decision).
 
 ## 2. Tests
 
@@ -66,11 +76,13 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research queue | TST-Q-* | `research-queue.test.ts` |
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
+| Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
-### Latest results (2026-12-09, commit 971f489)
+### Latest results (2026-12-10, commit d228971)
 
-- `npm test`: 178 pass, 0 fail (skipped tests need a real Postgres), template suite 6 pass.
-- `tsc`: clean. `eslint` on changed files: clean.
-- Hosted results for Cycle 2 are in `GSG-DEVELOPMENT-STATUS.md`.
+- `npm test`: 185 pass, 0 fail, 10 skipped (need a real Postgres via `GSG_TEST_PG_URL`; unchanged), template suite 6 pass.
+- `tsc`: clean. `eslint`: no errors (existing hook-dependency warnings only).
+- `peekMenu` has no unit test: `food-store.ts` cannot load under the Node test runner (extension-less imports). Verified on the beta instead (Dooley's, Giovanni's).
+- Hosted results for Cycle 3A are in `GSG-DEVELOPMENT-STATUS.md` §C3A.
