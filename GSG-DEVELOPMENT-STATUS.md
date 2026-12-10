@@ -147,6 +147,8 @@ Cycle 2: attribution checked against docs.overturemaps.org/attribution and publi
 
 Open items to observe or resolve:
 
+- **Owner phone test, first pass (2026-12-10, Long Island, GPS).** Places recognized; list comprehensive; listings correct. **Menus mostly did not appear.** Where meals appeared, the numbers looked good. Details still to collect: a screenshot of a place without a menu and its status text, 2 or 3 places expected to have menus, and whether meals appeared after waiting. This is the top input for Cycle 3 (not yet authorized).
+
 - **Restaurant-list status discrepancy (observe in the phone test).** In the hosted West Babylon GPS run the list never reported a place "with meals", yet opening Giovanni's Pizza immediately showed "32 qualifying · top 15 shown". The list status lagged, or research was still running; cause not investigated.
 - **Foursquare licence notice (open compliance item).** Its text could not be read from the session; `/attribution.html` links to it. Closed only once the notice has been read and its requirements confirmed.
 
