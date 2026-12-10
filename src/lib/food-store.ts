@@ -12,6 +12,7 @@
  * - The customer never waits more than the inline budget; anything found is
  *   written as it arrives and later requests read it.
  */
+import { otherStateInUrl } from "./source-state.ts";
 import {
   isStorePage,
   menuCandidates,
@@ -438,6 +439,92 @@ async function honestAnswer(key: string): Promise<MenuAnswer> {
 }
 
 /**
+ * The chain's official menu as served at this location (DEC-029, DEC-040), or null when the chain
+ * has no menu yet. Reads only; `revalidate` queues the customer-requested store re-check.
+ */
+async function servedChainAnswer(
+  place: DiscoveredPlace,
+  chainSlug: string,
+  revalidate: boolean,
+): Promise<MenuAnswer | null> {
+  const [served, hidden] = await Promise.all([
+    serveChainMenu(place).catch(() => null),
+    suppressedAt(place.id).catch(() => null),
+  ]);
+  if (served && hidden?.keys.size)
+    served.orders = served.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
+  // A customer report asked for this store to be re-checked (DEC-040).
+  if (revalidate && hidden?.revalidate)
+    void scheduleStoreResearch(chainSlug, place, Date.now(), { force: true }).catch(
+      () => undefined,
+    );
+  if (!served || served.orders.length === 0) return null;
+  const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
+  const note =
+    served.confirmed > 0 && served.chainMenu === 0
+      ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`
+      : served.confirmed + served.chainMenu > 0
+        ? `From ${host}, the chain's official menu. Availability varies by location; report an item this store doesn't have.`
+        : "Chain menu found. Checking that this location carries it.";
+  return answer(
+    {
+      evidence: "OFFICIAL_CHAIN_APPLICABLE",
+      orders: served.orders,
+      note,
+      sourceUrl: served.sourceUrl,
+    },
+    false,
+    "done",
+    note,
+  );
+}
+
+/** A saved menu for this establishment (its own, an earlier id's, or a same-menu-page reuse). Reads only. */
+async function savedMenuFor(place: DiscoveredPlace, key: string) {
+  const [own, hidden] = await Promise.all([
+    readMenu(key, false),
+    suppressedAt(place.id).catch(() => null),
+  ]);
+  const fresh =
+    own ?? (await aliasMenu(place)) ?? (await sameSiteMenu(place, key).catch(() => null));
+  if (fresh && hidden?.keys.size)
+    fresh.orders = fresh.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
+  // Items saved from another state's branch page are not served (Cycle 3A). The state is looked
+  // up only when a source URL names some state at all; nothing stored is changed.
+  if (fresh?.orders.some((o) => otherStateInUrl(o.sourceUrl, "-"))) {
+    const where = await import("./discovery.ts")
+      .then((discovery) => discovery.stateAt(place.lat, place.lng))
+      .catch(() => null);
+    if (where?.state) {
+      fresh.orders = fresh.orders.filter((o) => !otherStateInUrl(o.sourceUrl, where.state));
+      if (fresh.orders.length === 0) return { fresh: null, hidden };
+    }
+  }
+  return { fresh, hidden };
+}
+
+/**
+ * What GSG already knows about a place, without starting research or queueing anything
+ * (Cycle 3A): a saved or served menu, a recent "nothing found", or research already under way.
+ * Null when the place has never been researched.
+ */
+export async function peekMenu(place: DiscoveredPlace): Promise<MenuAnswer | null> {
+  const key = researchKey(place);
+  const chainSlug = franchiseKey(place.name);
+  if (chainSlug && officialDomains(chainSlug).length > 0) {
+    const served = await servedChainAnswer(place, chainSlug, false);
+    if (served) return served;
+  }
+  const { fresh } = await savedMenuFor(place, key);
+  if (fresh) return answer(fresh, false, "done");
+  if (await recentMiss(key))
+    return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
+  const now = await status(key);
+  if (now === "active" || now === "queued") return honestAnswer(key);
+  return null;
+}
+
+/**
  * Returns the best shared answer for this establishment.
  * Cached: immediately. Otherwise the job is queued durably (once, shared across
  * servers) and, when a global worker slot is free, run here for at most the
@@ -458,54 +545,16 @@ export async function kickResearch(
     void scheduleChainResearch(chainSlug, place)
       .then(() => scheduleStoreResearch(chainSlug, place))
       .catch(() => undefined);
-    const [served, hidden] = await Promise.all([
-      serveChainMenu(place).catch(() => null),
-      suppressedAt(place.id).catch(() => null),
-    ]);
-    if (served && hidden?.keys.size)
-      served.orders = served.orders.filter((o) => !hidden.keys.has(itemKeyOf(o.title)));
-    // A customer report asked for this store to be re-checked (DEC-040).
-    if (hidden?.revalidate)
-      void scheduleStoreResearch(chainSlug, place, Date.now(), { force: true }).catch(
-        () => undefined,
-      );
-    if (served && served.orders.length > 0) {
-      recordMetric("menu_chain_served_ms", Date.now() - started, {
-        confirmed: served.confirmed,
-        chainMenu: served.chainMenu,
-        unconfirmed: served.unconfirmed,
-      });
-      const host = new URL(served.sourceUrl).hostname.replace(/^www\./, "");
-      const note =
-        served.confirmed > 0 && served.chainMenu === 0
-          ? `From ${host}, the chain's own menu. The chain's evidence covers this store; items can still sell out.`
-          : served.confirmed + served.chainMenu > 0
-            ? `From ${host}, the chain's official menu. Availability varies by location; report an item this store doesn't have.`
-            : "Chain menu found. Checking that this location carries it.";
-      return answer(
-        {
-          evidence: "OFFICIAL_CHAIN_APPLICABLE",
-          orders: served.orders,
-          note,
-          sourceUrl: served.sourceUrl,
-        },
-        false,
-        "done",
-        note,
-      );
+    const served = await servedChainAnswer(place, chainSlug, true);
+    if (served) {
+      recordMetric("menu_chain_served_ms", Date.now() - started, { chain: true });
+      return served;
     }
   }
 
-  const [own, hiddenHere] = await Promise.all([
-    readMenu(key, false),
-    suppressedAt(place.id).catch(() => null),
-  ]);
   // Another location that lists the same website already has a fresh menu from it: the same
   // site would give the same result, so it is reused instead of researched again (DEC-045).
-  const fresh =
-    own ?? (await aliasMenu(place)) ?? (await sameSiteMenu(place, key).catch(() => null));
-  if (fresh && hiddenHere?.keys.size)
-    fresh.orders = fresh.orders.filter((o) => !hiddenHere.keys.has(itemKeyOf(o.title)));
+  const { fresh, hidden: hiddenHere } = await savedMenuFor(place, key);
   // A customer report asked for a re-check: queue a fresh read in the background (DEC-040).
   if (fresh && hiddenHere?.revalidate) void enqueue(key, place, "prefetch").catch(() => undefined);
   if (fresh) {

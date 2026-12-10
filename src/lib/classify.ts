@@ -29,3 +29,31 @@ export function isPrimaryMeal(title: string): boolean {
     name,
   );
 }
+
+// Directory records whose names show a non-food business (Cycle 3A). Matched only when the name
+// carries no food word, so "Auto Stop Deli" or "Supply House Pizza" stay.
+const NONFOOD_KITCHEN =
+  /\b(linen|laundr(y|omat)|dry cleaners?|supply|supplies|distribution|distributors?|wholesale|import(s|ers?)|plumbing|construction|contracting|insurance|realty|real estate|sba|term loan|accounting|tax service|auto (repair|body|parts)|collision|brake|muffler|transmission|tire|car wash)\b/i;
+// A fuel record that is really a repair shop: no fuel word in the name.
+const NONFOOD_FUEL =
+  /\b(brake|collision|muffler|transmission|tire|body shop|auto repair|car wash)\b/i;
+const FOOD_WORD =
+  /\b(deli|pizza|pizzeria|restaurant|grill|kitchen|cafe|café|diner|bagel|bakery|food|eatery|taco|burger|chicken|sushi|bistro|tavern|pub|bar|cuisine|wings|sandwich|subs?|bbq|catering)\b/i;
+const FUEL_WORD =
+  /\b(gas|fuel|petroleum|oil|energy|mobil|shell|exxon|sunoco|citgo|bp|getty|gulf|valero|speedway|station)\b/i;
+
+/** A directory record that is not a place to eat (or, for fuel records, not a fuel stop). */
+export function nonFoodBusiness(name: string, kinds: string[]): boolean {
+  const text = name.trim();
+  if (!text) return false;
+  if (
+    kinds.includes("fuel") &&
+    NONFOOD_FUEL.test(text) &&
+    !FUEL_WORD.test(text) &&
+    !FOOD_WORD.test(text)
+  )
+    return true;
+  if (kinds.includes("fuel") || kinds.includes("convenience") || kinds.includes("supermarket"))
+    return false;
+  return NONFOOD_KITCHEN.test(text) && !FOOD_WORD.test(text);
+}

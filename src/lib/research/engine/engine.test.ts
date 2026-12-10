@@ -790,3 +790,10 @@ test("TST-ENG-21 builder menu markup: marked titles with marked descriptions and
   assert.equal(v.reason, null, "described dishes are menu evidence");
   assert.equal(v.valid.length, 5);
 });
+
+test("a price fused onto an item name is rejected (Cycle 3A)", () => {
+  for (const name of ["Vegetable & Tofu Soup: .5", "Buffalo Wings: 12", "Garden Salad: $9.50"])
+    assert.equal(plausibleName(name), false, name);
+  for (const name of ["Soup: Vegetable & Tofu", "12 oz. Steak", "Chicken Parm Hero"])
+    assert.equal(plausibleName(name), true, name);
+});

@@ -42,3 +42,25 @@ test("a default 12 minute guess is not Quick Fuel", () => {
     false,
   );
 });
+
+test("soups get no plate estimate; soup combos and pho keep theirs (Cycle 3A)", () => {
+  assert.equal(estimateDish("Vegetable & Tofu Soup"), null);
+  assert.equal(estimateDish("Chicken Noodle Soup"), null);
+  assert.equal(estimateDish("Clam Chowder"), null);
+  assert.notEqual(estimateDish("Tofu with Broccoli"), null);
+  assert.notEqual(estimateDish("Turkey Sandwich"), null);
+});
+
+test("directory records of non-food businesses are recognized (Cycle 3A)", async () => {
+  const { nonFoodBusiness } = await import("./classify.ts");
+  assert.equal(nonFoodBusiness("Brake Shop", ["fuel"]), true);
+  assert.equal(nonFoodBusiness("Cosmopolitan Linen Supply", ["restaurant"]), true);
+  assert.equal(nonFoodBusiness("Karnafully Distribution Inc", ["restaurant"]), true);
+  assert.equal(nonFoodBusiness("Desh Corp.-sba Small 7a Term", ["restaurant"]), true);
+  assert.equal(nonFoodBusiness("Mobil", ["fuel"]), false);
+  assert.equal(nonFoodBusiness("Bob's Auto & Gas", ["fuel"]), false);
+  assert.equal(nonFoodBusiness("Tire Stop Deli", ["restaurant"]), false);
+  assert.equal(nonFoodBusiness("Restaurant Supply Pizza", ["restaurant"]), false);
+  assert.equal(nonFoodBusiness("Dooley's", ["restaurant"]), false);
+  assert.equal(nonFoodBusiness("7-Eleven", ["convenience"]), false);
+});

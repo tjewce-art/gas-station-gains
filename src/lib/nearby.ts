@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
-import { sharedResearch } from "./food-store";
+import { peekMenu, sharedResearch, type MenuAnswer } from "./food-store";
 import { recordMetric } from "./perf";
 import {
   knownPlacesNear,
@@ -118,4 +118,50 @@ export const loadPlaceMenu = createServerFn({ method: "POST" })
       };
     }
     return sharedResearch(place, { clientKey: client, mode: data.purpose });
+  });
+
+/** Most places one list can ask about at once (both lanes of one search). */
+const PEEK_MAX = 60;
+
+/**
+ * What GSG already knows about every listed place, in one request and without starting
+ * research (Cycle 3A): saved menus appear in the list at once, and a recent "nothing found"
+ * is shown as such. Places never researched are left out of the answer.
+ */
+export const peekPlaceMenus = createServerFn({ method: "POST" })
+  .validator((data: { places: PlaceRef[] }): { places: PlaceRef[] } => {
+    const list = Array.isArray(data?.places) ? data.places.slice(0, PEEK_MAX) : [];
+    const places = list.filter(
+      (p) =>
+        p &&
+        typeof p.id === "string" &&
+        PLACE_ID_PATTERN.test(p.id) &&
+        coordinate(p.lat, 90) &&
+        coordinate(p.lng, 180),
+    );
+    if (places.length === 0) throw new Error("Need places");
+    return { places: places.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng })) };
+  })
+  .handler(async ({ data }) => {
+    await guard("menu");
+    const started = Date.now();
+    const out: Record<string, MenuAnswer> = {};
+    let next = 0;
+    // A few lookups at a time: each one is a handful of database reads.
+    const worker = async () => {
+      while (next < data.places.length) {
+        const ref = data.places[next++];
+        // Stored records only: a peek never runs a new map search for an unknown id.
+        const place = await resolvePlace(ref, async () => ({ places: [] })).catch(() => null);
+        if (!place) continue;
+        const known = await peekMenu(place).catch(() => null);
+        if (known) out[ref.id] = known;
+      }
+    };
+    await Promise.all(Array.from({ length: 10 }, worker));
+    recordMetric("menu_peek_ms", Date.now() - started, {
+      places: data.places.length,
+      known: Object.keys(out).length,
+    });
+    return { menus: out };
   });

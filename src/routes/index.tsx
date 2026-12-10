@@ -2,7 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import { findNearby, findTown, loadPlaceMenu, type NearbyPlace } from "@/lib/nearby";
+import {
+  findNearby,
+  findTown,
+  loadPlaceMenu,
+  peekPlaceMenus,
+  type NearbyPlace,
+} from "@/lib/nearby";
+import { prefetchOrder } from "@/lib/prefetch";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote, qualifyingLabel } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
@@ -541,21 +548,38 @@ function Home() {
     }
   }
 
-  // Prioritized, bounded prefetch: the selected lane first, then nearest; one request per chain.
+  // Everything GSG already knows about the listed places, in one request and without new research
+  // (Cycle 3A): saved menus show in the list at once, in both lanes.
+  const [peekedFor, setPeekedFor] = useState<NearbyPlace[] | null>(null);
   useEffect(() => {
     if (!nearby?.length) return;
-    const picks = nearby
-      .filter((place) => place.foodService !== "none")
-      .sort((a, b) => {
-        if (a.lane !== b.lane) return a.lane === laneRef.current ? -1 : 1;
-        return a.miles - b.miles;
+    const list = nearby;
+    const gen = searchGen.current;
+    peekPlaceMenus({ data: { places: list.slice(0, 60).map(placeData) } })
+      .then((result) => {
+        if (gen !== searchGen.current || nearbyRef.current !== list) return;
+        for (const [id, menu] of Object.entries(result.menus)) {
+          const place = list.find((item) => item.id === id);
+          if (place) applyResult(place, menu);
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (nearbyRef.current === list) setPeekedFor(list);
       });
-    const queue: NearbyPlace[] = [];
-    for (const place of picks) {
-      if (menuCache.current[place.id]?.orders.length) continue;
-      queue.push(place);
-      if (queue.length >= PREFETCH_MAX) break;
-    }
+  }, [nearby]);
+
+  // Prioritized, bounded research of the selected lane: likely kitchens first (prefetch.ts), then
+  // nearest. Runs after the saved menus are in, and again when the customer switches lanes.
+  useEffect(() => {
+    if (!nearby?.length || peekedFor !== nearby) return;
+    const queue = prefetchOrder(
+      nearby,
+      lane,
+      (id) => menuCache.current[id] !== undefined || inFlight.current.has(id),
+      PREFETCH_MAX,
+    );
+    if (queue.length === 0) return;
     const queuedIds = queue.flatMap((place) => sameBrand(nearby, place).map((target) => target.id));
     setWorking((current) => [...new Set([...current, ...queuedIds])]);
     let cancelled = false;
@@ -569,7 +593,7 @@ function Home() {
     return () => {
       cancelled = true;
     };
-  }, [nearby]);
+  }, [nearby, lane, peekedFor]);
 
   // Detail screen: show what is saved at once, then ask the server.
   useEffect(() => {
@@ -612,8 +636,15 @@ function Home() {
     const timing = searchTiming.current;
     if (!timing || timing.done || timing.gen !== searchGen.current || !nearby?.length) return;
     const elapsed = performance.now() - timing.started;
+    // Useful = at least one meal the customer could act on: eligible for the lane and with known
+    // protein and calories (Cycle 3A; previously any confirmed item counted).
     const confirmed = nearby.filter((place) =>
-      (menuCache.current[place.id]?.orders ?? []).some(isAvailableNow),
+      (menuCache.current[place.id]?.orders ?? []).some(
+        (order) =>
+          isAvailableNow(order) &&
+          eligibleMeal(order, place.lane, profile.minProtein) &&
+          fitsProfile(order, profile),
+      ),
     );
     if (!timing.useful && confirmed.length > 0) {
       timing.useful = true;
@@ -1121,7 +1152,14 @@ function NearList({
     })
     .sort((a, b) => {
       const rank = { matching: 0, looking: 1, unknown: 2, outside: 3 };
-      return rank[a.fit] - rank[b.fit] || b.matches - a.matches || a.place.miles - b.place.miles;
+      // Within a rank, kitchens before packaged-food stops (Cycle 3A), then nearest.
+      const food = (row: typeof a) => (row.place.foodService === "kitchen" ? 0 : 1);
+      return (
+        rank[a.fit] - rank[b.fit] ||
+        b.matches - a.matches ||
+        food(a) - food(b) ||
+        a.place.miles - b.place.miles
+      );
     });
   const withFood = ranked.filter((row) => {
     // Only meals confirmed for this location count as "with meals" (DEC-025).
@@ -1168,7 +1206,11 @@ function NearList({
                 ? qualifyingLabel(row.matches, MAX_RECOMMENDATIONS)
                 : confirmedCount === 0
                   ? "Chain menu found, checking this location"
-                  : row.place.detail
+                  : !orders.some((order) => fitsProfile(order, EMPTY_PROFILE))
+                    ? "Menu found, nutrition not published"
+                    : limited
+                      ? "No meals fit your limits"
+                      : "Menu found, no full meals listed"
               : searching
                 ? research[row.place.id] === "queued"
                   ? "Queued for research"

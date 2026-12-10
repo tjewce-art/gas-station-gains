@@ -82,6 +82,8 @@ export function plausibleName(name: string) {
   const words = n.split(/\s+/);
   if (words.length >= 5 && words.filter((w) => SECTION_WORD.test(w)).length >= 3) return false;
   if (n.split(/\s+/).length >= 9 && /\b(are|is|was|will|you|your|our|we)\b/i.test(n)) return false;
+  // A price or note fused onto the name ("Vegetable & Tofu Soup: .5", "Wings: 12") (Cycle 3A).
+  if (/:\s*\$?\d*\.?\d+\s*$/.test(n)) return false;
   // Sentence fragments: lowercase start, or ending punctuation of running copy.
   if (/^[a-z]/.test(n) || /[.!?:]$/.test(n.replace(/\b(oz|pc|lb|st|jr|sr|no)\.$/i, "")))
     return false;
@@ -126,7 +128,9 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
       DRINK_OR_SNACK.test(i.name) ||
       (i.category && (FOOD.test(i.category) || DRINK_OR_SNACK.test(i.category))) ||
       // A dish described with food words ("Two eggs, ham and toast") on a marked menu.
-      (i.via === "markup" && i.description && (FOOD.test(i.description) || DRINK_OR_SNACK.test(i.description))),
+      (i.via === "markup" &&
+        i.description &&
+        (FOOD.test(i.description) || DRINK_OR_SNACK.test(i.description))),
   );
   const foodShare = kept.length ? evidence.length / kept.length : 0;
   if (kept.length < minItems)

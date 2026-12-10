@@ -108,6 +108,9 @@ function sum(parts: Nutrients[]): Nutrients {
 function plate(name: string): { parts: Part[]; confidence: "estimated" | "limited" } | null {
   // A drink gets no plate estimate ("Salmon Run Riesling" is wine, not salmon).
   if (isDrink(name)) return null;
+  // A soup is not a plate: "Vegetable & Tofu Soup" is not tofu with rice (Cycle 3A). Combos keep
+  // their estimate ("Soup and Sandwich Combo"); pho and ramen are unchanged.
+  if (/\b(soup|bisque|chowder|broth)\b/i.test(name) && !/\b(sandwich|wrap|platter|plate|panini|burger|entree|entrée|dinner|combo|half|pho|ramen)\b/i.test(name)) return null;
   const template = matchTemplate(name);
   if (template) return { confidence: "estimated", parts: template.parts.map((part) => ({ id: part.id, grams: part.grams })) };
   const n = name.toLowerCase();

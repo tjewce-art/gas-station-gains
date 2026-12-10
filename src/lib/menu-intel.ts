@@ -18,6 +18,7 @@ import { withNutrition } from "./nutrition.ts";
 import { type Evidence, type Order, isServableEvidence } from "./order.ts";
 import { gsgScore } from "./rank.ts";
 import { beginTrace, mark } from "./research-trace.ts";
+import { otherStateInUrl } from "./source-state.ts";
 import { tagOrders } from "./tags.ts";
 
 /** Hard stop for one research pass: the ~15 s maximum initial window (SPD). */
@@ -63,10 +64,31 @@ export async function researchPlace(
   let note = "";
   let sourceUrl: string | undefined;
 
+  // The place's state, for refusing another state's branch menu (Cycle 3A).
+  let state: Promise<string | undefined> | undefined;
+  const placeState = () =>
+    (state ??= import("./discovery.ts")
+      .then((discovery) => discovery.stateAt(place.lat, place.lng))
+      .then((where) => where?.state)
+      .catch(() => undefined));
+
   const take = async (branch: string, incoming: MenuResearch | null) => {
     mark(place.id, branch, incoming?.orders.length ? "done" : "empty");
     if (!incoming || incoming.orders.length === 0) return;
-    const real = incoming.orders.filter((order) => isServableEvidence(order.evidence));
+    const own = await placeState();
+    const elsewhere = otherStateInUrl(incoming.sourceUrl, own);
+    if (elsewhere) {
+      mark(
+        place.id,
+        branch,
+        "other-state",
+        `${elsewhere}: ${incoming.sourceUrl ?? ""}`.slice(0, 160),
+      );
+      return;
+    }
+    const real = incoming.orders.filter(
+      (order) => isServableEvidence(order.evidence) && !otherStateInUrl(order.sourceUrl, own),
+    );
     if (real.length === 0) return;
     if (orders.length === 0) {
       evidence = incoming.evidence;

@@ -1,4 +1,5 @@
 import { recognizedChain } from "./chains.ts";
+import { nonFoodBusiness } from "./classify.ts";
 import { nominatimTurn, safeFetchJson } from "./safe-fetch.ts";
 
 const RADIUS_METERS = 9656;
@@ -678,7 +679,12 @@ export async function fromDirectory(
   const rows = await near(lat, lng, RADIUS_MILES);
   const seen = new Set<string>();
   const found: DiscoveredPlace[] = [];
-  for (const row of rows) consider(found, seen, lat, lng, directoryPlace(row));
+  for (const row of rows) {
+    const place = directoryPlace(row);
+    // Records whose names show a non-food business are left out when read (Cycle 3A); none is deleted.
+    if (nonFoodBusiness(place.name, place.kinds)) continue;
+    consider(found, seen, lat, lng, place);
+  }
   let places = mergeDuplicates(found.sort((a, b) => a.miles - b.miles));
   let error: string | undefined;
   // Only the nearest places are shown. The map is asked for places across a state line only when
