@@ -7,7 +7,7 @@ Active document 3 of 4. Updated 2026-12-09.
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Beta | https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app (Vercel Preview, own Neon `beta` branch, Vercel sign-in required) |
 | Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
-| Cycle | **Cycle 2 complete; stopped at its decision gate.** Waiting for owner decisions (§6). |
+| Cycle | **Cycle 2 technically complete; owner acceptance pending phone test.** Completed at commit `1e08aca`. Cycle 3 awaits authorization after the phone-test review (§6). No implementation authorized meanwhile. |
 | Production | Unchanged. |
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
@@ -74,7 +74,21 @@ Sample: 7 types (deli, diner, Greek/Mediterranean, Mexican, pizza, Asian, grill)
 | 8. Research time for successes | 0.7 to 15 s (median 1.6 s) |
 
 - Among accessible sites: 7 of 19 useful after review (37%). Among places with an online menu source: 7 of 17 (41%).
-- Failures: missing website 10; incorrect or outdated website 10 (dead domains, a Google search link, a tourism directory page, 404); JavaScript-dependent 5; access restricted 3 (401, robots disallow); menu extraction failure 3; ordering platform 1; image-only 0; PDF failure 0.
+- Complete breakdown of the 42:
+
+| Outcome | Count |
+|---|---:|
+| Missing website | 10 |
+| Incorrect or outdated website (dead domains, a Google search link, a tourism directory page, 404) | 10 |
+| JavaScript-dependent | 5 |
+| Access restricted (401, robots disallow) | 3 |
+| Menu found, extraction failed | 3 |
+| Ordering platform only | 1 |
+| Rejected on review (Taj: drinks only; Inaka: one garbled item; Peppino's: another location's menu) | 3 |
+| Useful recommendations | 7 |
+| Total | 42 |
+
+Image-only menus 0; PDF failures 0.
 - Removed in review: Taj (only its beverage page was read; beers and wine passed as meals, so a defect, now fixed: drinks are never recommended, TST-TOP-05), Inaka (one garbled soup item), Peppino's (menu page of a New Jersey location: applicability).
 - By type, useful: pizza 3, Greek/Mediterranean 2, Asian 1, diner 1, grill 1, Mexican 1 (before review 2 Asian), deli 0. By area: NYC strongest, Long Island and upstate weakest.
 
@@ -130,6 +144,11 @@ Cycle 2: attribution checked against docs.overturemaps.org/attribution and publi
 3. Chain nutrition campaign (not started).
 
 ## 7. Known problems
+
+Open items to observe or resolve:
+
+- **Restaurant-list status discrepancy (observe in the phone test).** In the hosted West Babylon GPS run the list never reported a place "with meals", yet opening Giovanni's Pizza immediately showed "32 qualifying · top 15 shown". The list status lagged, or research was still running; cause not investigated.
+- **Foursquare licence notice (open compliance item).** Its text could not be read from the session; `/attribution.html` links to it. Closed only once the notice has been read and its requirements confirmed.
 
 - Public Overpass mirrors fail often outside New York; the labelled known-places fallback covers only areas already searched.
 - Most chain menus have no published nutrition in GSG's store.
