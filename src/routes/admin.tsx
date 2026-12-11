@@ -427,51 +427,111 @@ type CoverageRow = {
   slug: string;
   name: string;
   locations: number;
-  status: string;
-  items: number;
+  websiteReached: boolean;
+  menuRead: number;
+  nutritionRead: number;
+  stores: { sampled: number; usable1: number; usable5: number } | null;
   failure: string | null;
 };
+type PilotSide = { chains: number; menus: number; nutrition: number; locations: number; usable1: number; usable5: number; fetches: number; mb: number; seconds: number };
 type Coverage = {
   chains: CoverageRow[];
-  totals: Record<string, { chains: number; locations: number }>;
+  totals: { found: number; websiteReached: number; menuRead: number; nutritionRead: number; chains: number };
   detected: number;
-};
-const COVERAGE_LABEL: Record<string, string> = {
-  menu_saved: "Menu saved",
-  refused: "Site refuses automated readers",
-  not_readable_yet: "Site read, menu not readable yet",
-  not_researched: "Not researched yet",
+  pilot: { run: string; steps: number; done: number; summary: { before: PilotSide; after: PilotSide } } | null;
 };
 
-/** Detected chains and their menu coverage (DEC-051): the largest gaps at the top. */
+/** Chains through five stages (DEC-052): found, website reached, menu read, nutrition read, stores usable. */
 function CoverageCard() {
   const [data, setData] = useState<Coverage | null>(null);
-  useEffect(() => {
-    void api<Coverage>("/api/admin/coverage").then((res) => setData(res.body));
+  const [busy, setBusy] = useState("");
+  const [running, setRunning] = useState(false);
+  const load = useCallback(async () => {
+    const res = await api<Coverage>("/api/admin/coverage");
+    setData(res.body);
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const runPilot = async () => {
+    setRunning(true);
+    try {
+      await pilotLoop();
+    } finally {
+      setRunning(false);
+    }
+  };
+  const pilotLoop = async () => {
+    let run: string | undefined = data?.pilot && data.pilot.done < data.pilot.steps ? data.pilot.run : undefined;
+    for (;;) {
+      setBusy(`Pilot running${run ? ` (${run})` : ""}…`);
+      const res = await api<{ ok: boolean; run: string; finished: boolean; done: number }>("/api/admin/coverage", {
+        method: "POST",
+        body: JSON.stringify({ action: "pilot", run }),
+      });
+      if (!res.body?.ok) {
+        setBusy(`Pilot stopped (HTTP ${res.status}). Press again to continue.`);
+        return;
+      }
+      run = res.body.run;
+      setBusy(`Pilot running: step ${res.body.done} of ${(data?.pilot?.steps ?? 85)}`);
+      if (res.body.finished) break;
+    }
+    setBusy("Pilot finished.");
+    await load();
+  };
+  const rebuild = async () => {
+    setRunning(true);
+    setBusy("Rebuilding chain list…");
+    const res = await api<{ rebuild: { status: string } }>("/api/admin/coverage", {
+      method: "POST",
+      body: JSON.stringify({ action: "rebuild" }),
+    });
+    setBusy(`Rebuild: ${res.body?.rebuild.status ?? `HTTP ${res.status}`}`);
+    setRunning(false);
+    await load();
+  };
+  const t = data?.totals;
+  const side = (label: string, x: PilotSide) => (
+    <li>
+      <span className="font-semibold">{label}</span>: menus {x.menus}/{x.chains}, nutrition {x.nutrition}, stores with a usable meal{" "}
+      {x.usable1} of {x.locations}, with 5 or more {x.usable5} · {x.fetches} pages, {x.mb} MB, {x.seconds} s
+    </li>
+  );
   return (
     <section className={CARD}>
       <h2 className="font-bold">Chain coverage</h2>
       <p className="mt-1 text-sm text-muted">
-        Chains detected from the directory (a website shared by 3 or more locations under one name),
-        largest first.
-        {data ? ` ${data.detected} chains detected.` : ""}
+        {data ? `${data.detected} chains detected from the directory. ` : ""}Locations at each stage:
       </p>
-      <ul className="mt-2 flex flex-col gap-1 text-sm">
-        {data
-          ? Object.entries(data.totals).map(([status, t]) => (
-              <li key={status}>
-                <span className="font-semibold">{COVERAGE_LABEL[status] ?? status}</span>:{" "}
-                {t.locations} locations, {t.chains} chains
-              </li>
-            ))
-          : null}
-      </ul>
+      {t ? (
+        <p className="mt-1 text-sm">
+          Found {t.found} · Website reached {t.websiteReached} · Menu read {t.menuRead} · Nutrition read {t.nutritionRead}
+        </p>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className={BUTTON} disabled={running} onClick={() => void runPilot()}>
+          Run chain pilot
+        </button>
+        <button type="button" className={BUTTON} disabled={running} onClick={() => void rebuild()}>
+          Rebuild chain list
+        </button>
+      </div>
+      {busy ? <p className="mt-2 text-sm">{busy}</p> : null}
+      {data?.pilot ? (
+        <ul className="mt-2 flex flex-col gap-1 text-sm">
+          <li>
+            Pilot {data.pilot.run}: {data.pilot.done} of {data.pilot.steps} steps
+          </li>
+          {side("Before", data.pilot.summary.before)}
+          {side("After", data.pilot.summary.after)}
+        </ul>
+      ) : null}
       <ul className="mt-3 flex flex-col gap-1 text-sm">
         {data?.chains.slice(0, 100).map((c) => (
           <li key={c.slug}>
-            {c.name} · {c.locations} · {COVERAGE_LABEL[c.status] ?? c.status}
-            {c.items ? ` (${c.items} items)` : ""}
+            {c.name} · {c.locations} · {c.websiteReached ? "site ✓" : "site ✗"} · menu {c.menuRead} · nutrition {c.nutritionRead}
+            {c.stores ? ` · stores ${c.stores.usable1}/${c.stores.sampled} usable, ${c.stores.usable5} with 5+` : ""}
             {c.failure ? ` · ${c.failure}` : ""}
           </li>
         ))}

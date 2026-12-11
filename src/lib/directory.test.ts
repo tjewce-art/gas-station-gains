@@ -266,7 +266,7 @@ test("TST-DIR-06 chains are detected from the directory, not typed by hand (DEC-
       // Two locations only: below the threshold.
       row("dd1", "Duo Deli", at(10), 0, { kinds: "deli", website: "https://duodeli.com/1" }),
       row("dd2", "Duo Deli", at(11), 0, { kinds: "deli", website: "https://duodeli.com/2" }),
-      // Fuel brand: no menu to read, not registered.
+      // Fuel brand: registered like every chain; its food class decides research (DEC-052).
       row("sh1", "Shell", at(12), 0, { kinds: "fuel", website: "https://find.shell.com/1" }),
       row("sh2", "Shell", at(13), 0, { kinds: "fuel", website: "https://find.shell.com/2" }),
       row("sh3", "Shell", at(14), 0, { kinds: "fuel", website: "https://find.shell.com/3" }),
@@ -288,17 +288,16 @@ test("TST-DIR-06 chains are detected from the directory, not typed by hand (DEC-
   assert.equal(franchiseKey("China Wok"), null, "shared name, different owners");
   assert.equal(franchiseKey("Pizza Place"), null, "shared platform is not a chain");
   assert.equal(franchiseKey("Duo Deli"), null, "below three locations");
-  assert.equal(franchiseKey("Shell"), null, "fuel brands have no menu to read");
+  assert.equal(chainKind(franchiseKey("Shell") ?? ""), "convenience", "fuel brands are registered too; their food class decides research (DEC-052)");
   assert.equal(franchiseKey("Jersey Mike's"), "jersey-mikes", "hand-listed slug kept");
-  const { chainCoverage, coverageStatus } = await import("./chain-registry.ts");
-  assert.equal(coverageStatus(10, null, true), "menu_saved");
-  assert.equal(coverageStatus(0, "robots_disallowed", true), "refused");
-  assert.equal(coverageStatus(0, "no_items", true), "not_readable_yet");
-  assert.equal(coverageStatus(0, undefined, false), "not_researched");
+  const { chainCoverage, chainLocationRows } = await import("./chain-registry.ts");
   const report = await chainCoverage();
-  const kk = report.chains.find((c) => c.domain === "krispykrunchy.com");
-  assert.equal(kk?.status, "not_researched", "the gap list names the regional chain nobody typed in");
+  const kk = report.chains.find((c) => c.slug === "krispykrunchy.com");
+  assert.equal(kk?.failure, "not_researched", "the gap list names the regional chain nobody typed in");
   assert.equal(kk?.locations, 3);
+  assert.equal(kk?.menuRead, 0);
+  const sample = await chainLocationRows("krispykrunchy.com");
+  assert.equal(sample.total, 3, "every location of the chain, by name key or domain");
   // A chain that disappears from the directory is marked, never deleted.
   await sql.query("update gsg_directory set open = false where id like 'kk%'");
   await detectChains(sql);

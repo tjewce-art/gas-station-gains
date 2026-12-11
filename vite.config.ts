@@ -80,7 +80,12 @@ export default defineConfig(({ command, isPreview }) => ({
             traceDeps: ["@electric-sql/pglite*"],
             // A benchmark batch probes up to five chain sites in parallel with a
             // 30 s per-chain deadline (DEC-036). 60 s is within the free plan.
-            vercel: { functionRules: { "/api/admin/benchmark": { maxDuration: 60 } } },
+            vercel: {
+              functionRules: {
+                "/api/admin/benchmark": { maxDuration: 60 },
+                "/api/admin/coverage": { maxDuration: 60 },
+              },
+            },
           }),
         ]
       : []),

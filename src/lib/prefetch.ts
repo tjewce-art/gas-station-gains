@@ -24,7 +24,7 @@ export function researchPriority(place: Candidate): number | null {
   if (place.chainSlug) return 1;
   if (place.foodService === "none") return null;
   if (!place.website) return null;
-  return place.foodService === "kitchen" ? 0 : 3;
+  return place.foodService === "kitchen" ? 0 : place.foodService === "limited" ? 2 : 3;
 }
 
 /** The selected lane's places to research, best first, skipping those already known or under way. */

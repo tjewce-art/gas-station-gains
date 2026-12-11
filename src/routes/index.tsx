@@ -1140,7 +1140,7 @@ function placeStatus(
       : "Menu found, nothing reaches 12 g protein";
   }
   if (searching) return queued ? "Queued for research" : "Reading this menu now";
-  if (!place.chainSlug && place.foodService === "none") return "Fuel stop, no food service listed";
+  if (place.foodService === "none") return "Fuel stop, no food service listed";
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
   if (!place.chainSlug && !place.website) return "No website listed, so no menu to read yet";

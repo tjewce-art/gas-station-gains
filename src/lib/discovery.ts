@@ -5,7 +5,13 @@ import { nominatimTurn, safeFetchJson } from "./safe-fetch.ts";
 const RADIUS_METERS = 9656;
 export const RADIUS_MILES = 6;
 
-export type FoodService = "kitchen" | "packaged" | "none";
+/**
+ * What an establishment offers, from its own directory record (DEC-052): prepared meals
+ * ("kitchen": restaurants, fast food, delis), a limited selection (cafes, bakeries), packaged food
+ * (convenience stores, supermarkets, pharmacies) or nothing relevant (fuel only). A verified menu
+ * for the location always takes precedence: its meals are shown whatever the category says.
+ */
+export type FoodService = "kitchen" | "limited" | "packaged" | "none";
 
 export type DiscoveredPlace = {
   id: string;
@@ -229,19 +235,24 @@ export function directoryCuisineTag(kinds: string[], category: string | null | u
  * read time so stored records classified by the earlier rule are corrected without rewriting them.
  */
 export function foodServiceOf(place: { name: string; kinds?: string[] }): FoodService {
-  const kinds = place.kinds ?? [];
-  return foodServiceFor(kinds, inferCuisine(place.name, kinds, ""));
+  return foodServiceFor(place.kinds ?? [], place.name);
 }
 
-function foodServiceFor(kinds: string[], cuisine?: string): FoodService {
-  if (KITCHEN_KINDS.some((k) => kinds.includes(k)) || cuisine) return "kitchen";
+const MEAL_KINDS = ["restaurant", "fast_food", "deli", "food_court"];
+const LIMITED_KINDS = ["cafe", "bakery", "ice_cream"];
+
+function foodServiceFor(kinds: string[], name: string): FoodService {
+  if (MEAL_KINDS.some((k) => kinds.includes(k))) return "kitchen";
+  // A name that says what is cooked ("... Pizza", "... Grill", "... Bagels") is a kitchen.
+  const named = inferCuisine(name, kinds.filter((k) => !LIMITED_KINDS.includes(k)), "");
+  if (named) return "kitchen";
+  if (LIMITED_KINDS.some((k) => kinds.includes(k))) return "limited";
   if (
     kinds.includes("convenience") ||
     kinds.includes("supermarket") ||
     kinds.includes("greengrocer")
   )
     return "packaged";
-  if (kinds.includes("fuel")) return "none";
   return "none";
 }
 
@@ -540,7 +551,7 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
             website: row.websiteUri,
             cuisine,
             kinds,
-            foodService: foodServiceFor(kinds, cuisine),
+            foodService: foodServiceFor(kinds, name),
             chainSlug: recognizedChain(name) ?? undefined,
           });
         }
@@ -607,7 +618,7 @@ export function mergeDuplicates(places: DiscoveredPlace[]): DiscoveredPlace[] {
     twin.phone ??= place.phone;
     twin.cuisine ??= place.cuisine;
     if (twin.detail === "Nearby" && place.detail !== "Nearby") twin.detail = place.detail;
-    const rank = { kitchen: 2, packaged: 1, none: 0 } as const;
+    const rank = { kitchen: 3, limited: 2, packaged: 1, none: 0 } as const;
     if (rank[place.foodService] > rank[twin.foodService]) twin.foodService = place.foodService;
     if (place.lane === "quick") twin.lane = "quick";
   }
@@ -647,7 +658,7 @@ export function placesFromElements(
       brandWikidata: tags["brand:wikidata"],
       cuisine,
       kinds,
-      foodService: foodServiceFor(kinds, cuisine),
+      foodService: foodServiceFor(kinds, name),
       chainSlug: recognizedChain(name, tags.brand ?? "") ?? undefined,
     });
   }
@@ -697,7 +708,7 @@ export function directoryPlace(row: import("./directory.ts").DirectoryRow) {
     brandWikidata: row.brand_wikidata ?? undefined,
     cuisine,
     kinds,
-    foodService: foodServiceFor(kinds, cuisine),
+    foodService: foodServiceFor(kinds, row.name),
     chainSlug: recognizedChain(row.name, row.brand ?? "") ?? undefined,
     ...(row.legacy_ids.length ? { aliases: row.legacy_ids } : {}),
   } satisfies Omit<DiscoveredPlace, "miles" | "mapsUrl">;

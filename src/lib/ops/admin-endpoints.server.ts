@@ -99,11 +99,93 @@ export async function adminReviewResponse(request: Request) {
   return json({ ok: true, open: await listReview("open", 200) });
 }
 
-/** Detected chains and their menu coverage, largest gaps visible (DEC-051). */
+/** Detected chains with their five stages (DEC-051, DEC-052), plus the latest pilot run's results. */
 export async function adminCoverageResponse(request: Request) {
   if (!(await adminAllowed(request))) return notFound();
   const { chainCoverage } = await import("../chain-registry");
-  return json({ ok: true, ...(await chainCoverage(300)) });
+  const pilot = await pilotRun(new URL(request.url).searchParams.get("run"));
+  return json({ ok: true, ...(await chainCoverage(300)), pilot });
+}
+
+const PILOT_RUN = /^pilot-\d{12}-[0-9a-f]{4}$/;
+const PILOT_DEADLINE_MS = 52_000;
+
+async function pilotRun(requested: string | null) {
+  const sql = await getSql();
+  const run =
+    requested && PILOT_RUN.test(requested)
+      ? requested
+      : (
+          await sql.query<{ run_id: string }>(
+            "select run_id from gsg_benchmark where kind = 'pilot' order by measured_at desc limit 1",
+          )
+        )[0]?.run_id;
+  if (!run) return null;
+  const rows = await sql.query<{ subject: string; result_json: unknown; build: string }>(
+    "select subject, result_json, build from gsg_benchmark where run_id = $1 order by measured_at",
+    [run],
+  );
+  const results = rows.map((r) => ({
+    subject: r.subject,
+    build: r.build,
+    result: parseResult(r.result_json) as Record<string, any>,
+  }));
+  const { summarizePilot, PILOT_CHAINS } = await import("./chain-pilot.server");
+  return {
+    run,
+    steps: PILOT_CHAINS.length * 2 + 1,
+    done: results.length,
+    summary: summarizePilot(results),
+    results,
+  };
+}
+
+/**
+ * POST /api/admin/coverage. {action: "rebuild"} rebuilds the chain registry from the directory now.
+ * {action: "pilot", run?} runs the next pilot step and saves it; the /admin page repeats the call
+ * until the run is complete (one chain step per request keeps each within the function limit).
+ */
+export async function adminCoverageRunResponse(request: Request) {
+  if (!(await adminMayChange(request))) return notFound();
+  const body = (await request.json().catch(() => ({}))) as { action?: string; run?: string };
+  if (body.action === "rebuild") {
+    const { rebuildChainRegistry } = await import("../chain-registry");
+    return json({ ok: true, rebuild: await rebuildChainRegistry() });
+  }
+  if (body.action !== "pilot") return json({ ok: false, error: "bad request" }, 400);
+  const { PILOT_CHAINS, pilotStep } = await import("./chain-pilot.server");
+  const run =
+    typeof body.run === "string" && PILOT_RUN.test(body.run)
+      ? body.run
+      : `pilot-${new Date().toISOString().replace(/\D/g, "").slice(0, 12)}-${Math.floor(Math.random() * 0x10000)
+          .toString(16)
+          .padStart(4, "0")}`;
+  const done = new Set(await storedSubjects(run));
+  // A new run first rebuilds the chain list, so every pilot chain is registered under today's rules.
+  if (done.size === 0) {
+    const { rebuildChainRegistry } = await import("../chain-registry");
+    await storeResult(run, "registry:rebuild", "pilot", await rebuildChainRegistry());
+    return json({ ok: true, run, finished: false, done: 1, subject: "registry:rebuild" });
+  }
+  const next = PILOT_CHAINS.flatMap((name) =>
+    (["before", "after"] as const).map((phase) => ({ name, phase, subject: `${name}:${phase}` })),
+  ).find((s) => !done.has(s.subject));
+  if (!next) return json({ ok: true, run, finished: true, done: done.size });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<Record<string, unknown>>(
+    (resolve) => (timer = setTimeout(() => resolve({ name: next.name, status: "deadline" }), PILOT_DEADLINE_MS)),
+  );
+  const result = await Promise.race([
+    pilotStep(next.name, next.phase).catch((e: unknown) => ({
+      name: next.name,
+      status: "error",
+      error: String((e as Error)?.message ?? e).slice(0, 200),
+    })),
+    deadline,
+  ]);
+  clearTimeout(timer);
+  await storeResult(run, next.subject, "pilot", result);
+  return json({ ok: true, run, finished: false, done: done.size + 1, subject: next.subject, result });
 }
 
 const build = () => process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local";
@@ -182,7 +264,7 @@ const INDEPENDENT_BATCH = 2;
 async function storeResult(
   runId: string,
   subject: string,
-  kind: "chain" | "independent" | "stores",
+  kind: "chain" | "independent" | "stores" | "pilot",
   result: unknown,
 ) {
   const sql = await getSql();

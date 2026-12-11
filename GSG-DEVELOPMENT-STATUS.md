@@ -34,6 +34,7 @@ Owner request: Jersey Mike's is one example; find the cause and every other plac
 
 - "Covered" chain menus are thin: Dunkin' 9 items, Panera 4, 7-Eleven 16.
 - List caps hid places that did have menus; fixed in DEC-050.
+- Chain pilot (DEC-052) built: every chain registered, food classes, chain research inside the customer wait, document reader, five-stage admin view. **Pilot not yet run**: waiting for the owner to press "Run chain pilot" on /admin. Results and the expansion recommendation will be recorded here.
 - Chains are now detected from the data (DEC-051): 898 in New York instead of 48 typed by hand; the admin page "Chain coverage" lists every detected chain with its menu status. Next, the "site read, menu not readable yet" group (official nutrition documents), and building the library ahead of searches (needs owner approval).
 - Fuel brands (Sunoco, Mobil, Shell, BP, Citgo, Gulf, Valero) have no food menu on their sites; they are not counted as missing restaurants.
 

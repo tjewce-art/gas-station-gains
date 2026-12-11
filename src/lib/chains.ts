@@ -130,8 +130,10 @@ export function franchiseKey(name: string, brand = ""): string | null {
 
 /** A location's chain key: its brand, else its name, normalized ("Jersey Mike's Subs" = "Jersey Mike's"). */
 export function nameKey(name: string): string {
-  return name.toLowerCase().replace(/#\s*\d+|[^a-z0-9]|subs?$/g, "");
+  return name.toLowerCase().replace(/#\s*\d+|[^a-z0-9]|(subs?|restaurants?)$/g, "");
 }
+
+const RESTAURANT_KINDS = new Set(["restaurant", "fast_food", "deli", "cafe", "bakery", "food_court"]);
 
 type Detected = { slug: string; domain: string; kind: ChainKind; name: string };
 let detectedByKey = new Map<string, Detected>();
@@ -152,7 +154,9 @@ export function setDetectedChains(
     const chain: Detected = {
       slug: hand?.slug ?? row.domain,
       domain: row.domain,
-      kind: hand?.kind ?? (row.kind === "convenience" ? "convenience" : "restaurant"),
+      // Menu parsing style only: counter and shelf food (convenience, fuel, grocery) versus a
+      // restaurant menu. Whether a location serves food is decided per establishment (DEC-052).
+      kind: hand?.kind ?? (RESTAURANT_KINDS.has(row.kind) ? "restaurant" : "convenience"),
       name: row.name,
     };
     if (row.nameKey) byKey.set(row.nameKey, chain);

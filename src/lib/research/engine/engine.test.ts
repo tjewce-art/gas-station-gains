@@ -3,6 +3,7 @@ import test from "node:test";
 import { deflateSync } from "node:zlib";
 import {
   classify,
+  documentCandidates,
   linkCandidates,
   rankCandidates,
   robotsSitemaps,
@@ -796,4 +797,16 @@ test("a price fused onto an item name is rejected (Cycle 3A)", () => {
     assert.equal(plausibleName(name), false, name);
   for (const name of ["Soup: Vegetable & Tofu", "12 oz. Steak", "Chicken Parm Hero"])
     assert.equal(plausibleName(name), true, name);
+});
+
+test("TST-ENG-22 nutrition documents named in scripts and escaped data are found; other sites are not (DEC-052)", () => {
+  const html = `<html><script>window.__C={"guide":"https:\\/\\/www.burgers.com\\/assets\\/Nutrition-Guide.pdf","x":"\\u002Fnutrition\\u002Fwhopper"}</script>
+    <div data-src="/files/allergen-info.pdf"></div><script>var a="https://cdn.other.com/nutrition.pdf";var b="/careers/nutrition-jobs"</script></html>`;
+  const found = documentCandidates(html, "https://www.burgers.com/");
+  const urls = found.map((c) => c.url).sort();
+  assert.deepEqual(urls, [
+    "https://www.burgers.com/assets/Nutrition-Guide.pdf",
+    "https://www.burgers.com/files/allergen-info.pdf",
+    "https://www.burgers.com/nutrition/whopper",
+  ]);
 });

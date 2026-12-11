@@ -628,6 +628,13 @@ export async function kickResearch(
       recordMetric("menu_chain_served_ms", Date.now() - started, { chain: true });
       return served;
     }
+    // A customer opened a chain store whose official menu was never read: read it now, within
+    // the same inline wait as any other place (DEC-052). Queued chain jobs otherwise waited for
+    // a background drain the beta does not run.
+    if (mode === "open") {
+      const researched = await researchChainInline(chainSlug, place, started);
+      if (researched) return researched;
+    }
   }
 
   // Another location that lists the same website already has a fresh menu from it: the same
@@ -653,8 +660,9 @@ export async function kickResearch(
   // Fuel-only stops are never researched for a menu; the classification is recomputed from the
   // place's kinds and name, so records stored under the earlier rule are corrected (milestone
   // "real meals", 2026-12-11). Recognized chains were handled above.
-  if (!chainSlug && foodServiceOf(place) === "none")
-    return answer(EMPTY, false, "none", FUEL_ONLY_NOTE);
+  // Chain locations included (DEC-052): a chain's own menu was tried above and is shown whenever
+  // it applies to this location; a fuel-only location is never researched on its own.
+  if (foodServiceOf(place) === "none") return answer(EMPTY, false, "none", FUEL_ONLY_NOTE);
   // A place with no listed website has no source GSG may read; only an explicit open tries
   // the brand and verified-domain lookups (DEC-043).
   if (!chainSlug && !place.website && mode === "prefetch")
@@ -701,7 +709,12 @@ export async function kickResearch(
   if (run) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<null>(
-      (resolve) => (timer = setTimeout(() => resolve(null), inlineBudgetMs())),
+      // One wait per open: time spent on the chain's menu above counts against it.
+      (resolve) =>
+        (timer = setTimeout(
+          () => resolve(null),
+          Math.max(1000, inlineBudgetMs() - (Date.now() - started)),
+        )),
     );
     const done = await Promise.race([run, timeout]);
     clearTimeout(timer);
@@ -716,6 +729,39 @@ export async function kickResearch(
     }
   }
   return honestAnswer(key);
+}
+
+/**
+ * Runs the chain's official-menu job inside the customer's wait (bounded by inlineBudgetMs) and
+ * returns the chain answer for this location when it is ready. A job already running elsewhere
+ * is awaited; a job that recently finished is not repeated (CHAIN_RETRY_AFTER_MS).
+ */
+async function researchChainInline(slug: string, place: DiscoveredPlace, started: number) {
+  const key = `${CHAIN_JOB_PREFIX}${slug}`;
+  let run = inflight.get(key);
+  if (!run) {
+    const scheduled = await scheduleChainResearch(slug, place, "open").catch(() => "failed");
+    if (scheduled !== "queued") return null;
+    const job = await claim(workerId(), key);
+    if (!job) return null;
+    run = startRun(job);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>(
+    (resolve) =>
+      (timer = setTimeout(
+        () => resolve(null),
+        Math.max(0, inlineBudgetMs() - (Date.now() - started)),
+      )),
+  );
+  const done = await Promise.race([run, timeout]);
+  clearTimeout(timer);
+  recordMetric("menu_chain_research_ms", Date.now() - started, {
+    finished: Boolean(done),
+    chain: true,
+  });
+  if (!done) return null;
+  return servedChainAnswer(place, slug, false);
 }
 
 /**

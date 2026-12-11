@@ -12,6 +12,7 @@ import { extractDishes, FOOD, pageText } from "../../menu-extract.ts";
 import { pathAllowed, robotsRules } from "../../robots.ts";
 import {
   type Candidate,
+  documentCandidates,
   fallbackCandidates,
   linkCandidates,
   rankCandidates,
@@ -188,6 +189,7 @@ function dominant(items: EngineItem[]): ExtractMethod | null {
 }
 
 /** A page that sends us to a sign-in form is behind an access control. */
+const NUTRITION_PAGE = /nutrition|allergen|calorie/i;
 const SIGN_IN = /\/(log-?in|sign-?in|signin|account\/(log|sign)|auth|sso)(\/|\.|$)/i;
 
 /** robots.txt is small; a slow answer is treated as no answer. */
@@ -202,6 +204,8 @@ export type ResearchOptions = {
   keepText?: boolean;
   timeBudgetMs?: number;
   now?: () => number;
+  /** Follow nutrition, allergen and menu documents named anywhere in fetched pages (DEC-052). Default on. */
+  documents?: boolean;
 };
 
 export async function researchSite(
@@ -410,12 +414,33 @@ export async function researchSite(
   let sawRawItems = false;
   const shapes: unknown[] = [];
 
+  // Documents named in scripts and embedded data; nutrition pages' own links to sub-pages and PDFs.
+  let harvested = 0;
+  const harvest = (fetched: NonNullable<Fetched>) => {
+    if (/pdf/i.test(fetched.contentType ?? "") || harvested >= 12) return;
+    const found = documentCandidates(fetched.text, fetched.url);
+    if (NUTRITION_PAGE.test(fetched.url))
+      found.push(
+        ...linkCandidates(fetched.text, fetched.url).filter(
+          (c) => c.kind === "nutrition" || c.kind === "pdf",
+        ),
+      );
+    for (const c of found) {
+      if (harvested >= 12) break;
+      if (tried.has(c.url) || queue.some((q) => q.url === c.url)) continue;
+      queue.push(c);
+      harvested += 1;
+    }
+    diagnostics.documentsFound = harvested;
+  };
+
   const consider = (cand: Candidate, fetched: NonNullable<Fetched>, attempt: Attempt) => {
     if (!sameSite(fetched.url, origin)) {
       attempt.outcome = "off_site";
       attempt.reason = `redirected to ${new URL(fetched.url).hostname}`;
       return;
     }
+    if (options.documents !== false) harvest(fetched);
     const ex = extractPage(fetched.text, fetched.url, fetched.contentType);
     attempt.methods = ex.methods;
     attempt.raw = ex.items.length;

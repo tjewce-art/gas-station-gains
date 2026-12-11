@@ -293,7 +293,7 @@ async function retireIfInvalid(slug: string, now?: number) {
   ).catch(() => null);
 }
 
-export async function researchChainOfficial(slug: string, options: { fetcher?: Fetcher; listing?: Order[]; now?: number } = {}): Promise<ChainResearchResult> {
+export async function researchChainOfficial(slug: string, options: { fetcher?: Fetcher; listing?: Order[]; now?: number; documents?: boolean } = {}): Promise<ChainResearchResult> {
   const domains = officialDomains(slug);
   if (domains.length === 0) return { status: "no_official_domain" };
   const fetcher = options.fetcher ?? defaultFetcher;
@@ -306,7 +306,7 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
     const page = await fetcher(url);
     return page ? { ...page, ms: Date.now() - t } : null;
   };
-  const research = await researchSite(`https://www.${domains[0]}/`, { fetcher: engineFetcher, intel, keepText: true, now: () => Date.now() });
+  const research = await researchSite(`https://www.${domains[0]}/`, { fetcher: engineFetcher, intel, keepText: true, now: () => Date.now(), documents: options.documents });
   research.ms = Date.now() - started;
   await recordResearch(scope, research, options.now).catch(() => undefined);
   const sources = research.menuSources.filter((url) => onOfficialDomain(slug, url));

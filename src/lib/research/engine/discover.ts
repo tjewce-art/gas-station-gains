@@ -134,6 +134,26 @@ export function linkCandidates(html: string, pageUrl: string): Candidate[] {
   return [...out.values()];
 }
 
+/**
+ * Nutrition, allergen and menu documents named anywhere in a fetched page: scripts, escaped JSON
+ * and data attributes included, which JS-rendered sites use instead of links (DEC-052). Only the
+ * site's own documents (same registrable domain) are returned.
+ */
+export function documentCandidates(text: string, pageUrl: string): Candidate[] {
+  const out = new Map<string, Candidate>();
+  const plain = text.replace(/\\u002[fF]/g, "/").replace(/\\\//g, "/");
+  for (const m of plain.matchAll(/(?:https?:\/\/[a-z0-9.-]+)?\/[^\s"'<>()\\]{2,200}/gi)) {
+    const raw = m[0];
+    if (!/\.pdf(\?|$)|nutrition|allergen|calorie/i.test(raw)) continue;
+    const url = absolute(raw, pageUrl);
+    if (!url || out.has(url) || !sameSite(url, pageUrl)) continue;
+    const c = classify(url);
+    if (c && (c.kind === "pdf" || c.kind === "nutrition"))
+      out.set(url, { url, kind: c.kind, score: c.score - 0.05, from: "link" });
+  }
+  return [...out.values()].slice(0, 20);
+}
+
 /** `Sitemap:` lines from robots.txt. */
 export function robotsSitemaps(robots: string, base: string) {
   return [...robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)]

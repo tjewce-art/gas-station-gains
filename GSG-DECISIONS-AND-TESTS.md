@@ -27,6 +27,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
 | DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
+| DEC-052 | Every chain registered; food class per establishment; chain research inside the customer wait; document reader; five-stage admin view; 42-chain pilot (below). |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -90,6 +91,17 @@ Owner: "how do we know we're not forgetting other chains? ... maybe there's a ce
 - **Measured on the beta directory (New York, read-only dry run):** 898 chains detected in 2.6 s (1,003 before the fuel/supermarket filter), against 48 typed by hand. Examples never typed in: Stewart's Shops 420, Krispy Krunchy Chicken 132, Auntie Anne's 115, Mirabito 114, Crosby's 69, Fastrac 66, Cinnabon 62, Playa Bowls 62, Byrne Dairy 59, Mark's Pizzeria 55.
 - **Coverage report.** `chain-registry.ts` `chainCoverage` and the admin page "Chain coverage" (`/api/admin/coverage`, admin session only): every detected chain, largest first, with its status (menu saved, site refuses automated readers, site read but menu not readable yet, not researched yet) and location totals per status. This is the standing answer to "which chains are we missing", for every region imported.
 
+### DEC-052 (2026-12-11). Chain pilot: universal registry, food classes, on-demand chain research, document reader
+
+Owner approved the five-point proposal with refinements; stop after the pilot and report.
+
+- **Registry.** Every detected chain is registered, fuel and supermarket chains included (DEC-051's category filter removed; it dropped chains that sell food such as Hess Express and Wegmans). Ordering platforms (olo.com, toast.app and others) never make a chain; "Restaurant(s)" suffix ignored in names. Rebuilt only after an import, from /admin, or in the background when empty; never inside a customer request. A rebuild that shrinks the registry by more than half is rejected.
+- **Food class per establishment** (`discovery.ts` `foodServiceFor`): kitchen (restaurant, fast food, deli, food court, or a name that says it cooks), limited (café, bakery, ice cream), packaged (convenience, supermarket, grocer), none (fuel only). The class decides research priority and status text only; a verified menu is always shown whatever the class (Panera is listed as a bakery and serves meals). Fuel-only locations are never researched on their own, chain or not.
+- **On-demand chain research.** Queued chain jobs never ran on the beta (no background drain: 25 chain and 119 store jobs waiting since 2026-12-09). When a customer opens a chain location with no chain menu, the chain's official site is read within the same inline wait (`inlineBudgetMs`, 9 s); time spent counts against the place's own research (`food-store.ts` `researchChainInline`).
+- **Document reader.** The engine follows nutrition, allergen and menu documents named anywhere in a page (scripts, escaped JSON, data attributes; same site only), and a nutrition page's own links to sub-pages and PDFs, at most 12 per site (`discover.ts` `documentCandidates`). Option `documents: false` keeps the previous behaviour for the pilot baseline. Generic only, no per-chain code.
+- **Admin.** "Chain coverage" shows five stages (found, website reached, menu read, nutrition read, stores with usable meals) and two buttons: "Run chain pilot" and "Rebuild chain list" (`POST /api/admin/coverage`, admin session only).
+- **Pilot** (`ops/chain-pilot.server.ts`, 42 chains, results in `gsg_benchmark` kind `pilot`, migration 0021). Per chain: before = customer view at up to 60 sampled New York locations plus the previous reader without saving; after = current reader (saved) and the same locations again; pages, bytes and time recorded. Results: `GSG-DEVELOPMENT-STATUS.md`.
+
 ## 2. Tests
 
 Run before every commit and record the real output:
@@ -117,13 +129,13 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
-| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage status, never deleted) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
 ### Latest results (2026-12-11, DEC-050)
 
-- `npm test`: 216 pass, 0 fail, template suite 6 pass (after DEC-051). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+- `npm test`: 217 pass, 0 fail, template suite 6 pass (after DEC-052). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
 
 ### Earlier results (2026-12-11, milestone "real meals")
 
