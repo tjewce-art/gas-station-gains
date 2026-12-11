@@ -315,3 +315,12 @@ test("RM-NAME-03 descriptions and ingredient lists read from real PDFs are not d
   for (const dish of ["Two Eggs Any Style - Bacon - Home Fries - Toast", "Burrito, Egg & Cheese", "Penne Pollo Caprese", "Angus Rib Eye* (16oz)"])
     assert.equal(servableName(dish, false), true, dish);
 });
+
+test("RM-EST-15 phone check: omelette eggs counted, bowls get a base, stir-fries their sauce, vague names not ranked, pizzeria rolls are dough", () => {
+  const om = estimateDish("Chicken Fajita Omelette")!;
+  assert.ok(om.parts.some((p) => p.id === "egg"), "the omelette's eggs are counted");
+  assert.ok(estimateDish("Chicken Teriyaki Bowl")!.highKcal > 600, "rice base and sauce counted");
+  assert.equal(estimateDish("#6 Combo", "chicken, broccoli and rice")!.confidence, "Limited-confidence estimate");
+  assert.equal(estimateDish("C 2. Triple Delight", "chicken, beef and shrimp in brown sauce")!.confidence, "Limited-confidence estimate");
+  assert.ok(estimateDish("Chicken Roll")!.lowKcal > 550, "dough rolled around the filling");
+});

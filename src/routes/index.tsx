@@ -1126,6 +1126,10 @@ function placeStatus(
     if (!orders.some((order) => judgedMacros(order)))
       return "Menu found, nutrition data unavailable for its dishes";
     if (limited) return "Menu found, no meal fits your limits";
+    const floor = lane === "lunch" ? 20 : 12;
+    // Meals that might reach the floor but whose portions are not stated well enough to rank.
+    if (orders.some((order) => order.estimate && !order.estimate.rankable && order.estimate.highProtein >= floor))
+      return "Menu found, portions not stated clearly enough to rank";
     return lane === "lunch"
       ? "Menu found, no full meal reaches 20 g protein"
       : "Menu found, nothing reaches 12 g protein";

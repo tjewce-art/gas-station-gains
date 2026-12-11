@@ -38,6 +38,7 @@ export const FOODS: Food[] = [
   { id: "lettuce", label: "lettuce", source: "USDA lettuce", kcal: 15, p: 1.4, c: 2.9, f: 0.2, fiber: 1.3, sugar: 0.8, sat: 0, sodium: 28 },
   { id: "tomato", label: "tomato", source: "USDA tomato", kcal: 18, p: 0.9, c: 3.9, f: 0.2, fiber: 1.2, sugar: 2.6, sat: 0, sodium: 5 },
   { id: "onion", label: "onion", source: "USDA onion", kcal: 40, p: 1.1, c: 9.3, f: 0.1, fiber: 1.7, sugar: 4.2, sat: 0, sodium: 4 },
+  { id: "stir-fry-sauce", label: "stir-fry sauce", source: "teriyaki/brown sauce, estimated from USDA teriyaki sauce", kcal: 89, p: 5.9, c: 16, f: 0, fiber: 0.1, sugar: 14, sat: 0, sodium: 3800 },
   { id: "oil", label: "cooking oil", source: "USDA olive oil", kcal: 884, p: 0, c: 0, f: 100, fiber: 0, sugar: 0, sat: 14, sodium: 2 },
   { id: "mayo", label: "mayonnaise", source: "USDA mayonnaise", kcal: 680, p: 1, c: 0.6, f: 75, fiber: 0, sugar: 0.5, sat: 12, sodium: 635 },
   { id: "mustard", label: "mustard", source: "USDA mustard", kcal: 60, p: 4, c: 6, f: 3, fiber: 3, sugar: 1, sat: 0.2, sodium: 1100 },

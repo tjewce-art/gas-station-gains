@@ -102,7 +102,7 @@ const PROTEINS: ProteinRule[] = [
   { test: /\b(tofu)\b/, id: "tofu", label: "tofu", portion: { sandwich: [80, 140], plate: [120, 200], salad: [80, 140] } },
 ];
 
-type Form = "sushi" | "sandwich" | "hero" | "wrap" | "burger" | "bagel" | "pita" | "taco" | "burrito" | "quesadilla" | "salad" | "bowl" | "plate" | "pasta" | "pizza" | "omelet" | "curry" | "pieces" | "unknown";
+type Form = "calzone" | "sushi" | "sandwich" | "hero" | "wrap" | "burger" | "bagel" | "pita" | "taco" | "burrito" | "quesadilla" | "salad" | "bowl" | "plate" | "pasta" | "pizza" | "omelet" | "curry" | "pieces" | "unknown";
 
 function formOf(t: string): Form {
   if (/\b(tikka|masala|korma|vindaloo|curry|saag|stew|goulash|chili)\b/.test(t)) return "curry";
@@ -155,7 +155,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   if (/\b(tray|party|family|bucket|catering)\b/.test(head) || /^\s*(2[1-9]|[3-9]\d|\d{3})\b/.test(head)) return null;
 
   const sushi = /\b(roll|maki|hand roll|sushi|sashimi|nigiri)\b/.test(head) && /\b(tuna|salmon|eel|yellowtail|california|avocado|cucumber|spicy|dragon|rainbow|tempura|maki|sushi|sashimi|nigiri|crab|kani)\b/.test(head) && !/\b(sandwich|hero|sub|lobster roll|steak)\b/.test(head);
-  const form: Form = sushi ? "sushi" : formOf(head) !== "unknown" ? formOf(head) : formOf(t);
+  // A pizzeria "Chicken Roll" or "Sausage Roll" is dough rolled around the filling, like a calzone.
+  const calzone = /\b(calzone|stromboli)\b/.test(head) || (!sushi && /\b(chicken|sausage|pepperoni|steak|meatball|buffalo chicken|cheesesteak|broccoli|eggplant)\s+rolls?\b/.test(head) && !/\b(egg|spring|lobster|cabbage)\s+rolls?\b/.test(head));
+  const form: Form = calzone ? "calzone" : sushi ? "sushi" : formOf(head) !== "unknown" ? formOf(head) : formOf(t);
   // A breakfast sandwich holds one or two eggs and a thin slice of meat, not a lunch portion.
   const breakfast =
     ((/\begg\b/.test(head) && /\b(croissant|biscuit|english muffin|bagel|breakfast|egg (&|and) cheese|roll)\b/.test(t)) ||
@@ -193,6 +195,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     // Cafe flatbreads are small and vary widely (Smoothie King's chicken flatbreads publish 15-20 g).
     if (/\bflatbread\b/.test(head)) [lo, hi] = [40, 95];
     if (form === "sushi") [lo, hi] = [40, 75];
+    if (form === "calzone") [lo, hi] = [70, 150];
+    // An omelette's filling is a handful, not a plate portion.
+    if (form === "omelet") [lo, hi] = [50, 110];
     // A pizza topping per slice is small; a whole pie of unknown size is left vague below.
     if (form === "pizza") {
       const slices = countOf(t, /slices?\b/) ?? 1;
@@ -230,7 +235,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     const pieceId = /\bwings?\b/.test(head) || (/\bwings?\b/.test(t) && !/\b(tenders?|nuggets?)\b/.test(head)) ? "wing" : id;
     if (form !== "curry") parts.push(c(pieceId, lo, hi, `${rule.label} (${why})`));
   }
-  if (eggCount != null && (!rule || /\begg/.test(t)))
+  if (eggCount != null && (!rule || /\begg|omelet|omelette|frittata|scramble/.test(t)))
     parts.push(breakfast && countOf(t, /eggs?\b/) == null ? c("egg", 45, 100, "1-2 eggs") : c("egg", eggCount * 45, eggCount * 55, `${eggCount} eggs`));
 
   // 2. What the dish form requires.
@@ -238,6 +243,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   switch (form) {
     case "sandwich":
       parts.push(/\b(roll|brioche|bun|kaiser)\b/.test(t) ? c("bun", 60, 85, "roll") : /\b(croissant)\b/.test(t) ? c("croissant", 55, 70, "croissant") : c("bread", 55, 85, "bread"));
+      break;
+    case "calzone":
+      parts.push(c("pizza-cheese", 200, 330, "dough and cheese (size not stated)"));
       break;
     case "sushi":
       parts.push(c("rice", 120, 170, "sushi rice"));
@@ -333,8 +341,15 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     if (id === "egg" && eggCount != null) continue;
     if (named(t, re)) parts.push(c(id, lo, hi, why));
   }
-  if (form === "plate" && !parts.some((p) => ["fries", "rice", "potato", "broccoli", "pasta", "mac-cheese"].includes(p.id)))
-    parts.push(c("rice", 0, 200, "side not stated"));
+  const hasBase = parts.some((p) => ["fries", "rice", "potato", "pasta", "mac-cheese"].includes(p.id));
+  if (form === "plate" && !hasBase && !parts.some((p) => p.id === "broccoli"))
+    parts.push(c("rice", 0, 250, "side not stated"));
+  // A bowl sits on a base (rice unless greens are named).
+  if (form === "bowl" && !hasBase && !/\b(greens|lettuce|salad|cauliflower|zoodles)\b/.test(t))
+    parts.push(c("rice", 150, 250, "base not stated (rice assumed)"));
+  // Stir-fries and teriyaki carry a sweet, salty sauce and cooking oil the menu rarely lists.
+  if (/\b(teriyaki|general tso|sesame|orange chicken|szechuan|kung pao|hunan|garlic sauce|brown sauce|lo mein|chow mein|fried rice|delight|sweet (and|&) sour|stir[- ]fry|hibachi)\b/.test(t))
+    parts.push(c("stir-fry-sauce", 30, 80, "sauce"), c("oil", 8, 20, "cooking oil"));
   if (fried && rule && !rule.fried) parts.push(c("oil", 5, 15, "frying"));
 
   if (parts.length === 0 || parts.some((p) => !foodById(p.id))) return null;
@@ -362,9 +377,12 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   // A pizza named without a slice count could be one slice or a whole pie: not rankable.
   // A "meal", "combo" or "box" adds sides and a drink the menu does not list: not rankable.
   const unstatedCombo = /\b(meal|combo|box)\b/.test(head) && !description.trim();
+  // A name that names no protein and no dish ("#6 Combo", "C 2. Triple Delight") is vague, even
+  // when its description lists ingredients.
+  const vagueName = !PROTEINS.some((r) => r.test.test(head)) && !/\begg/.test(head) && ["unknown", "plate"].includes(formOf(head));
   const wholePie = form === "pizza" && countOf(t, /slices?\b/) == null && !/\b(slice|personal|individual)\b/.test(t);
   const confidence: MealEstimate["confidence"] =
-    (rule || eggCount != null) && (form !== "unknown" || statedPortion) && spread <= 1.9 && !wholePie && !unstatedCombo ? "estimated" : "limited";
+    (rule || eggCount != null) && (form !== "unknown" || statedPortion) && spread <= 1.9 && !wholePie && !unstatedCombo && !vagueName ? "estimated" : "limited";
   const basis = parts
     .filter((p) => p.high > 0)
     .map((p) => (p.low === p.high ? `${p.grams} g ${foodById(p.id)!.label}` : `${p.low}-${p.high} g ${foodById(p.id)!.label}`))
