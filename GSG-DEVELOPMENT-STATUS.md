@@ -14,6 +14,28 @@ Active document 3 of 4. Updated 2026-12-11.
 
 Owner request after trying the beta: lists by distance, and missing places such as Jersey Mike's. Then: "take the top 15 places and then organize them by distance". Done on the branch: each lane shows its best 15 places, nearest first; the nearest location of every chain is fetched from the directory and listed; other places shown expanded and nearest first; each lane adds the nearest location of every recognized chain; a place without a menu says what its website check found. Jersey Mike's has no meals because jerseymikes.com disallows automated readers (robots.txt), which GSG respects; a permitted source is an owner decision.
 
+## Coverage analysis: why places have no menu (2026-12-11, New York directory, beta data)
+
+Owner request: Jersey Mike's is one example; find the cause and every other place missed for the same reasons. Read-only queries on the beta database, classified with the repository's own chain recognition. Analysis script kept outside the repository (scratch).
+
+- New York directory: 111,030 open places; 89,747 kitchens (restaurant, cafe, deli, fast food, bakery, food court), 68,482 of them with a website.
+- Researched so far: 966 websites (206 gave a menu); 248 saved menus with items. Research only happens when someone searches near a place, so about 1% of kitchen websites have ever been read. This is the largest cause.
+- Kitchen chains (names with 5+ New York locations): 15,984 locations under 768 names.
+
+| Cause | Locations | Names | Examples |
+|---|---|---|---|
+| Covered: chain menu saved | 3,162 | 9 | Dunkin' 1,487, McDonald's 692, Taco Bell 303, Wendy's 270, Panera 150, Chick-fil-A 80 |
+| Chain site read, menu not extractable (menus load in an app or script; store-locator pages) | 4,545 | 65 | Subway 1,021, Starbucks 718+118, Burger King 389, Popeyes 255, Tim Hortons 335, Chipotle 231, KFC 220, Pizza Hut 155, Wingstop 104 |
+| Never attempted: not recognized as a chain (48 brands are recognized by hand), no nearby search yet | 6,044 | 604 | Krispy Krunchy 140, Auntie Anne's 123, Kennedy Fried Chicken 95, Crown Fried Chicken 87, Cinnabon 68, Pret A Manger 54, Red Lobster 40 |
+| Site refuses automated readers (robots.txt or blocking); GSG respects this | 814 | 25 | Domino's 228, Jersey Mike's 143, Applebee's 91, Chili's 32, CAVA 17, Panda Express 27, Raising Cane's 15 |
+| Site read per location, works (menus saved where searched) | 998 | 49 | Moe's 88, IHOP 82, Just Salad 57, Friendly's 46, Blimpie 42, Outback 32 |
+| Recognized, checked, nothing saved | 245 | 3 | Papa Johns 135, Five Guys 110 |
+| Site unreachable or no menu page found | 176 | 9 | Arby's 89, Checkers 34 |
+
+- "Covered" chain menus are thin: Dunkin' 9 items, Panera 4, 7-Eleven 16.
+- List caps hid places that did have menus; fixed in DEC-050.
+- Fuel brands (Sunoco, Mobil, Shell, BP, Citgo, Gulf, Valero) have no food menu on their sites; they are not counted as missing restaurants.
+
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
 
 ## RM. Milestone "real meals on my phone" (2026-12-11, DEC-049)
