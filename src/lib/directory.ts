@@ -200,6 +200,14 @@ export function forgetDirectoryCoverage() {
  * Open, listed directory places within `miles` of a point, nearest first, at most `perKind`
  * per GSG kind group so a dense city returns a bounded answer.
  */
+/**
+ * A chain's key in the directory: its brand, else its name, normalized. The nearest location of
+ * every name with two or more locations in the area is always returned (DEC-050): in a dense area
+ * the per-kind cap alone could leave out a chain such as Jersey Mike's.
+ */
+const CHAIN_KEY =
+  "regexp_replace(lower(coalesce(nullif(brand, ''), name)), '[^a-z0-9]|subs?$', '', 'g')";
+
 export async function directoryNear(
   lat: number,
   lng: number,
@@ -214,10 +222,13 @@ export async function directoryNear(
        select id, name, lat, lng, category, kinds, address, locality, postcode, phone, website, brand,
               brand_wikidata, confidence, open, legacy_ids,
               row_number() over (partition by split_part(kinds, ',', 1)
-                order by (lat - $1) * (lat - $1) + ((lng - $2) * $7) * ((lng - $2) * $7)) as rn
+                order by (lat - $1) * (lat - $1) + ((lng - $2) * $7) * ((lng - $2) * $7)) as rn,
+              row_number() over (partition by ${CHAIN_KEY}
+                order by (lat - $1) * (lat - $1) + ((lng - $2) * $7) * ((lng - $2) * $7)) as rn_chain,
+              count(*) over (partition by ${CHAIN_KEY}) as locations
          from gsg_directory
         where listed and open and lat between $3 and $4 and lng between $5 and $6
-     ) ranked where rn <= $8`,
+     ) ranked where rn <= $8 or (rn_chain = 1 and locations >= 2)`,
     [
       lat,
       lng,

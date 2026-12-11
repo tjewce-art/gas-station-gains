@@ -12,7 +12,7 @@ Active document 3 of 4. Updated 2026-12-11.
 
 ## Latest change (2026-12-11, DEC-050)
 
-Owner request after trying the beta: lists by distance, and missing places such as Jersey Mike's. Done on the branch: lists nearest first; other places shown expanded and nearest first; each lane adds the nearest location of every recognized chain; a place without a menu says what its website check found. Jersey Mike's has no meals because jerseymikes.com disallows automated readers (robots.txt), which GSG respects; a permitted source is an owner decision.
+Owner request after trying the beta: lists by distance, and missing places such as Jersey Mike's. Then: "take the top 15 places and then organize them by distance". Done on the branch: each lane shows its best 15 places, nearest first; the nearest location of every chain is fetched from the directory and listed; other places shown expanded and nearest first; each lane adds the nearest location of every recognized chain; a place without a menu says what its website check found. Jersey Mike's has no meals because jerseymikes.com disallows automated readers (robots.txt), which GSG respects; a permitted source is an owner decision.
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
 

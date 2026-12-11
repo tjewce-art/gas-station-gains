@@ -11,7 +11,7 @@ import { extractDishes } from "./menu-extract.ts";
 import { estimateDish } from "./nutrition.ts";
 import type { Order } from "./order.ts";
 import { researchPriority } from "./prefetch.ts";
-import { comparePlaces, placeRank, qualifies, TOP_PLACES } from "./rank.ts";
+import { comparePlaces, placeRank, qualifies, TOP_PLACES, topPlaces } from "./rank.ts";
 import { servableName, validateItems } from "./research/engine/validate.ts";
 import { servedMeals } from "./serve-meals.ts";
 import { publicNote, SITE_NOTES, siteNoteFrom } from "./copy.ts";
@@ -187,7 +187,7 @@ function published(title: string, cal: number, p: number): Order {
   };
 }
 
-test("RM-RANK-01 placeRank counts qualifying meals near 1 g protein per 10 calories; places list nearest first (DEC-050)", () => {
+test("RM-RANK-01 the best 15 places by meals near 1 g protein per 10 calories, shown nearest first (DEC-050)", () => {
   const lean = placeRank([published("Grilled Chicken Plate", 450, 48), published("Turkey Wrap", 400, 32)], "lunch");
   const heavy = placeRank([published("Chicken Parm Hero", 1100, 52)], "lunch");
   const none = placeRank([published("Pasta Marinara", 700, 12)], "lunch");
@@ -201,14 +201,17 @@ test("RM-RANK-01 placeRank counts qualifying meals near 1 g protein per 10 calor
     { rank: lean, miles: 3 },
   ];
   places.sort(comparePlaces);
-  assert.equal(places[0].rank, heavy, "the nearer place lists first (DEC-050)");
-  const tied = [
-    { rank: heavy, miles: 1 },
-    { rank: lean, miles: 1 },
+  assert.equal(places[0].rank, lean, "more meals near the target is better than being closer");
+  // DEC-050: the best TOP_PLACES are chosen first, then shown nearest first.
+  const many = [
+    { rank: none, miles: 0.1 },
+    ...Array.from({ length: 20 }, (_, i) => ({ rank: i < 15 ? lean : heavy, miles: 5 - i * 0.2 })),
   ];
-  tied.sort(comparePlaces);
-  assert.equal(tied[0].rank, lean, "at the same distance, more near-target meals list first");
-  assert.equal(TOP_PLACES, 10);
+  const top = topPlaces(many);
+  assert.equal(top.length, TOP_PLACES);
+  assert.ok(top.every((row) => row.rank === lean), "the 15 best places, not the 15 nearest");
+  assert.ok(top.every((row, i) => i === 0 || top[i - 1].miles <= row.miles), "shown nearest first");
+  assert.equal(TOP_PLACES, 15);
 });
 
 test("RM-PRICE-02 no served meal carries a price or a value badge", () => {

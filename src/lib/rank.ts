@@ -251,23 +251,32 @@ export function placeRank(
   return { qualifying: meals.length, nearTarget: near, best, bestDensity };
 }
 
-/**
- * Order of places in a lane list: nearest first (owner request 2026-12-11, DEC-050). Places at
- * the same distance keep the earlier quality order: more near-target meals, then the better best meal.
- */
+/** Which places are best: more near-target meals, then the better best meal, then nearer. */
 export function comparePlaces(
   a: { rank: PlaceRank; miles: number },
   b: { rank: PlaceRank; miles: number },
 ) {
   return (
-    a.miles - b.miles ||
     b.rank.nearTarget - a.rank.nearTarget ||
-    b.rank.bestDensity - a.rank.bestDensity
+    b.rank.bestDensity - a.rank.bestDensity ||
+    a.miles - b.miles
   );
 }
 
-/** Most places one lane list shows (owner directive 2026-12-11). */
-export const TOP_PLACES = 10;
+/**
+ * The lane list (owner request 2026-12-11, DEC-050): of every place with a qualifying meal, the
+ * best TOP_PLACES by `comparePlaces`, then shown nearest first.
+ */
+export function topPlaces<T extends { rank: PlaceRank; miles: number }>(rows: T[]): T[] {
+  return rows
+    .filter((row) => row.rank.qualifying > 0)
+    .sort(comparePlaces)
+    .slice(0, TOP_PLACES)
+    .sort((a, b) => a.miles - b.miles);
+}
+
+/** Most places one lane list shows (owner request 2026-12-11, DEC-050; was 10 in DEC-049). */
+export const TOP_PLACES = 15;
 
 /**
  * The restaurant-screen list: filter the complete saved menu (eligibility and the customer's

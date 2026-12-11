@@ -214,3 +214,28 @@ test("TST-DIR-04 discovery inside coverage reads the directory: lanes, address, 
     "town centre from the directory's own addresses",
   );
 });
+
+test("TST-DIR-05 the nearest location of every chain is returned even past the per-kind cap (DEC-050)", async () => {
+  const sql = await getSql();
+  await sql.query("delete from gsg_directory where region = 'NY'");
+  const delis = Array.from({ length: 6 }, (_, i) =>
+    row(`ov-deli-${i}`, `Corner Deli ${i}`, 0.001 * (i + 1), 0, { kinds: "deli", category: "deli" }),
+  );
+  await upsertDirectoryBatch(
+    sql,
+    [
+      ...delis,
+      row("ov-jm-1", "Jersey Mike's", 0.03, 0, { kinds: "deli", category: "sandwich_shop", brand: "Jersey Mike's Subs" }),
+      row("ov-jm-2", "Jersey Mike's Subs", 0.05, 0, { kinds: "deli", category: "sandwich_shop" }),
+      row("ov-solo", "Lone Deli", 0.04, 0, { kinds: "deli", category: "deli" }),
+    ],
+    "NY",
+    "r2",
+  );
+  await finishDirectoryRelease(sql, "NY", "r2");
+  const ids = (await directoryNear(LAT, LNG, 6, 3)).map((r) => r.id);
+  assert.ok(ids.includes("ov-jm-1"), "nearest Jersey Mike's returned beyond the 3 nearest delis");
+  assert.equal(ids.includes("ov-jm-2"), false, "one location per chain (brand and name match)");
+  assert.equal(ids.includes("ov-solo"), false, "a single-location place stays under the cap");
+  assert.equal(ids.filter((id) => id.startsWith("ov-deli-")).length, 3);
+});
