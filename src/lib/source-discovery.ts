@@ -21,7 +21,7 @@ const MARKETPLACE =
 
 /** The restaurant's own ordering systems (accounts the business controls). */
 const OWN_ORDERING =
-  /(^|\.)(toasttab\.com|chownow\.com|square\.site|squareup\.com|olo\.com|clover\.com|menufy\.com|spoton\.com|popmenu\.com|bentobox\.com|order\.online|orderexperience\.net|hungerrush\.com|owner\.com)$/i;
+  /(^|\.)(toasttab\.com|toast\.app|chownow\.com|square\.site|squareup\.com|olo\.com|clover\.com|menufy\.com|spoton\.com|popmenu\.com|bentobox\.com|order\.online|orderexperience\.net|hungerrush\.com|owner\.com)$/i;
 
 const GENERIC =
   /^(restaurant|restaurants|grill|cafe|diner|kitchen|pizza|pizzeria|deli|house|street|food|foods|chicken|burger|burgers|bar|the|and|bagel|bagels|cafe|market|express|shop|place|eatery|co|inc|llc|of|ny|nyc)$/i;

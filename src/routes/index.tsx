@@ -6,28 +6,28 @@ import {
   findNearby,
   findTown,
   loadPlaceMenu,
-  peekPlaceMenus,
+  savedNearby,
   type NearbyPlace,
 } from "@/lib/nearby";
 import { prefetchOrder } from "@/lib/prefetch";
 import { MealBadges } from "@/components/meal-marks";
-import { COPY, publicNote, qualifyingLabel } from "@/lib/copy";
+import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import {
   EMPTY_PROFILE,
-  budgetUnlock,
   estimatedMatch,
-  fitsProfile,
   fuelCombos,
-  qualifyPlace,
   smartAsk,
   type FuelProfile,
 } from "@/lib/profile";
 import {
-  MAX_RECOMMENDATIONS,
-  eligibleMeal,
+  TOP_PLACES,
+  comparePlaces,
   gsgScore,
+  judgedMacros,
+  placeRank,
+  qualifies,
   scoreBreakdown,
   topRecommendations,
 } from "@/lib/rank";
@@ -120,10 +120,6 @@ type SearchTiming = {
 
 export const Route = createFileRoute("/")({ component: Home });
 
-function countPlaces(count: number) {
-  return count === 1 ? "1 place" : `${count} places`;
-}
-
 function sum(lines: Line[]) {
   return plateTotals(lines);
 }
@@ -167,6 +163,11 @@ function Home() {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   const searchGen = useRef(0);
+  /** Saved-library places of the current search, and which search discovery last answered. */
+  const libraryPlaces = useRef<NearbyPlace[]>([]);
+  const searchCenter = useRef<{ lat: number; lng: number } | null>(null);
+  const discoveredFor = useRef(0);
+  const [libraryReady, setLibraryReady] = useState<number | null>(null);
   const menuCache = useRef<Record<string, { orders: Order[]; note: string; held?: number }>>({});
   const pendingSince = useRef<Record<string, number>>({});
   const researchState = useRef<Record<string, MenuResult["research"]>>({});
@@ -192,8 +193,8 @@ function Home() {
       try {
         const parsed = JSON.parse(savedProfile) as FuelProfile;
         // Only known limits are kept: an old saved time limit is ignored (time budgets removed, DEC-045).
+        // Prices are no longer part of GSG: an old saved budget is ignored (2026-12-11).
         setProfile({
-          maxPrice: parsed.maxPrice ?? null,
           minProtein: parsed.minProtein ?? null,
           maxCalories: parsed.maxCalories ?? null,
         });
@@ -216,6 +217,7 @@ function Home() {
           openNow?: boolean;
           locLabel?: string;
           placeQuery?: string;
+          center?: { lat: number; lng: number };
         };
         if (session.lane) setLane(session.lane);
         if (session.intent) setIntent(session.intent);
@@ -244,6 +246,10 @@ function Home() {
         }
         listScroll.current = session.scroll ?? 0;
         mark("session_restore_ms", performance.now());
+        // The restored list is shown at once, then refreshed from the saved library and discovery.
+        const center = session.center;
+        if (center && Number.isFinite(center.lat) && Number.isFinite(center.lng) && session.nearby?.length)
+          window.setTimeout(() => runSearch(center.lat, center.lng, session.locLabel ?? ""), 0);
       } catch {
         // A broken saved session should not block the screen.
       }
@@ -274,6 +280,7 @@ function Home() {
           openNow,
           locLabel,
           placeQuery,
+          center: searchCenter.current,
         }),
       );
     } catch {
@@ -325,9 +332,38 @@ function Home() {
     }
   }, [booted]);
 
+  /** Discovered places first, then saved-library places the discovery list did not include. */
+  function mergePlaces(found: NearbyPlace[], saved: NearbyPlace[]) {
+    const ids = new Set(found.map((place) => place.id));
+    return [...found, ...saved.filter((place) => !ids.has(place.id))];
+  }
+
   function runSearch(lat: number, lng: number, label = "") {
     const gen = ++searchGen.current;
     const started = performance.now();
+    libraryPlaces.current = [];
+    searchCenter.current = { lat, lng };
+    setLibraryReady(null);
+    // Search reads the saved library at once, in parallel with discovery (2026-12-11).
+    savedNearby({ data: { lat, lng } })
+      .then((library) => {
+        if (gen !== searchGen.current) return;
+        mark("library_ms", performance.now() - started, { lane: laneRef.current });
+        libraryPlaces.current = library.places;
+        for (const place of library.places) {
+          const menu = library.menus[place.id];
+          if (menu) applyResult(place, menu);
+        }
+        setNearby((current) =>
+          current && discoveredFor.current === gen
+            ? mergePlaces(current, library.places)
+            : current ?? library.places,
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (gen === searchGen.current) setLibraryReady(gen);
+      });
     searchTiming.current = {
       gen,
       started,
@@ -364,7 +400,8 @@ function Home() {
           return;
         }
         setLocNote(result.error ?? "");
-        setNearby(result.places);
+        discoveredFor.current = gen;
+        setNearby(mergePlaces(result.places, libraryPlaces.current));
         setNearId((current) =>
           current && result.places.some((place) => place.id === current) ? current : null,
         );
@@ -497,7 +534,7 @@ function Home() {
             : CHECKING
           : result.pending
             ? "This menu is taking longer than expected. Open it again later."
-            : COPY.unavailable;
+            : publicNote(result.note) || COPY.unavailable;
     const changed =
       JSON.stringify(previous?.orders ?? []) !== JSON.stringify(orders) || previous?.note !== note;
     if (
@@ -548,31 +585,12 @@ function Home() {
     }
   }
 
-  // Everything GSG already knows about the listed places, in one request and without new research
-  // (Cycle 3A): saved menus show in the list at once, in both lanes.
-  const [peekedFor, setPeekedFor] = useState<NearbyPlace[] | null>(null);
-  useEffect(() => {
-    if (!nearby?.length) return;
-    const list = nearby;
-    const gen = searchGen.current;
-    peekPlaceMenus({ data: { places: list.slice(0, 60).map(placeData) } })
-      .then((result) => {
-        if (gen !== searchGen.current || nearbyRef.current !== list) return;
-        for (const [id, menu] of Object.entries(result.menus)) {
-          const place = list.find((item) => item.id === id);
-          if (place) applyResult(place, menu);
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (nearbyRef.current === list) setPeekedFor(list);
-      });
-  }, [nearby]);
-
   // Prioritized, bounded research of the selected lane: likely kitchens first (prefetch.ts), then
   // nearest. Runs after the saved menus are in, and again when the customer switches lanes.
   useEffect(() => {
-    if (!nearby?.length || peekedFor !== nearby) return;
+    // Waits for the saved library and for discovery, so known places are never researched again.
+    if (!nearby?.length || libraryReady !== searchGen.current) return;
+    if (discoveredFor.current !== searchGen.current) return;
     const queue = prefetchOrder(
       nearby,
       lane,
@@ -593,7 +611,7 @@ function Home() {
     return () => {
       cancelled = true;
     };
-  }, [nearby, lane, peekedFor]);
+  }, [nearby, lane, libraryReady]);
 
   // Detail screen: show what is saved at once, then ask the server.
   useEffect(() => {
@@ -641,9 +659,7 @@ function Home() {
     const confirmed = nearby.filter((place) =>
       (menuCache.current[place.id]?.orders ?? []).some(
         (order) =>
-          isAvailableNow(order) &&
-          eligibleMeal(order, place.lane, profile.minProtein) &&
-          fitsProfile(order, profile),
+          qualifies(order, place.lane === "quick" ? "quick" : "lunch", profile),
       ),
     );
     if (!timing.useful && confirmed.length > 0) {
@@ -862,29 +878,6 @@ function Home() {
                 ))}
               </select>
             </label>
-            <label className="block text-sm font-semibold text-muted" htmlFor="budget">
-              Meal budget
-              <select
-                id="budget"
-                value={profile.maxPrice ?? ""}
-                onChange={(event) => {
-                  const next = {
-                    ...profile,
-                    maxPrice: event.target.value ? Number(event.target.value) : null,
-                  };
-                  setProfile(next);
-                  localStorage.setItem("gsg-profile", JSON.stringify(next));
-                }}
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
-              >
-                <option value="">Any price</option>
-                <option value="5">Under $5</option>
-                <option value="10">Under $10</option>
-                <option value="15">Under $15</option>
-                <option value="20">Under $20</option>
-                <option value="25">Under $25</option>
-              </select>
-            </label>
             <label className="block text-sm font-semibold text-muted" htmlFor="hours">
               Hours
               <select
@@ -1058,9 +1051,8 @@ function Home() {
                 <p className="mt-4 text-sm text-muted">Finding your best fuel.</p>
               ) : null}
               <NearList
-                places={nearby.filter(
-                  (place) => place.lane === lane && place.foodService !== "none",
-                )}
+                places={nearby.filter((place) => place.lane === lane)}
+                lane={lane}
                 profile={profile}
                 pending={working}
                 research={researchState.current}
@@ -1109,8 +1101,47 @@ function Home() {
   );
 }
 
+/** Protein and calories as shown in a list or card: published as printed, an estimate as its range. */
+function macroText(order: Order) {
+  const plate = plateTotals(order.lines);
+  if (order.nutritionStatus === "published")
+    return `${Math.round(plate.p)} g protein · ${Math.round(plate.cal)} cal · published`;
+  const e = order.estimate;
+  if (e)
+    return `${e.lowProtein}-${e.highProtein} g protein · ${e.lowKcal}-${e.highKcal} cal · estimated`;
+  return `${Math.round(plate.p)} g protein · ${Math.round(plate.cal)} cal · estimated`;
+}
+
+/** What GSG actually checked for a place that is not in the top list. */
+function placeStatus(
+  place: NearbyPlace,
+  menu: { orders: Order[]; note: string; held?: number } | undefined,
+  searching: boolean,
+  queued: boolean,
+  empty: boolean,
+  limited: boolean,
+  lane: "quick" | "lunch",
+) {
+  const orders = menu?.orders ?? [];
+  if (orders.length > 0) {
+    if (!orders.some(isLocationConfirmed)) return "Chain menu found, checking this location";
+    if (!orders.some((order) => judgedMacros(order))) return "Menu found, nutrition data unavailable for its dishes";
+    if (limited) return "Menu found, no meal fits your limits";
+    return lane === "lunch"
+      ? "Menu found, no full meal reaches 20 g protein"
+      : "Menu found, nothing reaches 12 g protein";
+  }
+  if (searching) return queued ? "Queued for research" : "Reading this menu now";
+  if (!place.chainSlug && place.foodService === "none") return "Fuel stop, no food service listed";
+  if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
+  if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
+  if (!place.chainSlug && !place.website) return "No website listed, so no menu to read yet";
+  return "Not checked yet. Tap to check the menu";
+}
+
 function NearList({
   places,
+  lane,
   profile,
   pending,
   research,
@@ -1120,6 +1151,7 @@ function NearList({
   onPick,
 }: {
   places: NearbyPlace[];
+  lane: "quick" | "lunch";
   profile: FuelProfile;
   pending: string[];
   research: Record<string, MenuResult["research"]>;
@@ -1129,118 +1161,98 @@ function NearList({
   onPick: (id: string) => void;
 }) {
   void revision;
-  const limited =
-    profile.maxPrice != null || profile.minProtein != null || profile.maxCalories != null;
-  const ranked = places
-    .map((place) => {
-      const orders = menus[place.id]?.orders;
-      const fit = qualifyPlace(orders, pending.includes(place.id), profile);
-      // The same test as the restaurant screen: eligibility (customer minimum or lane default), then limits.
-      const matches =
-        orders?.filter(
-          (order) =>
-            isAvailableNow(order) &&
-            eligibleMeal(order, place.lane, profile.minProtein) &&
-            fitsProfile(order, profile),
-        ).length ?? 0;
-      // Meals with nutrition that are not substantial (drinks, sides) do not make a place "matching".
-      return {
-        place,
-        fit: fit === "matching" && matches === 0 ? ("outside" as const) : fit,
-        matches,
-      };
-    })
+  const limited = profile.minProtein != null || profile.maxCalories != null;
+  // One rule (rank.ts `qualifies`) for the counts, the ranking and the restaurant screen.
+  const rows = places.map((place) => ({
+    place,
+    miles: place.miles,
+    rank: placeRank(menus[place.id]?.orders ?? [], lane, profile),
+  }));
+  const top = rows
+    .filter((row) => row.rank.qualifying > 0)
+    .sort(comparePlaces)
+    .slice(0, TOP_PLACES);
+  const topIds = new Set(top.map((row) => row.place.id));
+  const others = rows
+    .filter((row) => !topIds.has(row.place.id))
     .sort((a, b) => {
-      const rank = { matching: 0, looking: 1, unknown: 2, outside: 3 };
-      // Within a rank, kitchens before packaged-food stops (Cycle 3A), then nearest.
-      const food = (row: typeof a) => (row.place.foodService === "kitchen" ? 0 : 1);
-      return (
-        rank[a.fit] - rank[b.fit] ||
-        b.matches - a.matches ||
-        food(a) - food(b) ||
-        a.place.miles - b.place.miles
-      );
+      const reading = (row: typeof a) => (pending.includes(row.place.id) ? 0 : 1);
+      return reading(a) - reading(b) || a.miles - b.miles;
     });
-  const withFood = ranked.filter((row) => {
-    // Only meals confirmed for this location count as "with meals" (DEC-025).
-    const orders = (menus[row.place.id]?.orders ?? []).filter(isAvailableNow);
-    if (orders.length === 0) return false;
-    // A meal counts only with known protein and calories: fitsProfile requires them even with no limits set (NUT-03).
-    return orders.some((order) => fitsProfile(order, profile));
-  });
-  const ready = withFood;
-  const checking = ranked.filter((row) => pending.includes(row.place.id));
-  const unlocks = ranked.flatMap((row) => {
-    const hint = menus[row.place.id] ? budgetUnlock(menus[row.place.id].orders, profile) : null;
-    return hint ? [hint] : [];
-  });
-  const bestUnlock = unlocks.sort((a, b) => b.count - a.count)[0];
+  const checking = rows.filter((row) => pending.includes(row.place.id)).length;
+  const laneName = lane === "lunch" ? "Lunch" : "Quick stop";
   return (
-    <div className="mt-6">
+    <div className="mt-6" data-testid="top-list">
       <h2 className="text-sm font-semibold text-muted">
-        {limited ? "Matches your limits" : "Places near you"}
+        {top.length > 0
+          ? `Top ${top.length} ${laneName} ${top.length === 1 ? "place" : "places"} near you`
+          : `${laneName} near you`}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
-          : ready.length > 0
-            ? `${countPlaces(places.length)} found within 6 miles. ${ready.length} with meals. ${checking.length ? `${checking.length} ${checking.length === 1 ? "menu is" : "menus are"} being read now.` : ""}`
-            : checking.length
-              ? `${countPlaces(places.length)} found within 6 miles. ${checking.length} ${checking.length === 1 ? "menu is" : "menus are"} being read now, nearest first.`
-              : `${countPlaces(places.length)} found within 6 miles. Open a place to check its menu.`}
+          : top.length > 0
+            ? `Ranked by meals that ${limited ? "fit your limits" : "qualify"} and come close to 1 g protein per 10 calories.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
+            : checking
+              ? `No qualifying meal saved yet. ${checking} ${checking === 1 ? "menu is" : "menus are"} being read now.`
+              : "No qualifying meal found yet within 6 miles."}
       </p>
-      {bestUnlock ? (
-        <p className="mt-2 text-sm font-semibold text-[#ffb547]">
-          {bestUnlock.count} saved meals open up at ${bestUnlock.price}. The limit stays where you
-          set it.
-        </p>
-      ) : null}
       <ul className="mt-3 flex flex-col gap-2">
-        {ranked.map((row) => {
-          const orders = menus[row.place.id]?.orders ?? [];
-          const searching = pending.includes(row.place.id);
-          const confirmedCount = orders.filter(isLocationConfirmed).length;
-          const status =
-            orders.length > 0
-              ? row.fit === "matching"
-                ? qualifyingLabel(row.matches, MAX_RECOMMENDATIONS)
-                : confirmedCount === 0
-                  ? "Chain menu found, checking this location"
-                  : !orders.some((order) => fitsProfile(order, EMPTY_PROFILE))
-                    ? "Menu found, nutrition not published"
-                    : limited
-                      ? "No meals fit your limits"
-                      : "Menu found, no full meals listed"
-              : searching
-                ? research[row.place.id] === "queued"
-                  ? "Queued for research"
-                  : "Searching this menu"
-                : (menus[row.place.id]?.held ?? 0) > 0
-                  ? "Chain menu found, checking this location"
-                  : empty.includes(row.place.id)
-                    ? "No menu found yet"
-                    : "Tap to check the menu";
+        {top.map((row) => {
+          const best = row.rank.best;
           return (
-            <li key={row.place.id}>
+            <li key={row.place.id} data-testid="top-place">
               <PickRow
                 title={row.place.name}
-                detail={[`about ${row.place.miles} mi`, status].filter(Boolean).join(" · ")}
+                detail={[
+                  `about ${row.place.miles} mi`,
+                  `${row.rank.qualifying} ${row.rank.qualifying === 1 ? "meal qualifies" : "meals qualify"}`,
+                ].join(" · ")}
+                sub={best ? `Best: ${best.title} · ${macroText(best)}` : undefined}
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
                 mark={false}
-                tags={[
-                  searching && orders.length === 0
-                    ? "Searching"
-                    : row.fit === "matching"
-                      ? "Fits"
-                      : "",
-                ].filter(Boolean)}
+                tags={["Fits"]}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
           );
         })}
       </ul>
+      {others.length > 0 ? (
+        <details className="mt-4" open={top.length === 0}>
+          <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-muted">
+            Other places checked ({others.length})
+          </summary>
+          <ul className="mt-2 flex flex-col gap-2">
+            {others.map((row) => {
+              const searching = pending.includes(row.place.id);
+              const status = placeStatus(
+                row.place,
+                menus[row.place.id],
+                searching,
+                research[row.place.id] === "queued",
+                empty.includes(row.place.id),
+                limited,
+                lane,
+              );
+              return (
+                <li key={row.place.id}>
+                  <PickRow
+                    title={row.place.name}
+                    detail={[`about ${row.place.miles} mi`, status].join(" · ")}
+                    shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
+                    logo={logoFor(row.place.name) != null}
+                    mark={false}
+                    tags={searching && !(menus[row.place.id]?.orders.length ?? 0) ? ["Searching"] : []}
+                    onClick={() => onPick(row.place.id)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -1404,10 +1416,12 @@ function PickRow({
   logo,
   mark,
   tags,
+  sub,
   onClick,
 }: {
   title: string;
   detail: string;
+  sub?: string;
   shot: string;
   logo: boolean;
   mark: boolean;
@@ -1434,6 +1448,11 @@ function PickRow({
       <span className="min-w-0 flex-1">
         <span className="block text-base leading-tight font-semibold text-fg">{title}</span>
         <span className="mt-1 block text-sm text-muted">{detail}</span>
+        {sub ? (
+          <span className="mt-1 block text-sm font-semibold text-fg" data-testid="best-meal">
+            {sub}
+          </span>
+        ) : null}
         {tags && tags.length > 0 ? (
           <span className="mt-2 flex flex-wrap gap-1">
             {tags.map((tag) => (
@@ -1489,7 +1508,7 @@ function PlaceView({
   savedMeals: string[];
   onSave: (id: string) => void;
 }) {
-  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber" | "value">("ratio");
+  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber">("ratio");
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
     const protein = (order: Order) => sum(order.lines).p;
@@ -1507,16 +1526,14 @@ function PlaceView({
       orders,
       (order) =>
         order.intent === intent &&
-        eligibleMeal(order, lane, profile.minProtein) &&
-        (!strictGoals || meetsGoals(order, goals, lane)) &&
-        fitsProfile(order, profile),
+        qualifies(order, lane, profile) &&
+        (!strictGoals || meetsGoals(order, goals, lane)),
       (a, b) => {
         if (goals[0] !== "overall" || goals.length > 1)
           return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
         if (focus === "lean") return protein(b) - protein(a);
         if (focus === "carb") return carbs(a) - carbs(b);
         if (focus === "fiber") return fiber(b) - fiber(a);
-        if (focus === "value") return (perGram(a) ?? 99) - (perGram(b) ?? 99);
         // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
         const ar = ratioOf(a);
         const br = ratioOf(b);
@@ -1545,19 +1562,13 @@ function PlaceView({
   const filtered =
     strictGoals ||
     profile.minProtein != null ||
-    profile.maxCalories != null ||
-    profile.maxPrice != null;
+    profile.maxCalories != null;
   useEffect(() => {
     const at = changedAt.current;
     if (at == null) return;
     changedAt.current = null;
     window.requestAnimationFrame(() => mark("filter_ms", performance.now() - at));
   }, [shown]);
-  const bestBuy = shown.reduce<number | null>((lowest, order) => {
-    const cost = perGram(order);
-    if (cost == null) return lowest;
-    return lowest == null || cost < lowest ? cost : lowest;
-  }, null);
   const combos =
     lane === "quick"
       ? fuelCombos(
@@ -1635,7 +1646,6 @@ function PlaceView({
           ["lean", "More protein"],
           ["carb", "Fewer carbs"],
           ["fiber", "More fiber"],
-          ["value", "Best value"],
         ].map(([id, label]) => (
           <button
             key={id}
@@ -1651,9 +1661,7 @@ function PlaceView({
                   ? "border-[#a78bfa] bg-[#a78bfa] text-[#101411]"
                   : id === "fiber"
                     ? "border-[#facc15] bg-[#facc15] text-[#101411]"
-                    : id === "value"
-                      ? "border-[#32b768] bg-[#32b768] text-[#101411]"
-                      : id === "lean"
+                    : id === "lean"
                         ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
                         : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
                 : "border-line bg-surface text-muted")
@@ -1677,7 +1685,6 @@ function PlaceView({
                   <span className="font-semibold">{combo.titles.join(" + ")}</span>
                   <span className="mt-1 block text-[#b6f23d]">
                     {combo.protein}g protein · {combo.calories} cal
-                    {combo.price == null ? "" : ` · ${money(combo.price)}`}
                   </span>
                 </li>
               ))}
@@ -1686,19 +1693,19 @@ function PlaceView({
         ) : null}
         {shown.length > 1 ? (
           <p className="text-sm leading-relaxed text-muted">
-            Best match first. A price limit hides meals that do not fit. A missing price stays off a
-            budget list.
+            Best match first. Estimates are judged at the low-protein, high-calorie end of their
+            range; vague dishes are not ranked.
           </p>
         ) : null}
         {shown.length === 0 && unscored.length > 0 && !filtered ? (
           <section className="rounded-2xl bg-surface p-4 ring-1 ring-line">
             <p className="text-sm text-fg">
-              The official menu was found, but it does not list nutrition where GSG can read it, so
-              these items are not scored or ranked yet.
+              The menu was found, but GSG has no published nutrition for these items and could not
+              estimate them from the menu's own words, so they are not scored or ranked.
             </p>
             <ul className="mt-2 grid gap-1 text-sm text-muted">
               {unscored.slice(0, 20).map((order) => (
-                <li key={order.id}>{order.title} · nutrition not listed</li>
+                <li key={order.id}>{order.title} · nutrition data unavailable</li>
               ))}
             </ul>
           </section>
@@ -1706,8 +1713,8 @@ function PlaceView({
           <p className="text-sm text-fg">
             {orders.some(isAvailableNow)
               ? unscored.length > 0 && !filtered
-                ? "This menu does not list nutrition GSG can read yet."
-                : "Nothing here fits the goals, price, or time you set."
+                ? "Nutrition data is unavailable for this menu's dishes, so none can be ranked yet."
+                : "Nothing here fits the goals or limits you set."
               : orders.some(isLocationConfirmed)
                 ? "Nothing on this menu is being served right now."
                 : "No meal is confirmed for this location yet."}
@@ -1717,7 +1724,6 @@ function PlaceView({
           <OrderCard
             key={order.id}
             order={order}
-            bestBuy={perGram(order) != null && perGram(order) === bestBuy}
             lane={lane}
             goals={goals}
             saved={savedMeals.includes(order.id)}
@@ -1734,8 +1740,7 @@ function PlaceView({
               {restOfMenu.map((order) => (
                 <li key={order.id}>
                   {order.title}
-                  {order.price != null ? ` · ${money(order.price)}` : ""}
-                  {unscoredIds.has(order.id) ? " · nutrition not available" : ""}
+                  {unscoredIds.has(order.id) ? " · nutrition data unavailable" : ""}
                 </li>
               ))}
             </ul>
@@ -1764,7 +1769,6 @@ function PlaceView({
 const REPORT_KINDS: { id: string; label: string }[] = [
   { id: "unavailable_item", label: "An item is not sold here" },
   { id: "missing_item", label: "An item is missing" },
-  { id: "wrong_price", label: "Wrong price" },
   { id: "wrong_nutrition", label: "Wrong nutrition" },
   { id: "wrong_hours", label: "Wrong hours" },
   { id: "closed", label: "This place is closed" },
@@ -1924,12 +1928,6 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
   );
 }
 
-function perGram(order: Order): number | null {
-  if (order.price == null || order.price <= 0) return null;
-  const protein = sum(order.lines).p;
-  if (protein <= 0) return null;
-  return order.price / protein;
-}
 
 function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat: number }) {
   const pk = protein * 4;
@@ -1952,13 +1950,9 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
   );
 }
 
-function money(value: number) {
-  return `$${value.toFixed(2)}`;
-}
 
 function OrderCard({
   order,
-  bestBuy,
   lane,
   goals,
   saved,
@@ -1966,7 +1960,6 @@ function OrderCard({
   estimated,
 }: {
   order: Order;
-  bestBuy: boolean;
   lane: "quick" | "lunch";
   goals: GoalId[];
   saved: boolean;
@@ -1980,7 +1973,6 @@ function OrderCard({
     !unavailable && known.p && known.cal && totals.p > 0 ? Math.round(totals.cal / totals.p) : null;
   const show = (key: "cal" | "c" | "f", unit = "") =>
     unavailable || !known[key] ? "—" : `${totals[key]}${unit}`;
-  const cost = perGram(order);
   const card = unavailable ? null : scoreBreakdown(order, lane);
   const match = unavailable ? null : goalMatch(order, goals, lane);
   const ask = unavailable ? null : smartAsk(order, lane);
@@ -1990,7 +1982,7 @@ function OrderCard({
     carbs: known.c ? totals.c : Number.NaN,
     fat: known.f ? totals.f : Number.NaN,
     fiber: known.fiber ? totals.fiber : 0,
-    bestValue: bestBuy,
+    bestValue: false,
     published: order.nutritionStatus === "published",
   });
 
@@ -2053,17 +2045,9 @@ function OrderCard({
         <div className="mt-2 grid grid-cols-2 gap-2 text-center">
           <p className="rounded-2xl bg-surface-2 px-1 py-2">
             <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
-              {order.price == null ? "—" : money(order.price)}
+              {unavailable || !known.p ? "—" : `${totals.p}g`}
             </span>
-            <span className="text-xs tracking-wide text-muted uppercase">
-              {order.price == null
-                ? "price n/a"
-                : order.priceStatus === "verified"
-                  ? "price"
-                  : order.priceStatus === "listed"
-                    ? "listed price"
-                    : "est. price"}
-            </span>
+            <span className="text-xs tracking-wide text-muted uppercase">protein</span>
           </p>
           <p className="rounded-2xl bg-surface-2 px-1 py-2">
             <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
@@ -2072,9 +2056,13 @@ function OrderCard({
             <span className="text-xs tracking-wide text-muted uppercase">protein</span>
           </p>
         </div>
-        {cost != null ? (
-          <p className="mt-2 text-sm text-muted">
-            {money(cost)} per gram of protein{bestBuy ? " · Best value" : ""}
+        <p className="mt-2 text-sm font-semibold text-fg" data-testid="macro-line">
+          {unavailable ? "Nutrition data unavailable" : macroText(order)}
+        </p>
+        {order.estimate ? (
+          <p className="mt-1 text-xs text-muted">
+            Estimate counts only what the menu names: {order.estimate.basis}.
+            {order.estimate.statedPortion ? ` Portion stated on the menu: ${order.estimate.statedPortion}.` : ""}
           </p>
         ) : null}
         <div className="mt-3 flex gap-2">
@@ -2113,18 +2101,14 @@ function OrderCard({
             {order.scope ? `. ${order.scope}` : ""}
           </p>
         ) : null}
-        {order.timeNote || order.priceNote ? (
-          <p className="mt-1 text-xs text-muted">
-            {[order.timeNote, order.priceNote].filter(Boolean).join(". ")}.
-          </p>
-        ) : null}
+        {order.timeNote ? <p className="mt-1 text-xs text-muted">{order.timeNote}.</p> : null}
         <p className="mt-1 text-xs text-muted">
           {order.nutritionStatus === "published"
             ? known.c && known.f
               ? COPY.published
               : `${COPY.published} Values shown as — were not listed.`
             : order.nutritionStatus === "unavailable"
-              ? "Nutrition was not printed with this item."
+              ? "Nutrition data unavailable for this item."
               : (order.nutritionLabel ?? COPY.estimated)}
         </p>
         <details className="mt-2">
@@ -2159,11 +2143,6 @@ function OrderCard({
                 </li>
               ))}
             </ul>
-          ) : null}
-          {card?.perGram != null ? (
-            <p className="mt-2 text-sm text-muted">
-              {money(card.perGram)} per gram · {card.perDollar?.toFixed(1)}g protein per dollar
-            </p>
           ) : null}
           {order.lines[0]?.detail ? (
             <p className="mt-2 text-sm text-muted">{order.lines[0].detail}</p>

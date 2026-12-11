@@ -9,7 +9,6 @@ export const ALL_GOALS = [
   { id: "carb", label: "Low carb" },
   { id: "fat", label: "Low fat" },
   { id: "fiber", label: "High fiber" },
-  { id: "value", label: "Best value" },
   { id: "calorie", label: "Lower calorie" },
   { id: "fats", label: "Healthy fats" },
   { id: "omega", label: "Omega-3" },
@@ -51,10 +50,6 @@ function metric(order: Order, goal: GoalId, lane: "lunch" | "quick"): number | n
   if (goal === "fiber") return plate.known.fiber ? clamp(plate.fiber / 12) : null;
   if (goal === "calorie")
     return plate.p < 20 ? clamp(plate.p / 40) * 0.25 : clamp((750 - plate.cal) / 450);
-  if (goal === "value") {
-    if (order.price == null || order.price <= 0) return null;
-    return clamp((0.7 - order.price / plate.p) / 0.55);
-  }
   if (goal === "fats") return /salmon|tuna|avocado|olive|nut/.test(title) ? 0.9 : 0.25;
   if (goal === "omega") return /salmon|tuna|sardine/.test(title) ? 0.95 : 0.1;
   return null;

@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { discover, geocodePlace, type DiscoveredPlace, type DiscoveryResult } from "./discovery";
-import { peekMenu, sharedResearch, type MenuAnswer } from "./food-store";
+import { libraryNear, peekMenu, sharedResearch, type MenuAnswer } from "./food-store";
+import { judgedMacros, qualifies } from "./rank";
+import type { Order } from "./order";
 import { recordMetric } from "./perf";
 import {
   knownPlacesNear,
@@ -164,4 +166,95 @@ export const peekPlaceMenus = createServerFn({ method: "POST" })
       known: Object.keys(out).length,
     });
     return { menus: out };
+  });
+
+/** Most saved places one library answer covers. */
+const LIBRARY_MAX = 120;
+/** Most candidate meals sent per place in the list answer; the full menu loads when a place opens. */
+const CANDIDATES_PER_PLACE = 15;
+
+/** The fields the list needs to rank a meal; the rest of the item stays on the server. */
+function compact(order: Order): Order {
+  return {
+    id: order.id,
+    intent: order.intent,
+    title: order.title,
+    minutes: "",
+    lines: order.lines.slice(0, 1).map((line) => ({ ...line, detail: undefined })),
+    price: null,
+    note: "",
+    evidence: order.evidence,
+    sourceUrl: order.sourceUrl,
+    nutritionStatus: order.nutritionStatus,
+    nutritionLabel: order.nutritionLabel,
+    estimate: order.estimate,
+    locationCheck: order.locationCheck,
+    availability: order.availability,
+    servedNow: order.servedNow,
+    timeNote: order.timeNote,
+    tags: order.tags,
+  };
+}
+
+/** What a list needs from a saved answer: meals that can qualify in some lane, and an honest note. */
+export function listAnswer(answer: MenuAnswer, lane: "quick" | "lunch") {
+  const candidates = answer.orders
+    .filter((order) => qualifies(order, "quick"))
+    .sort((a, b) => {
+      const da = judgedMacros(a);
+      const db = judgedMacros(b);
+      return (db ? db.p / db.cal : 0) - (da ? da.p / da.cal : 0);
+    })
+    .slice(0, CANDIDATES_PER_PLACE)
+    .map(compact);
+  let note = answer.note;
+  if (candidates.length === 0 && answer.orders.length > 0) {
+    note = answer.orders.some((order) => judgedMacros(order))
+      ? lane === "lunch"
+        ? "Menu found, no full meal reaches 20 g protein."
+        : "Menu found, nothing reaches 12 g protein."
+      : "Menu found, nutrition data unavailable for its dishes.";
+  }
+  return { ...answer, orders: candidates, note, items: answer.orders.length };
+}
+
+/**
+ * Search reads the saved library (milestone "real meals", 2026-12-11): every place within the
+ * 6-mile radius that GSG has a saved menu, a recorded miss or a chain menu for, with its candidate
+ * meals, in one compact answer. Asked in parallel with discovery; starts no research.
+ */
+export const savedNearby = createServerFn({ method: "POST" })
+  .validator((data: { lat: number; lng: number }) => {
+    if (!data || !coordinate(data.lat, 90) || !coordinate(data.lng, 180))
+      throw new Error("Need a location");
+    return { lat: data.lat, lng: data.lng };
+  })
+  .handler(async ({ data }) => {
+    await guard("menu");
+    const started = Date.now();
+    const { milesBetween, RADIUS_MILES } = await import("./discovery");
+    const known = await libraryNear(data.lat, data.lng, RADIUS_MILES, LIBRARY_MAX).catch(
+      () => [] as DiscoveredPlace[],
+    );
+    const places = known
+      .map((p) => ({ ...p, miles: Math.round(milesBetween(data.lat, data.lng, p.lat, p.lng) * 10) / 10 }))
+      .filter((p) => p.miles <= RADIUS_MILES);
+    const menus: Record<string, ReturnType<typeof listAnswer>> = {};
+    let next = 0;
+    const worker = async () => {
+      while (next < places.length) {
+        const place = places[next++];
+        const answer = await peekMenu(place).catch(() => null);
+        if (answer) menus[place.id] = listAnswer(answer, place.lane === "quick" ? "quick" : "lunch");
+      }
+    };
+    await Promise.all(Array.from({ length: 12 }, worker));
+    recordMetric("library_ms", Date.now() - started, {
+      places: places.length,
+      known: Object.keys(menus).length,
+    });
+    return {
+      places: places.filter((p) => menus[p.id]).map(toNearby),
+      menus,
+    };
   });

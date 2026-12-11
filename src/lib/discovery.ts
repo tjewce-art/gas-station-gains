@@ -204,14 +204,29 @@ export function inferCuisine(name: string, kinds: string[], cuisineTag = "") {
   return tag || undefined;
 }
 
+const KITCHEN_KINDS = ["restaurant", "fast_food", "deli", "cafe", "food_court", "ice_cream", "bakery"];
+
+/**
+ * The directory category is a cuisine hint only for places that are kitchens by category
+ * ("thai_restaurant" -> "thai"). Before this rule, "gas_station" became the cuisine "gas" and
+ * every fuel stop and shop was classed as a kitchen and researched for a menu (milestone
+ * "real meals", 2026-12-11). The name rules of `inferCuisine` still apply to every place.
+ */
+export function directoryCuisineTag(kinds: string[], category: string | null | undefined) {
+  return KITCHEN_KINDS.some((k) => kinds.includes(k)) ? (category ?? "") : "";
+}
+
+/**
+ * What kind of food service a listed place has, from its kinds and name only. Used again at
+ * read time so stored records classified by the earlier rule are corrected without rewriting them.
+ */
+export function foodServiceOf(place: { name: string; kinds?: string[] }): FoodService {
+  const kinds = place.kinds ?? [];
+  return foodServiceFor(kinds, inferCuisine(place.name, kinds, ""));
+}
+
 function foodServiceFor(kinds: string[], cuisine?: string): FoodService {
-  if (
-    ["restaurant", "fast_food", "deli", "cafe", "food_court", "ice_cream", "bakery"].some((k) =>
-      kinds.includes(k),
-    ) ||
-    cuisine
-  )
-    return "kitchen";
+  if (KITCHEN_KINDS.some((k) => kinds.includes(k)) || cuisine) return "kitchen";
   if (
     kinds.includes("convenience") ||
     kinds.includes("supermarket") ||
@@ -632,7 +647,7 @@ async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<Disc
 /** A directory record as a discovered place (distance is added by the caller). */
 export function directoryPlace(row: import("./directory.ts").DirectoryRow) {
   const kinds = row.kinds.split(",").filter(Boolean);
-  const cuisine = inferCuisine(row.name, kinds, row.category ?? "");
+  const cuisine = inferCuisine(row.name, kinds, directoryCuisineTag(kinds, row.category));
   return {
     id: row.id,
     name: row.name,

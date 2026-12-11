@@ -19,7 +19,10 @@ Active document 2 of 4. What the product does now and must keep doing. The detai
 3. Saved menu of another place only when that menu page applies to both: same website, same name, within 25 miles, and not a location, store-selection, ordering or session-specific page (DEC-047). Proximity, name or domain alone is never enough. A directory record linked to a map record (unique same-name match within 100 m) uses that record's menu.
 4. Otherwise one background job: the place's own website and pages it links to (own ordering pages, PDFs). Marketplaces, search-engine scraping and third-party menu listings are not sources.
 
-Research runs once and is reused by every later customer. After each search one read-only request returns what is already known for up to 60 listed places (saved menus, recent misses, research in progress); it never starts research (DEC-048). Client prefetch is bounded (24 per pass, 4 at a time), covers the selected lane, takes likely kitchens first (own website, then chains, then others; packaged-food stops last; fuel never) and runs again when the customer switches lanes.
+Research runs once and is reused by every later customer. Each search sends one compact read-only request to the saved library (DEC-049): saved places with a menu within 6 miles and their qualifying meals; it never starts research. Client prefetch is bounded (24 per pass, 4 at a time), covers the selected lane, takes kitchens with a website first, then chains, then packaged-food stops with a website; fuel-only stops and places without a website are never queued, and runs again when the customer switches lanes.
+
+- Evidence of a dish is an item card, a structured menu entry or a document row (including ordinary restaurant menu PDFs). A price never makes a heading a dish; a real dish without a price is kept. Running text is not read as items. The same name rule applies to saved meals when served (DEC-049).
+- A fuel stop without a listed kitchen is not researched for a menu (its category is not a cuisine).
 
 - A menu page whose path names another state (for example "marlboro-nj-menu" for a New York place) is not this establishment's menu: refused in research and not served from saved menus.
 - Directory records whose names show a non-food business (repair shops, linen supply, distributors, loan records) are not listed; records are not changed.
@@ -28,16 +31,19 @@ Research runs once and is reused by every later customer. After each search one 
 
 - Published nutrition first, then one estimate, labelled "Estimated nutrition". Lower-confidence estimates are labelled "Limited-confidence estimate".
 - Protein and calories are the minimum for ranking. Items without them are listed by name only ("nutrition not available") and never scored.
-- Strict customer limits (minimum protein, maximum calories, price) accept published values, or credible estimates with a 15% margin. Unknown optional nutrients never block a meal but never satisfy a strict filter.
-- Price is optional and never invented. Missing price does not count as free.
+- Published macros for the exact item and serving are used as printed. Otherwise one estimate in the same job (DEC-049): only the protein and components the menu names count, stated portions are honoured, and the result is a range (low to high protein and calories) with its basis. Rankings and strict limits use the cautious end (low protein, high calories). Vague, low-confidence and unstated-combo estimates are shown as "Limited-confidence estimate" and never ranked.
+- Strict customer limits (minimum protein, maximum calories) accept published values or rankable estimates at their cautious end. Unknown optional nutrients never block a meal but never satisfy a strict filter.
+- Pricing is out of the product: no prices, budget filter, best-value badge or price ranking (DEC-049).
 - Soups get no plate estimate (a soup is not its main ingredient as a plate); soup combos keep theirs. Item names with a fused price ("Soup: .5") are rejected.
 
-## 4. Recommendations (Cycles 1 and 2)
+## 4. Recommendations (Cycles 1 and 2; place list DEC-049)
+
+- The list shows up to 10 places per lane, from saved verified menus, ranked by how many qualifying meals reach or approach 1 g protein per 10 calories, then the best meal, then distance. Fewer when fewer qualify. Each row shows its best meal. Gas stations and convenience stores appear when there is evidence they serve the food shown. Every other place is in a collapsed "Other places checked" list with a status that says what GSG actually checked.
 
 - At most 15 recommendations per establishment.
 - Order of operations: eligibility, then the customer's filters, then ranking, then the cap. Changing a preference recalculates from the complete saved menu.
 - Eligible: Lunch, a main dish with at least 20 g protein (or 25 g if the dish is not named as a main); Quick Stop, at least 12 g protein, so protein shakes and snacks stay eligible. An explicit customer minimum replaces the lane default. Drinks, sauces and sides are never recommended in either lane.
-- The place list shows "N qualifying · top 15 shown" when more than 15 qualify, otherwise "N qualifying". Other list statuses say what is true: "Menu found, nutrition not published", "No meals fit your limits", "Chain menu found, checking this location", "No menu found yet", "Searching this menu".
+- Statuses say what is true: "Menu found, nutrition data unavailable for its dishes", "Menu found, no full meal reaches 20 g protein", "No meals fit your limits", "Chain menu found, checking this location", "Fuel stop without a listed kitchen", "No website is listed", "No menu found yet", "Searching this menu".
 - Everything else on the menu stays available in one collapsed, secondary "Full menu" list. The complete menu is kept internally.
 
 ## 5. Integrity (permanent)
@@ -54,4 +60,4 @@ Research runs once and is reused by every later customer. After each search one 
 
 ## 7. Performance targets
 
-Saved menus and switching under 500 ms, filters under 200 ms, session restore under 500 ms, discovery 1 to 3 s, first new meal 3 to 5 s, never block a customer more than 15 s. Measured on the beta; never claimed without measurement.
+Main number (DEC-049): the share of searches that show a genuine qualifying meal within 10 seconds, reported for first-time and repeat areas separately. Saved menus and switching under 500 ms, filters under 200 ms, session restore under 500 ms, discovery 1 to 3 s, first new meal 3 to 5 s, never block a customer more than 15 s. Measured on the beta; never claimed without measurement.

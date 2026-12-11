@@ -345,7 +345,8 @@ test("TST-CHN-30 a store page full of items not on the chain menu is queued for 
   const { researchStorePage } = await import("./chain-research.ts");
   const res = await researchStorePage("wawa", { id: "s9", website: "https://www.wawa.com/stores/s9" }, {
     now: NOW,
-    fetcher: async (url) => ({ url, status: 200, text: STORE_PAGE("PA", ["Turkey Hoagie", "Chicken Bowl", "Steak Quesadilla", "Pork Roll Sandwich", "Scrapple Platter", "Crab Fries Bowl", "Tomato Pie Pizza"]) }),
+    fetcher: async (url) => ({ url, status: 200, text: STORE_PAGE("PA", ["Turkey Hoagie", "Chicken Bowl", "Steak Quesadilla", "Pork Roll Sandwich", "Scrapple Platter", "Crab Fries Bowl", "Tomato Pie Pizza", "Meatball Sub"]) }),
+    // "Tomato Pie Pizza" is skipped (pie); running text no longer counts as items, so a fourth unmatched dish is listed.
   });
   assert.equal(res.status, "saved");
   const { listReview } = await import("./chain-store.ts");

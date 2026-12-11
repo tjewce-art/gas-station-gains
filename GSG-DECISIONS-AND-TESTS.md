@@ -24,6 +24,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-046 | Cycle 1 (below). |
 | DEC-047 | Cycle 2: Overture directory for New York, refresh identity rules, protein defaults, drink exclusion, same-menu-page reuse (below). |
 | DEC-048 | Cycle 3A: saved menus in the list, lane-aware research priority, honest statuses, data-quality corrections (below). |
+| DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -49,6 +50,22 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 - Read-time corrections only, nothing stored is changed: non-food directory names (`classify.ts` `nonFoodBusiness`), other-state menu pages (`source-state.ts`).
 - Soups get no plate estimate; names with a fused price are rejected. Eligibility and evidence rules unchanged.
 - Not done (planning only, needs authorization): background drain and the 54 chain jobs, advance research, chain nutrition, region alignment, concurrency, Brave, other acquisition methods. Default lane unchanged (owner decision).
+
+### DEC-049 (2026-12-11). Milestone "real meals on my phone"
+
+Owner approval 2026-12-11 (code, tests, commits, pushes and beta deployment; spending, worker activation, bulk imports, scheduled collection, main merges and production access need separate approval). Goal: one genuine, qualifying meal on screen within 10 seconds.
+
+- **Pricing removed.** No prices, budget filter, "Best value" or price-based ranking anywhere a customer sees (`serve-meals.ts` `withoutPrice`; `rank.ts`, `profile.ts`, `tags.ts`, `goals.ts`, `meal-visual.ts`, `index.tsx`). Stored records keep the price fields untouched (no data changed); they are stripped when served.
+- **One eligibility rule.** `rank.ts` `qualifies(order, lane, limits)` is used for list counts, place ranking, a place's recommendations, filters, timing telemetry and the scoreboard: available at this place now; published nutrition as printed, or a rankable estimate judged at its cautious end (low protein, high calories); the customer's minimum or the lane floor (Lunch 20 g, Quick Stop 12 g); not a drink; Lunch also a main dish or 25 g.
+- **Kitchen classification.** A directory category is a cuisine hint only for kitchen kinds; "gas_station" no longer became the cuisine "gas", which had made every fuel stop and shop a "kitchen". Recomputed at read time from kinds and name (`discovery.ts` `foodServiceOf`). Verified on real directory records: near Carle Place 158 fuel records now "none", 68 convenience and 117 supermarket records "packaged" (all 360 were "kitchen" before). Fuel-only places are never researched for a menu; places without a website are not queued by prefetch (`prefetch.ts`, `food-store.ts`).
+- **Evidence of a dish.** An item card, a structured menu entry or a document row. A price does not make a heading a dish ("Burgers Specialty Sandwich Specialty Wraps Toast" at $1.50, Village Delicatessen); a real dish without a price is kept. Running text is no longer read as items; innermost `<div>` item cards are. The same name rule (`validate.ts` `servableName`) is applied to new and saved meals at serve time.
+- **Estimator.** `estimate.ts` replaces the template estimator (archived in `archive/legacy-code/nutrition.v3-pre-real-meals.ts`). Counts only the protein and components the name or description names, honours stated portions (oz, lb, g, piece counts, patties), gives ranges (low to high protein and calories) and a basis. Vague, protein-less, appetizer, kids', soup, catering and dessert items get no estimate; combos with unstated sides, whole pizzas of unknown size and wide ranges are "limited" and never ranked. Published nutrition for the exact item always wins.
+- **PDF menus.** `pdf.ts` `menuRows` reads ordinary restaurant menu PDFs (dish line, optional dotted price, description lines, section headings); notices, catering lines and headings are not dishes. Nutrition tables still take precedence. PDF responses may be up to 6 MB (`safe-fetch.ts`). Engine version `engine/2`. A "nothing found" recorded before this reader is retried once, on customer demand only (`food-store.ts` `READER_CHANGED_AT`). `toast.app` is a restaurant's own ordering host.
+- **Saved-library search.** Each search sends one compact request (`nearby.ts` `savedNearby`): saved places with a menu within 6 miles, read only, with their qualifying meals (top 15 per place, compact). It never starts research.
+- **List.** Up to 10 places per lane ("Top N Lunch places", "Top N Quick stop places"), ranked by the number of qualifying meals at or near 1 g protein per 10 calories (0.075 g/cal or better), then the best meal's protein per calorie, then distance (`rank.ts` `placeRank`, `comparePlaces`, `TOP_PLACES`). Fewer when fewer qualify. Other places are in a collapsed "Other places checked" list with an honest status (fuel stop without a kitchen, no website, nutrition data unavailable, no meal reaches the floor, checking).
+- **Floors.** 20 g Lunch / 12 g Quick Stop kept. Measured on the same saved meals (158 saved menus): 25 g / 15 g would remove 129 of 1,531 Lunch meals (8%) and 1 of 95 Lunch places, and 2 of 234 Quick Stop meals; meals near 1:10 change from 128 to 125. Because estimates are already judged at their low end, a change is not recommended now; owner decision.
+- **Monthly refresh** of chain and prepared-food menus remains the direction for the library; scheduling it is a later approval.
+- **Not done / needs approval:** worker activation, scheduled collection, bulk imports, spending, main merge, production.
 
 ## 2. Tests
 
@@ -77,6 +94,7 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 09, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01, RM-PDF-01/02 | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 

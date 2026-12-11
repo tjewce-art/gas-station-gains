@@ -8,7 +8,7 @@ const place = (id: string, extra: Record<string, unknown>) =>
 test("research priority: kitchens with websites first, fuel never (Cycle 3A)", () => {
   assert.equal(researchPriority(place("a", { website: "https://a.example" })), 0);
   assert.equal(researchPriority(place("b", { chainSlug: "subway" })), 1);
-  assert.equal(researchPriority(place("c", {})), 2);
+  assert.equal(researchPriority(place("c", {})), null, "no website: nothing to read (RM-KIT-02)");
   assert.equal(researchPriority(place("d", { foodService: "packaged", website: "x" })), 3);
   assert.equal(researchPriority(place("e", { foodService: "none" })), null);
 });
@@ -29,5 +29,5 @@ test("prefetch order: selected lane only, skips known, rank then distance, bound
   const all = (prefetchOrder(places, "lunch", () => false, 10) as { id: string }[]).map(
     (p) => p.id,
   );
-  assert.deepEqual(all, ["known", "near-site", "far-site", "near-nosite"]);
+  assert.deepEqual(all, ["known", "near-site", "far-site"], "website-less places are not queued");
 });

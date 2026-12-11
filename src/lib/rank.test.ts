@@ -16,9 +16,12 @@ function plate(title: string, cal: number, p: number, price: number | null, fibe
     intent: "hungry",
     title,
     minutes: "",
-    lines: [{ name: title, cal, p, c: 20, f: 12, fiber, basis: "estimate" }],
+    lines: [{ name: title, cal, p, c: 20, f: 12, fiber, basis: "menu" }],
     price,
     note: "",
+    nutritionStatus: "published",
+    evidence: "OFFICIAL_ESTABLISHMENT",
+    sourceUrl: "https://example.com/menu",
   };
 }
 

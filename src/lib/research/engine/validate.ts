@@ -3,8 +3,12 @@
  *
  * An extracted collection counts as a menu only when its items look like real
  * food or drink: plausible names (not code, navigation or legal text), distinct,
- * and with menu evidence (published nutrition, a price, or food words) for most
- * of them. Nothing is invented: invalid items are dropped and counted.
+ * and with menu evidence (published nutrition or food words) for most of them.
+ * A dish is evidenced by its own entry: a structured menu entry, an item card, a
+ * document row or an item page. A price is never evidence either way: a priced
+ * heading is still a heading, and an unpriced dish among priced ones is still a
+ * dish (milestone "real meals", 2026-12-11). Nothing is invented: invalid items
+ * are dropped and counted.
  */
 import { FOOD, looksLikeCode } from "../../menu-extract.ts";
 import type { EngineItem } from "./structured.ts";
@@ -43,7 +47,7 @@ export type Validation = {
   reason: string | null;
 };
 
-/** A category or section heading rather than an orderable item (no price, no nutrition). */
+/** A category or section heading rather than an orderable item. */
 export function categoryLike(name: string) {
   const n = name.replace(/[®™*†]/g, "").trim();
   if (/\b(menu|menus)$/i.test(n)) return true;
@@ -96,12 +100,12 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
   const seen = new Set<string>();
   const kept: EngineItem[] = [];
   let rejected = 0;
-  // In a list where most entries carry their own published nutrition or price, an
-  // entry with neither is a heading, a filter label or a link, not an item.
-  const backed = items.filter((i) => i.nutrition || i.price != null).length;
+  // In a nutrition list where most entries carry their own published nutrition, an entry
+  // without any is a heading, a filter label or a link, not an item.
+  const backed = items.filter((i) => i.nutrition).length;
   const requireBacking = items.length >= 5 && backed / items.length >= 0.6;
   for (const item of items) {
-    if (requireBacking && !item.nutrition && item.price == null) {
+    if (requireBacking && !item.nutrition) {
       rejected += 1;
       continue;
     }
@@ -111,8 +115,9 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
       rejected += 1;
       continue;
     }
-    // A heading-like name is an item only with its own price or published nutrition.
-    const heading = !item.nutrition && item.price == null && categoryLike(item.name);
+    // A heading-like name is an item only with its own published nutrition; a price does not
+    // make a heading a dish ("Burgers Specialty Sandwich Specialty Wraps Toast" at $1.50).
+    const heading = !item.nutrition && categoryLike(item.name);
     if (!plausibleName(item.name) || seen.has(key) || heading) {
       rejected += 1;
       continue;
@@ -123,7 +128,6 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
   const evidence = kept.filter(
     (i) =>
       i.nutrition ||
-      i.price != null ||
       FOOD.test(i.name) ||
       DRINK_OR_SNACK.test(i.name) ||
       (i.category && (FOOD.test(i.category) || DRINK_OR_SNACK.test(i.category))) ||
@@ -148,4 +152,14 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
       reason: `only ${Math.round(foodShare * 100)}% look like menu items`,
     };
   return { valid: kept, rejected, foodShare, reason: null };
+}
+
+/**
+ * One name rule for every meal GSG serves, new or saved: a dish-like name that is not a section
+ * heading, navigation, promotion or a non-food product. Items with their own published
+ * nutrition keep heading-like names ("Chicken Sandwiches" can be one product on a chain's page).
+ */
+export function servableName(name: string, published: boolean) {
+  if (!plausibleName(name)) return false;
+  return published || !categoryLike(name);
 }

@@ -21,7 +21,7 @@ import {
   sitemapLocs,
 } from "./discover.ts";
 import { linkedItems } from "./links.ts";
-import { nutritionRows, pdfLines } from "./pdf.ts";
+import { menuRows, nutritionRows, pdfLines } from "./pdf.ts";
 import {
   dataShape,
   embeddedBlocks,
@@ -32,7 +32,7 @@ import {
 import { markupItems } from "./markup.ts";
 import { validateItems } from "./validate.ts";
 
-export const ENGINE_VERSION = "engine/1";
+export const ENGINE_VERSION = "engine/2";
 
 export type Fetched = {
   url: string;
@@ -136,7 +136,9 @@ export function extractPage(
   const isPdf = /pdf/i.test(contentType) || /\.pdf(\?|$)/i.test(url) || text.startsWith("%PDF");
   if (isPdf) {
     const lines = pdfLines(text);
-    const rows = nutritionRows(lines);
+    // A nutrition table (published values) first; otherwise an ordinary menu's dish rows.
+    const table = nutritionRows(lines);
+    const rows = table.length >= 3 ? table : menuRows(lines);
     methods.pdf = rows.length;
     return { items: rows, methods, shape: { pdfLines: lines.length, sample: lines.slice(0, 12) } };
   }

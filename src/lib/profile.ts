@@ -8,13 +8,11 @@ import {
 import type { GoalId } from "./goals.ts";
 
 export type FuelProfile = {
-  maxPrice: number | null;
   minProtein: number | null;
   maxCalories: number | null;
 };
 
 export const EMPTY_PROFILE: FuelProfile = {
-  maxPrice: null,
   minProtein: null,
   maxCalories: null,
 };
@@ -24,19 +22,13 @@ export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelPr
     id: "gains",
     label: "Maximum gains",
     goal: "protein",
-    profile: { maxPrice: null, minProtein: 40, maxCalories: null },
-  },
-  {
-    id: "budget",
-    label: "Budget fuel",
-    goal: "value",
-    profile: { maxPrice: 10, minProtein: 30, maxCalories: null },
+    profile: { minProtein: 40, maxCalories: null },
   },
   {
     id: "lean",
     label: "Lean fuel",
     goal: "calorie",
-    profile: { maxPrice: null, minProtein: 30, maxCalories: 550 },
+    profile: { minProtein: 30, maxCalories: 550 },
   },
 ];
 
@@ -57,11 +49,6 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
     if (profile.minProtein != null && food.p < profile.minProtein) return false;
     if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
   }
-  if (
-    profile.maxPrice != null &&
-    (order.price == null || order.price <= 0 || order.price > profile.maxPrice)
-  )
-    return false;
   return true;
 }
 
@@ -100,17 +87,14 @@ export function fuelCombos(orders: Order[], profile: FuelProfile) {
       food.p >= 8 && food.p <= 40 && /shake|yogurt|tuna|jerky|cheese|egg|stick|nuts/.test(name)
     );
   });
-  const found: { titles: string[]; protein: number; calories: number; price: number | null }[] = [];
+  const found: { titles: string[]; protein: number; calories: number }[] = [];
   for (let i = 0; i < pieces.length; i += 1) {
     for (let j = i + 1; j < pieces.length; j += 1) {
       const pair = [pieces[i], pieces[j]];
       if (pair.filter((item) => /shake/.test(item.title.toLowerCase())).length > 1) continue;
       const protein = pair.reduce((sum, item) => sum + totals(item).p, 0);
       const calories = pair.reduce((sum, item) => sum + totals(item).cal, 0);
-      const priced = pair.every((item) => item.price != null && item.price > 0);
-      const price = priced ? pair.reduce((sum, item) => sum + (item.price ?? 0), 0) : null;
       if (protein < 35) continue;
-      if (profile.maxPrice != null && (price == null || price > profile.maxPrice)) continue;
       if (profile.maxCalories != null) {
         const strict = pair.map((item) => strictPlate(item));
         if (
@@ -119,7 +103,7 @@ export function fuelCombos(orders: Order[], profile: FuelProfile) {
         )
           continue;
       }
-      found.push({ titles: pair.map((item) => item.title), protein, calories, price });
+      found.push({ titles: pair.map((item) => item.title), protein, calories });
     }
   }
   return found.sort((a, b) => b.protein - a.protein).slice(0, 3);
@@ -140,15 +124,4 @@ export function qualifyPlace(
   // Nothing sourced and nothing still being read: say so, do not imply a search is running.
   if (confirmed.length === 0) return "unknown";
   return "outside";
-}
-
-export function budgetUnlock(orders: Order[], profile: FuelProfile) {
-  if (profile.maxPrice == null) return null;
-  const now = orders.filter((order) => fitsProfile(order, profile)).length;
-  if (now > 0) return null;
-  const next = [10, 15, 20, 25].find((price) => price > (profile.maxPrice ?? 0));
-  if (!next) return null;
-  const count = orders.filter((order) => fitsProfile(order, { ...profile, maxPrice: next })).length;
-  if (count === 0) return null;
-  return { price: next, count };
 }

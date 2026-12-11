@@ -127,6 +127,19 @@ export type Order = {
   scope?: string;
   retrievedAt?: string;
   nutritionStatus?: "published" | "estimated" | "unavailable";
+  /**
+   * An estimate's range and what it counted (estimate.ts). `rankable` is false for
+   * limited-confidence estimates: shown with their label, never ranked or counted.
+   */
+  estimate?: {
+    lowProtein: number;
+    highProtein: number;
+    lowKcal: number;
+    highKcal: number;
+    basis: string;
+    statedPortion: string | null;
+    rankable: boolean;
+  };
   nutritionLabel?:
     | "Published nutrition"
     | "Calculated nutrition"
@@ -237,6 +250,21 @@ export function strictPlate(order: Order): (PlateTotals & { estimated: boolean }
   const plate = plateTotals(order.lines);
   if (kind === "published") return { ...plate, estimated: false };
   if (order.nutritionLabel !== "Estimated nutrition") return null;
+  // An estimate with a range is judged at its cautious end (milestone "real meals", 2026-12-11).
+  if (order.estimate) {
+    if (!order.estimate.rankable) return null;
+    const down = 1 - ESTIMATE_MARGIN;
+    const up = 1 + ESTIMATE_MARGIN;
+    return {
+      ...plate,
+      p: order.estimate.lowProtein,
+      cal: order.estimate.highKcal,
+      fiber: plate.fiber * down,
+      c: plate.c * up,
+      f: plate.f * up,
+      estimated: true,
+    };
+  }
   const down = 1 - ESTIMATE_MARGIN;
   const up = 1 + ESTIMATE_MARGIN;
   return {

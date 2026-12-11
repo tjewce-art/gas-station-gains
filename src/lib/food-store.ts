@@ -29,10 +29,11 @@ import { locateStorePage } from "./store-directory";
 import { sameSiteMenuKey } from "./place-registry";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
 import { dayKey, globalResearchPerMinute, hitWindow, takeShared } from "./durable-limits";
-import type { DiscoveredPlace } from "./discovery";
+import { foodServiceOf, type DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
+import { servedMeals } from "./serve-meals";
 import {
   claim,
   complete,
@@ -111,17 +112,23 @@ async function sameSiteMenu(place: DiscoveredPlace, key: string): Promise<MenuRe
   return other ? readMenu(other, false) : null;
 }
 
+/**
+ * When the menu reader last learned something new (the PDF dish reader and item cards, milestone
+ * "real meals"). A "nothing found" recorded before it is retried once, on customer demand only.
+ */
+export const READER_CHANGED_AT = Date.parse("2026-12-11T12:00:00Z");
+
 /** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
 async function recentMiss(key: string) {
   const sql = await getSql();
-  const rows = await sql.query<{ evidence: string; expires_at: string }>(
-    "select evidence, expires_at from gsg_menu where place_id = $1",
+  const rows = await sql.query<{ evidence: string; expires_at: string; researched_at: string | null }>(
+    "select evidence, expires_at, researched_at from gsg_menu where place_id = $1",
     [key],
   );
   const row = rows[0];
-  return Boolean(
-    row && row.evidence === "INSUFFICIENT" && new Date(row.expires_at).getTime() > Date.now(),
-  );
+  if (!row || row.evidence !== "INSUFFICIENT") return false;
+  if (row.researched_at && new Date(row.researched_at).getTime() < READER_CHANGED_AT) return false;
+  return new Date(row.expires_at).getTime() > Date.now();
 }
 
 async function writeMenu(key: string, place: DiscoveredPlace, result: MenuResearch) {
@@ -389,7 +396,9 @@ function answer(
   const { orders: shown, held } = customerOrders(result.orders);
   return {
     ...result,
-    orders: shown,
+    // Every meal, new or saved, passes the same gate (serve-meals.ts): dish names only,
+    // no prices, nutrition published or estimated again by the current estimator.
+    orders: servedMeals(shown),
     note: publicNote(note ?? result.note) || note || result.note,
     pending,
     research,
@@ -398,6 +407,28 @@ function answer(
 }
 
 const EMPTY: MenuResearch = { evidence: "INSUFFICIENT", orders: [], note: "" };
+
+export const FUEL_ONLY_NOTE = "Fuel stop without a listed kitchen. GSG does not look for a menu here.";
+export const NO_WEBSITE_NOTE = "No website is listed for this place, so GSG has nothing to read yet.";
+
+/**
+ * Places within `miles` of a point that the saved library knows something about: a saved menu
+ * or a recorded miss, or a recognized chain. Stored place records only; reads nothing else.
+ */
+export async function libraryNear(lat: number, lng: number, miles: number, limit = 120) {
+  const sql = await getSql();
+  const dLat = miles / 69;
+  const dLng = miles / (69 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const rows = await sql.query<{ place_json: string }>(
+    `select p.place_json from gsg_place p
+      where p.place_json is not null and p.lat between $1 and $2 and p.lng between $3 and $4
+        and (exists (select 1 from gsg_menu m where m.place_id = p.id)
+             or (p.place_json::jsonb ->> 'chainSlug') is not null)
+      limit $5`,
+    [lat - dLat, lat + dLat, lng - dLng, lng + dLng, limit],
+  );
+  return rows.map((row) => JSON.parse(row.place_json) as DiscoveredPlace);
+}
 
 /** What the customer is told is always true of the queue at that moment (owner Phase 1 review §5). */
 async function honestAnswer(key: string): Promise<MenuAnswer> {
@@ -572,6 +603,15 @@ export async function kickResearch(
     });
     return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
   }
+  // Fuel-only stops are never researched for a menu; the classification is recomputed from the
+  // place's kinds and name, so records stored under the earlier rule are corrected (milestone
+  // "real meals", 2026-12-11). Recognized chains were handled above.
+  if (!chainSlug && foodServiceOf(place) === "none")
+    return answer(EMPTY, false, "none", FUEL_ONLY_NOTE);
+  // A place with no listed website has no source GSG may read; only an explicit open tries
+  // the brand and verified-domain lookups (DEC-043).
+  if (!chainSlug && !place.website && mode === "prefetch")
+    return answer(EMPTY, false, "none", NO_WEBSITE_NOTE);
   let run = inflight.get(key);
   if (!run) {
     const current = await status(key);

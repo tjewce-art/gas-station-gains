@@ -62,6 +62,8 @@ export async function nominatimTurn() {
 }
 
 export const SAFE_FETCH_MAX_BYTES = 1_500_000;
+/** Restaurant menu PDFs carry fonts and photos; their cap is larger (milestone "real meals"). */
+export const SAFE_FETCH_MAX_PDF_BYTES = 6_000_000;
 export const SAFE_FETCH_TIMEOUT_MS = 8_000;
 export const SAFE_FETCH_MAX_REDIRECTS = 3;
 const USER_AGENT = "GasStationGainsResearch/1.0 (+menu research)";
@@ -383,7 +385,8 @@ export async function safeFetch(rawUrl: string, options: FetchOptions = {}): Pro
         throw new SafeFetchError(`Refused content type ${contentType}`, "bad_type");
       let body: Buffer;
       try {
-        body = await readCapped(raw, maxBytes);
+        const cap = /pdf/i.test(contentType) && options.maxBytes == null ? SAFE_FETCH_MAX_PDF_BYTES : maxBytes;
+        body = await readCapped(raw, cap);
       } catch (error) {
         if (error instanceof SafeFetchError) throw error;
         if (controller.signal.aborted) throw new SafeFetchError("Timed out", "timeout");

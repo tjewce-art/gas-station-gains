@@ -4,14 +4,15 @@ Gas Station Gains (GSG), "GAINS ON THE MOVE". Active document 1 of 4 (Cycle 1, 2
 
 ## What GSG is
 
-GSG finds real food near you that fits your nutrition goals, protein first. It is for anyone eating on the move: travellers, drivers, workers, athletes, families. It is a food discovery and nutrition tool, not a navigation or delivery app.
+GSG is a nationwide, nutrition-first food finder: it finds real food near you that fits your nutrition goals, protein first, including gas stations and convenience stores when there is evidence they serve the food shown. It is for anyone eating on the move: travellers, drivers, workers, athletes, families. It is a food discovery and nutrition tool, not a navigation or delivery app.
 
 ## Promise
 
-- Real meals only. Every meal shown exists on a menu GSG read from an official source for that establishment. Zero fabricated meals, prices or nutrition.
+- Real meals only. Every meal shown exists on a menu GSG read from an official source for that establishment. Zero fabricated meals or nutrition. Pricing is out of the product (2026-12-11).
 - Honest nutrition. Published nutrition first, then one clearly labelled estimate. Unknown is never zero.
 - Fast and simple. Research a menu once, save it, reuse it for every later customer.
-- Selective. At most 15 recommendations per establishment, ranked for the customer's goals.
+- Selective. Up to 10 places to eat and 10 quick stops per search, from verified saved menus, ranked by meals at or near 1 g protein per 10 calories; at most 15 recommendations per establishment.
+- First goal: one genuine, qualifying meal on screen within 10 seconds.
 
 ## Principles (in order)
 
@@ -33,7 +34,7 @@ Accuracy, Speed, Simplicity, Reliability, Scalability. Never fabricate to meet a
 
 ## Success metric (permanent)
 
-The percentage of valid searches that produce at least one real qualifying meal, and the time taken. Independent benchmarks use 30 to 50 establishments, reported overall and among those with online sources.
+The share of searches that show a genuine qualifying meal within 10 seconds, reported for first-time and repeat areas separately. Independent benchmarks use 30 to 50 establishments, reported overall and among those with online sources.
 
 ## History
 

@@ -271,3 +271,82 @@ export function nutritionRows(lines: string[]): EngineItem[] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Restaurant menu PDFs (milestone "real meals", 2026-12-11)
+// ---------------------------------------------------------------------------------------------
+
+const MENU_FOOD =
+  /chicken|beef|turkey|salmon|gyro|souvlaki|salad|sandwich|burger|steak|wrap|taco|burrito|bowl|platter|plate|hero|hoagie|sub\b|tuna|shrimp|lamb|pork|wings?\b|pasta|pizza|omelet|omelette|bagel|brisket|pastrami|fish|cod\b|tilapia|flounder|meatball|sausage|kebab|kabob|shawarma|falafel|cutlet|ribs?\b|pho\b|ramen|noodle|eggs?\b|tofu|quesadilla|fajita|enchilada|panini|melt|club|blt|lobster|crab|clam|scallop|calamari|ham\b|bacon|parm|parmigiana|lasagna|ravioli|rigatoni|ziti|penne|linguine|fettuccine|gnocchi|tikka|masala|korma|curry|biryani|kofta|carnitas|chorizo|schnitzel|meatloaf|roast|bbq|jerk|oxtail|empanada|arepa|veal|duck|calzone|stromboli|teriyaki|hibachi|sushi|roll\b|tenders?|nuggets?/i;
+const PRICE_TAIL = /(?:\.{2,}|…|\s)\s*\$?\s?(\d{1,3}(?:\.\d{2})?)(?:\s*\/\s*\$?\d{1,3}(?:\.\d{2})?)?\s*$/;
+const NOT_DISH =
+  /\b(catering|serves \d|per person|tray|half tray|full tray|gift card|hours|open|closed|delivery|call us|phone|www\.|\.com|tax|gratuity|consuming raw|allergy|allergen|please|notify|substitution|add \$|extra \$|available|menu|page)\b/i;
+
+function sectionLike(line: string) {
+  const letters = line.replace(/[^A-Za-z]/g, "");
+  return (
+    letters.length >= 3 &&
+    line.length <= 40 &&
+    !/\d/.test(line) &&
+    (letters === letters.toUpperCase() || /^(appetizers|salads|sandwiches|wraps|heroes|entrees|entrées|platters|pasta|burgers|pizza|sides|soups|specials|lunch|dinner|breakfast)\b/i.test(line))
+  );
+}
+
+/**
+ * Dish rows of an ordinary restaurant menu PDF: a dish name line (optionally ending in a price),
+ * an optional description on the next line(s), under section headings. A row is an item only when
+ * the name names food; a description line (lower case start or a comma list) is attached to the
+ * dish above, never read as a dish itself. Prices are read only to strip them (pricing is out of
+ * the product). Values here are the menu's words; nutrition is estimated later from them.
+ */
+export function menuRows(lines: string[]): EngineItem[] {
+  const out: EngineItem[] = [];
+  let section: string | null = null;
+  let last: EngineItem | null = null;
+  let priced = 0;
+  for (const raw of lines) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    if (line.length < 3 || line.length > 220) {
+      last = null;
+      continue;
+    }
+    // "HOT HEROES" and "SALADS" are headings; an all-capitals single dish ("CHICKEN PARM") is not.
+    if (sectionLike(line) && (!MENU_FOOD.test(line) || /(s|es)$/i.test(line))) {
+      section = line.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase());
+      last = null;
+      continue;
+    }
+    const price = line.match(PRICE_TAIL);
+    const name = (price ? line.slice(0, price.index) : line).replace(/[.\s…-]+$/, "").trim();
+    const commas = (name.match(/,/g) ?? []).length;
+    const descriptionLike = /^[a-z(]/.test(name) || commas >= 2 || name.split(" ").length > 12;
+    if (last && !price && descriptionLike) {
+      last.description = last.description ? `${last.description} ${line}`.slice(0, 300) : line.slice(0, 300);
+      continue;
+    }
+    if (descriptionLike || name.length < 4 || name.length > 80 || !/[A-Za-z]{3}/.test(name)) {
+      last = null;
+      continue;
+    }
+    if (!MENU_FOOD.test(name) || NOT_DISH.test(name)) {
+      last = null;
+      continue;
+    }
+    // An unpriced dish line needs menu context: a section heading or priced dishes nearby.
+    if (!price && !section && priced < 2) {
+      last = null;
+      continue;
+    }
+    if (price) priced += 1;
+    const item: EngineItem = { name, price: price ? Number(price[1]) : null, nutrition: null, category: section, description: null, via: "pdf" };
+    out.push(item);
+    last = item;
+  }
+  const seen = new Set<string>();
+  return out.filter((i) => {
+    const key = i.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

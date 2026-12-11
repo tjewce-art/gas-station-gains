@@ -1,4 +1,4 @@
-import { plateTotals, type Order } from "./order.ts";
+import { isAvailableNow, nutritionClass, plateTotals, type Order } from "./order.ts";
 import { isDrink, isPrimaryMeal } from "./classify.ts";
 
 export const GSG_SCORE_VERSION = 1;
@@ -7,7 +7,6 @@ export const GSG_WEIGHTS = {
   efficiency: 0.3,
   protein: 0.25,
   quality: 0.2,
-  value: 0.15,
   completeness: 0.05,
 };
 
@@ -54,8 +53,6 @@ export type ScoreCard = {
   efficiency: string;
   parts: ScorePart[];
   why: string[];
-  perGram: number | null;
-  perDollar: number | null;
 };
 
 export function performanceRating(score: number) {
@@ -89,8 +86,6 @@ export function scoreBreakdown(
     efficiency: "",
     parts: [],
     why: [],
-    perGram: null,
-    perDollar: null,
   };
   if (!food.known.p || !food.known.cal || food.p <= 0 || food.cal <= 0) return empty;
   const ratio = food.cal / food.p;
@@ -130,21 +125,6 @@ export function scoreBreakdown(
       max: weights.completeness * 100,
     },
   ];
-  let perGram: number | null = null;
-  let perDollar: number | null = null;
-  if (order.price != null && order.price > 0) {
-    perGram = order.price / food.p;
-    perDollar = food.p / order.price;
-    const value = clamp((0.7 - perGram) / 0.55);
-    parts.push({
-      id: "value",
-      label: "Protein value",
-      earned: Math.round(value * weights.value * 1000) / 10,
-      max: weights.value * 100,
-    });
-  } else {
-    parts.push({ id: "value", label: "Protein value", earned: null, max: weights.value * 100 });
-  }
   const known = parts.filter((part) => part.earned != null);
   const earned = known.reduce((sum, part) => sum + (part.earned ?? 0), 0);
   const max = known.reduce((sum, part) => sum + part.max, 0);
@@ -159,7 +139,6 @@ export function scoreBreakdown(
   else if (ratio <= 13) why.push("Close to the 1:10 protein target.");
   if (food.known.fiber && food.fiber >= 5) why.push(`${food.fiber}g of fiber.`);
   if (plants) why.push("Includes vegetables.");
-  if (perGram != null && perGram <= 0.4) why.push("Strong protein for the price.");
   return {
     total,
     rating: performanceRating(total),
@@ -167,8 +146,6 @@ export function scoreBreakdown(
     efficiency: efficiencyLabel(ratio),
     parts,
     why: why.slice(0, 4),
-    perGram,
-    perDollar,
   };
 }
 
@@ -182,25 +159,105 @@ export const MAX_RECOMMENDATIONS = 15;
 /** Default protein minimums per lane (provisional; an explicit customer minimum replaces them). */
 export const DEFAULT_MIN_PROTEIN = { lunch: 20, quick: 12 } as const;
 
+/** Customer limits that change which meals count (prices are no longer part of GSG). */
+export type MealLimits = { minProtein: number | null; maxCalories: number | null };
+
 /**
- * A substantial meal for the lane. Protein must reach the customer's own minimum when they set
- * one, otherwise the lane default (Lunch 20 g, Quick Stop 12 g). Lunch also needs a main dish,
- * or 25 g protein for dishes the classifier does not name (salads, soups and the like). Quick
- * Stop keeps protein shakes and snacks. Drinks, sauces and small sides never qualify (5 g floor).
+ * The protein and calories a meal is judged on: published values as printed; an estimate at its
+ * cautious end (lowest protein, highest calories of its range). Null when the meal may not be
+ * judged: nutrition unknown, or a limited-confidence estimate (shown, never counted or ranked).
  */
+export function judgedMacros(order: Order): { p: number; cal: number; estimated: boolean } | null {
+  const kind = nutritionClass(order);
+  const plate = plateTotals(order.lines);
+  if (!plate.known.p || !plate.known.cal || !(plate.p > 0) || !(plate.cal > 0)) return null;
+  if (kind === "published") return { p: plate.p, cal: plate.cal, estimated: false };
+  if (kind === "unknown") return null;
+  if (!order.estimate?.rankable) return null;
+  return { p: order.estimate.lowProtein, cal: order.estimate.highKcal, estimated: true };
+}
+
+/**
+ * THE eligibility rule (milestone "real meals", 2026-12-11), used for list counts, place
+ * rankings, a restaurant's recommendations, filters, telemetry and tests alike:
+ * - available at this place now (chain location confirmed, daypart served);
+ * - published nutrition, or a credible estimate judged at its cautious end;
+ * - protein at least the customer's own minimum, else the lane default (Lunch 20 g, Quick 12 g);
+ * - within the customer's calorie limit, when set;
+ * - not a drink; Lunch also needs a main dish, or 25 g protein for dishes the classifier does
+ *   not name (salads and the like).
+ */
+export function qualifies(
+  order: Order,
+  lane: "lunch" | "quick" = "lunch",
+  limits: MealLimits = { minProtein: null, maxCalories: null },
+) {
+  if (!isAvailableNow(order)) return false;
+  const food = judgedMacros(order);
+  if (!food) return false;
+  const floor = Math.max(5, limits.minProtein ?? DEFAULT_MIN_PROTEIN[lane]);
+  if (food.p < floor) return false;
+  if (limits.maxCalories != null && food.cal > limits.maxCalories) return false;
+  if (isDrink(order.title)) return false;
+  return lane === "quick" || isPrimaryMeal(order.title) || food.p >= 25;
+}
+
+/** Kept for existing callers: the same rule with only a protein minimum. */
 export function eligibleMeal(
   order: Order,
   lane: "lunch" | "quick" = "lunch",
   minProtein?: number | null,
 ) {
-  const food = totals(order);
-  if (!food.known.p || !food.known.cal || !(food.p > 0) || !(food.cal > 0)) return false;
-  const floor = Math.max(5, minProtein ?? DEFAULT_MIN_PROTEIN[lane]);
-  if (food.p < floor) return false;
-  // Drinks are never recommended, in either lane, whatever protein an estimate gave them.
-  if (isDrink(order.title)) return false;
-  return lane === "quick" || isPrimaryMeal(order.title) || food.p >= 25;
+  return qualifies(order, lane, { minProtein: minProtein ?? null, maxCalories: null });
 }
+
+/** Protein per calorie of a meal as judged (1 g per 10 calories = 0.1). */
+export function density(order: Order) {
+  const food = judgedMacros(order);
+  return food ? food.p / food.cal : 0;
+}
+
+/** Near or better than 1 g protein per 10 calories: at least 0.075 g per calorie (about 1:13). */
+export const NEAR_TARGET = 0.075;
+
+export type PlaceRank = {
+  qualifying: number;
+  nearTarget: number;
+  best: Order | null;
+  bestDensity: number;
+};
+
+/** How a place ranks for a lane: meals that qualify and approach 1:10, then its best meal. */
+export function placeRank(orders: Order[], lane: "lunch" | "quick", limits?: MealLimits): PlaceRank {
+  const meals = orders.filter((order) => qualifies(order, lane, limits));
+  let best: Order | null = null;
+  let bestDensity = 0;
+  let near = 0;
+  for (const meal of meals) {
+    const d = density(meal);
+    if (d >= NEAR_TARGET) near += 1;
+    if (d > bestDensity || (d === bestDensity && best && (judgedMacros(meal)?.p ?? 0) > (judgedMacros(best)?.p ?? 0))) {
+      best = meal;
+      bestDensity = d;
+    }
+  }
+  return { qualifying: meals.length, nearTarget: near, best, bestDensity };
+}
+
+/** Order of places in a lane list: more near-target meals, then the better best meal, then nearer. */
+export function comparePlaces(
+  a: { rank: PlaceRank; miles: number },
+  b: { rank: PlaceRank; miles: number },
+) {
+  return (
+    b.rank.nearTarget - a.rank.nearTarget ||
+    b.rank.bestDensity - a.rank.bestDensity ||
+    a.miles - b.miles
+  );
+}
+
+/** Most places one lane list shows (owner directive 2026-12-11). */
+export const TOP_PLACES = 10;
 
 /**
  * The restaurant-screen list: filter the complete saved menu (eligibility and the customer's
@@ -249,10 +306,6 @@ export function applyDistinctions(orders: Order[], _lane: "lunch" | "quick" = "l
     const food = totals(order);
     return food.p > 0 ? food.cal / food.p : 99;
   };
-  const value = (order: Order) =>
-    order.price != null && order.price > 0 && protein(order) > 0
-      ? order.price / protein(order)
-      : null;
   const highest = orders.reduce(
     (best, order) => (protein(order) > protein(best) ? order : best),
     orders[0],
@@ -263,11 +316,6 @@ export function applyDistinctions(orders: Order[], _lane: "lunch" | "quick" = "l
       if (!best || ratio(order) < ratio(best)) return order;
       return best;
     }, null);
-  const priced = orders.filter((order) => value(order) != null);
-  const cheapest = priced.reduce<Order | null>((best, order) => {
-    if (!best || (value(order) ?? 99) < (value(best) ?? 99)) return order;
-    return best;
-  }, null);
   const mark = (order: Order, id: string, label: string, why: string) => {
     const tags = order.tags ?? [];
     if (tags.some((tag) => tag.id === id)) return order;
@@ -285,13 +333,6 @@ export function applyDistinctions(orders: Order[], _lane: "lunch" | "quick" = "l
         "best-efficiency",
         "Best protein efficiency",
         `About 1:${Math.round(ratio(order))}.`,
-      );
-    if (cheapest && order === cheapest)
-      next = mark(
-        next,
-        "best-value",
-        "Best protein value",
-        "Lowest price per gram of protein here.",
       );
     return next;
   });

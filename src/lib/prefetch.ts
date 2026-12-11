@@ -3,7 +3,7 @@
  *
  * Research time is limited, so the places most likely to produce real meals go first:
  * a kitchen with its own website, then chains (their official menu or store page), then
- * kitchens without a listed website, then shops. Fuel-only stations are never researched
+ * shops with a website. Fuel-only stations and places without a website are never researched
  * for a menu. Distance breaks ties. Nothing is excluded from the list itself: a lower
  * priority only means later.
  */
@@ -14,14 +14,17 @@ type Candidate = Pick<
   "id" | "lane" | "miles" | "foodService" | "website" | "chainSlug"
 >;
 
-/** Lower is earlier; null means no menu research for this place. */
+/**
+ * Lower is earlier; null means no menu research for this place. A recognized chain (including
+ * gas-station and convenience chains such as Speedway or QuickChek) is looked up in the chain
+ * library whatever its category; a fuel-only stop is never researched; a place with no website
+ * has nothing GSG may read, so it is not researched either (its status says so).
+ */
 export function researchPriority(place: Candidate): number | null {
+  if (place.chainSlug) return 1;
   if (place.foodService === "none") return null;
-  if (place.foodService === "kitchen") {
-    if (place.chainSlug) return 1;
-    return place.website ? 0 : 2;
-  }
-  return place.website ? 3 : 4;
+  if (!place.website) return null;
+  return place.foodService === "kitchen" ? 0 : 3;
 }
 
 /** The selected lane's places to research, best first, skipping those already known or under way. */

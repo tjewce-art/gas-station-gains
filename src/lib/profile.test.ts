@@ -4,7 +4,6 @@ import type { Order } from "./order.ts";
 import { meetsGoals } from "./goals.ts";
 import {
   EMPTY_PROFILE,
-  budgetUnlock,
   estimatedMatch,
   fitsProfile,
   fuelCombos,
@@ -29,31 +28,20 @@ function sourced(order: Order): Order {
   return { ...order, evidence: "OFFICIAL_ESTABLISHMENT", sourceUrl: "https://example.com/menu" };
 }
 
-test("a budget hides meals with no price and meals over the cap", () => {
-  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null };
+test("RM-PRICE-01 price never decides whether a meal fits (pricing removed)", () => {
+  const profile = { minProtein: 30, maxCalories: null };
   assert.equal(fitsProfile(sourced(plate("Turkey sandwich", 36, 9)), profile), true);
-  assert.equal(fitsProfile(sourced(plate("Steak plate", 50, 18)), profile), false);
-  assert.equal(fitsProfile(sourced(plate("Chicken bowl", 40, null)), profile), false);
-  assert.equal(
-    fitsProfile(plate("Turkey sandwich", 36, 9), profile),
-    false,
-    "unsourced meals never fit",
-  );
-});
-
-test("a higher budget is suggested from meals already saved, not invented", () => {
+  assert.equal(fitsProfile(sourced(plate("Steak plate", 50, 18)), profile), true);
+  assert.equal(fitsProfile(sourced(plate("Chicken bowl", 40, null)), profile), true, "an unpriced meal fits");
+  assert.equal(fitsProfile(plate("Turkey sandwich", 36, 9), profile), false, "unsourced meals never fit");
   const light = sourced(plate("Shake", 20, 6));
   const meal = sourced(plate("Chicken plate", 42, 14));
-  const profile = { maxPrice: 10, minProtein: 30, maxCalories: null };
-  assert.equal(qualifyPlace([light, meal], false, profile), "outside");
+  assert.equal(qualifyPlace([light, meal], false, profile), "matching");
+  assert.equal(qualifyPlace([light], false, profile), "outside");
   assert.equal(qualifyPlace(undefined, true, profile), "looking");
-  assert.equal(
-    qualifyPlace([plate("Unsourced plate", 42, 9)], false, profile),
-    "unknown",
-    "unsourced meals never count as a match",
-  );
-  assert.deepEqual(budgetUnlock([light, meal], profile), { price: 15, count: 1 });
+  assert.equal(qualifyPlace([plate("Unsourced plate", 42, 9)], false, profile), "unknown");
 });
+
 test("the counter order never invents add-ons, extra protein or prices (INT-15)", () => {
   const ask = smartAsk(sourced(plate("Chicken sandwich", 32, 8, "About 8 min")), "lunch");
   assert.ok(ask);
@@ -78,7 +66,7 @@ function chainListing(order: Order): Order {
 }
 
 test("TST-CHN-01 unconfirmed chain listings never fit, qualify, count or combine (O-DEC-17, DEC-025)", () => {
-  const profile = { maxPrice: null, minProtein: 30, maxCalories: null };
+  const profile = { minProtein: 30, maxCalories: null };
   const listed = chainListing(plate("Grilled chicken wrap", 38, 7));
   assert.equal(fitsProfile(listed, profile), false, "not a qualifying meal");
   assert.equal(
@@ -104,16 +92,11 @@ test("TST-CHN-01 unconfirmed chain listings never fit, qualify, count or combine
     chainListing(plate("Tuna pack", 20, 3)),
   ];
   assert.deepEqual(fuelCombos(shakes, profile), [], "no combinations from unconfirmed items");
-  assert.equal(
-    budgetUnlock([chainListing(plate("Steak bowl", 45, 14))], { ...profile, maxPrice: 10 }),
-    null,
-    "no budget suggestions from unconfirmed items",
-  );
 });
 
 test("TST-NUT-20 strict limits: published as printed, credible estimates with a 15% margin, nothing else (DEC-044)", () => {
-  const minP = { maxPrice: null, minProtein: 30, maxCalories: null };
-  const maxCal = { maxPrice: null, minProtein: null, maxCalories: 550 };
+  const minP = { minProtein: 30, maxCalories: null };
+  const maxCal = { minProtein: null, maxCalories: 550 };
   const est = (o: Order, label: Order["nutritionLabel"]): Order => ({
     ...o,
     nutritionStatus: "estimated",
@@ -169,7 +152,7 @@ test("TST-NUT-20 strict limits: published as printed, credible estimates with a 
   assert.equal(
     fitsProfile(
       { ...at(40, 0), nutritionStatus: "unavailable" },
-      { maxPrice: null, minProtein: null, maxCalories: null },
+      { minProtein: null, maxCalories: null },
     ),
     false,
     "a meal without known protein and calories is not shown as a fit",

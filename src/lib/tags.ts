@@ -1,7 +1,7 @@
 import { knownNutrient, type Order } from "./order.ts";
-import { estimateDish, NUTRITION_VERSION } from "./nutrition.ts";
+import { descriptionOf, estimateDish, NUTRITION_VERSION } from "./nutrition.ts";
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 const DV = {
   vitA: 900,
@@ -71,7 +71,6 @@ const PRIORITY = [
   "little-sugar",
   "lighter-fat",
   "balanced",
-  "best-value",
   "quick",
 ];
 
@@ -79,14 +78,9 @@ function band(value: number, spread: number) {
   return { lo: value * (1 - spread), hi: value * (1 + spread) };
 }
 
-function costPerGram(order: Order) {
-  const protein = order.lines.reduce((sum, line) => sum + line.p, 0);
-  if (order.price == null || order.price <= 0 || protein <= 0) return null;
-  return order.price / protein;
-}
 
 function baseTags(order: Order): MealTag[] {
-  const estimate = estimateDish(order.title);
+  const estimate = estimateDish(order.title, descriptionOf(order));
   const line = order.lines[0];
   const published =
     order.nutritionStatus === "published" && line != null && line.p > 0 && line.cal > 0;
@@ -246,27 +240,9 @@ function baseTags(order: Order): MealTag[] {
   return tags.sort((a, b) => PRIORITY.indexOf(a.id) - PRIORITY.indexOf(b.id));
 }
 
+/** Nutrition tags only: GSG no longer reads or ranks prices ("Best Value" removed 2026-12-11). */
 export function tagOrders(orders: Order[]): Order[] {
-  const tagged = orders.map((order) => ({ ...order, tags: baseTags(order) }));
-  const costs = tagged
-    .map((order) => ({ order, cost: costPerGram(order) }))
-    .filter((row) => row.cost != null)
-    .sort((a, b) => (a.cost ?? 0) - (b.cost ?? 0));
-  if (costs.length >= 3 && costs[0].cost != null) {
-    const mid = costs[Math.floor((costs.length - 1) / 2)].cost ?? 0;
-    const best = costs[0];
-    if (best.cost != null && best.cost <= mid * 0.85) {
-      best.order.tags = [
-        ...(best.order.tags ?? []),
-        {
-          id: "best-value",
-          label: "Best Value",
-          why: `About $${best.cost.toFixed(2)} per gram of protein, at least 15% under the middle of this list.`,
-        },
-      ];
-    }
-  }
-  return tagged;
+  return orders.map((order) => ({ ...order, tags: baseTags(order) }));
 }
 
 export function topTags(tags: MealTag[] | undefined, count = 3) {

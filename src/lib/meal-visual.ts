@@ -48,12 +48,6 @@ export function nutritionBadges(input: {
     badges.push({ id: "low-carb", label: "Low carb", reason: `${input.carbs}g carbohydrate` });
   if (input.fat > 0 && input.fat <= 8)
     badges.push({ id: "low-fat", label: "Low fat", reason: `${input.fat}g fat` });
-  if (input.bestValue)
-    badges.push({
-      id: "value",
-      label: "Best value",
-      reason: "Lowest cost per gram of protein in this list",
-    });
   if (input.published)
     badges.push({
       id: "published",

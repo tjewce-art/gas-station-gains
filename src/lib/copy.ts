@@ -9,10 +9,10 @@ export const COPY = {
   representative: "Representative meal image.",
   noMatches: "No matching meals nearby.",
   estimatedMatch:
-    "Estimated match: fits your limits on GSG's estimate (with a 15% safety margin), not confirmed.",
+    "Estimated match: fits your limits at the cautious end of GSG's estimate, not confirmed.",
   distance: "Distances are straight-line, not driving distance.",
   nutritionNote:
-    "Published nutrition comes from the restaurant or chain. Estimated nutrition is GSG's estimate from the dish description and can be wrong. Menus, prices and availability change.",
+    "Published nutrition comes from the restaurant or chain. Estimated nutrition is GSG's range from the dish's own menu words and can be wrong. Menus and availability change.",
   allergyNote:
     "Not for allergies or medical diets: ask the restaurant about ingredients and allergens.",
 } as const;
@@ -31,6 +31,7 @@ export function publicNote(raw: string | undefined): string {
     return COPY.unavailable;
   if (/published/i.test(text)) return COPY.published;
   if (/estimated|nutrition was not/i.test(text)) return COPY.estimated;
+  if (/^menu found,/i.test(text)) return text;
   if (/no menu|not enough|insufficient|no food/i.test(text)) return COPY.unavailable;
   return text.length > 160 ? COPY.estimated : text;
 }

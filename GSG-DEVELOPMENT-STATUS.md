@@ -1,16 +1,49 @@
 # GSG Development Status
 
-Active document 3 of 4. Updated 2026-12-10.
+Active document 3 of 4. Updated 2026-12-11.
 
 | Field | Value |
 |---|---|
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Beta | https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app (Vercel Preview, own Neon `beta` branch, Vercel sign-in required) |
 | Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
-| Cycle | **Cycle 3A (limited stabilization) complete at commit `d228971`, deployed to the beta; owner review pending.** Cycle 2 technically complete at `1e08aca` (owner acceptance pending phone test). Cycle 3B not authorized. |
+| Cycle | **Milestone "real meals on my phone" (DEC-049) in progress on the beta; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
+
+## RM. Milestone "real meals on my phone" (2026-12-11, DEC-049)
+
+### Main number: searches showing a genuine qualifying meal within 10 seconds
+
+Harness (scratch, not in the repository): a fresh phone-sized browser with GPS taps "Use my location", then the lane; every server response is recorded with its arrival time. A meal counts from the moment it reached the phone (or the lane tap, if later) when it passes the current rules (`servedMeals` then `qualifies`). Repeat areas already had saved meals nearby; first-time areas had no saved menu within 1.5 mi before the baseline. Lunch and Quick Stop are scored separately (16 searches per group).
+
+| Run | Rules used to judge | All | Repeat | First-time |
+|---|---|---|---|---|
+| Baseline (beta at `09e8e34`) | Rules live at the time | 8/32 | 6/16 | 2/16 |
+| Baseline, same captures | Milestone rules (genuine meals only) | 18/32 | 11/16 | 7/16 |
+| After | Milestone rules | see below | | |
+
+- The baseline "hits" under the old rules included junk (a heading "YOUR SMOOTHIE'S SIDEKICK" at 56 g, a 30 g chocolate shake estimate, a template 56 g/437 kcal for many dishes). The milestone rules reject these. The same captures still score higher under the milestone rules because the new estimator gives a rankable, named-ingredient estimate to dishes the old rules did not count; each first meal was reviewed by hand. Baseline first meals now include 7-Eleven's Sausage, Egg & Cheese Croissant (21 g at its low end), Bonefish Grill 9 oz Sirloin, Pardon My Cheesesteak.
+- Lunch in first-time areas had no qualifying meal on screen within 10 s at baseline (first meals at 11 to 18 s, from research in progress).
+- Repeat areas: Carle Place, the owner's usual area (near the West Babylon / Lindenhurst line), Huntington, Rockville Centre, Massapequa, Bay Shore, Valley Stream, Patchogue. First-time areas: Floral Park, Merrick, Wantagh, East Meadow, Brentwood, Ronkonkoma, Holbrook, Commack. The after-run repeats the same repeat areas; first-time searches use matched new areas (saved research from the baseline would otherwise count).
+
+### Site count reconciled (467 versus 470)
+
+470 was the number of research records (rows of `gsg_site_research`); 467 the number of distinct websites. A few chain sites have two records (chain scope and site scope): jerseymikes, dominos, popeyes, starbucks. Today: 534 rows, 530 sites. Outcomes by row: no_items 118, ok 112, unreachable 94, blocked 53, no_source_found 53, robots_disallowed 50, data_not_menu 41, javascript_only 13. Only the 112 "ok" sites (about 21%) yielded a menu, so site counts overstate coverage by about five times; forecasts must use menus saved, not sites tried.
+
+### Menu-to-meal path
+
+- Restaurant PDF: 14 real restaurant menu PDFs were found by the engine earlier but read as empty (the reader handled only nutrition tables), including Cara Mia (Floral Park and Seaford), Nino's Deli, Jerlando's (Watkins Glen), Pittsfield Cafe and Señor Taco. The new reader handles these layouts; "nothing found" records from before it are retried once on customer demand. Proof on the beta: see after-run notes.
+- Restaurant website: item cards (including `<div>` cards) with or without prices.
+- Verified chain: Smoothie King, whose official nutrition is already served at verified stores (published protein and calories for the exact item). McDonald's official nutrition was not checked from this session (**unverified**).
+- Estimator blind check against published values in the library (Smoothie King items with protein; Slim Chickens, Arby's and Five Guys calories): 0 false high-protein passes (an estimate passing 20 g at its low end where the published value is below 20 g); calories within 20% for 15 of 128 items, mostly because "meals" and "boxes" include sides and a drink the name does not list; those are now "limited" and never ranked. The estimator is used only where published values do not exist.
+
+### Collection permissions and notices (checks only; nothing activated)
+
+- Vercel fair-use guidelines and their treatment of scrapers: the page could not be read from this session (**unverified**). No worker run is proposed until it is read.
+- Research obeys robots.txt (50 sites refused us) and never bypasses bot checks (53 blocked).
+- Foursquare notice: `/attribution.html` matches Overture's attribution text for release 2026-11-18.0 word for word (checked against docs.overturemaps.org on 2026-12-11) and links NOTICE.txt. The full NOTICE.txt text could not be fetched from this session (host not allowed), so it is linked, not reproduced (**open item**).
 
 ## C3A. Cycle 3A: limited stabilization (2026-12-10, DEC-048)
 
