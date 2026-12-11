@@ -159,7 +159,33 @@ export function validateItems(items: EngineItem[], minItems = 3): Validation {
  * heading, navigation, promotion or a non-food product. Items with their own published
  * nutrition keep heading-like names ("Chicken Sandwiches" can be one product on a chain's page).
  */
+/**
+ * A menu description or ingredient list read as if it were a dish name: "Served over Spaghetti
+ * or Risotto - Clam - Shrimp", "Robiola - Bechamel - Mozz - Ham - Sunny Side Egg", "3pcs each of
+ * tuna, salmon & yellowtail", "Teriyaki glaze, sweet wasabi aioli", "Shrimp /".
+ */
+export function descriptionLikeName(name: string) {
+  const n = name.trim();
+  const firstWord = n.match(/[A-Za-z]+/)?.[0] ?? "";
+  if (/^[a-z]/.test(firstWord)) return true;
+  if (/^(served|with|topped|choice|comes|includes|add|sub|substitute|over|on a|in a|tossed|finished)\b/i.test(n)) return true;
+  // "Robiola - Bechamel - Mozz - Ham" lists ingredients; "Two Eggs Any Style - Bacon - Toast"
+  // names a dish first.
+  if ((n.match(/\s[-–]\s/g) ?? []).length >= 2 && !FOOD.test(n.split(/\s[-–]\s/)[0])) return true;
+  if (/^\/|\/$/.test(n)) return true;
+  const commas = (n.match(/,/g) ?? []).length;
+  // A comma list with lower-case words is a description; "Burrito, Ham, Egg & Cheese" is a name.
+  if (commas >= 1 && /,\s*[a-z]/.test(n)) return true;
+  return false;
+}
+
 export function servableName(name: string, published: boolean) {
+  if (!published && descriptionLikeName(name)) return false;
+  // A chart's check-mark column read into the name ("X Philly Cheesesteak").
+  if (/^[xX✓•]\s+[A-Z]/.test(name)) return false;
   if (!plausibleName(name)) return false;
+  // Two sentences fused into one name ("Onions on a Hero. Chicken Little"): a description
+  // fragment joined to the next dish, not a dish.
+  if (/[a-z]{3,}\.\s+[A-Z]/.test(name)) return false;
   return published || !categoryLike(name);
 }

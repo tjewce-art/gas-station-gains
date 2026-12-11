@@ -287,3 +287,31 @@ test("RM-EST-12 'chicken salad' on bread is the mayo-bound salad, not grilled br
   assert.ok(e.parts.some((p) => p.id === "chicken-salad"));
   assert.ok(e.kcal / e.p > 15, "mayo-bound: far from 1 g per 10 calories");
 });
+
+test("RM-NAME-02 two sentences fused into one name are not a dish (Dooley's 'Onions on a Hero. Chicken Little')", () => {
+  assert.equal(servableName("Onions on a Hero. Chicken Little", false), false);
+  assert.equal(servableName("St. Louis Ribs", false), true, "abbreviations are not sentences");
+});
+
+test("RM-EST-13 a chicken biscuit is a breakfast filet, not a lunch portion", () => {
+  assert.ok(estimateDish("Chicken & Cheese Biscuit")!.lowProtein < 25);
+});
+
+test("RM-EST-14 a stew has a smaller meat share than a curry", () => {
+  const stew = estimateDish("Beef Stew")!;
+  assert.ok(stew.lowProtein < 20, `${stew.lowProtein} g`);
+});
+
+test("RM-NAME-03 descriptions and ingredient lists read from real PDFs are not dishes; real dish names stay", () => {
+  for (const junk of [
+    "Served over Spaghetti or Risotto - Clam - Shrimp",
+    "Robiola - Bechamel - Mozz - Ham - Sunny Side Egg",
+    "3pcs each of tuna, salmon & yellowtail",
+    "Teriyaki glaze, sweet wasabi aioli",
+    "Shrimp /",
+    "X Philly Cheesesteak",
+  ])
+    assert.equal(servableName(junk, false), false, junk);
+  for (const dish of ["Two Eggs Any Style - Bacon - Home Fries - Toast", "Burrito, Egg & Cheese", "Penne Pollo Caprese", "Angus Rib Eye* (16oz)"])
+    assert.equal(servableName(dish, false), true, dish);
+});

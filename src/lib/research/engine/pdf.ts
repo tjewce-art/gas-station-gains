@@ -8,6 +8,7 @@
  * (a header naming Calories/Protein/... followed by rows of numbers).
  */
 import type { EngineItem, Nutrients } from "./structured.ts";
+import { descriptionLikeName } from "./validate.ts";
 
 /**
  * zlib from the Node runtime, looked up at call time so that nothing bundled for
@@ -311,15 +312,14 @@ export function menuRows(lines: string[]): EngineItem[] {
       continue;
     }
     // "HOT HEROES" and "SALADS" are headings; an all-capitals single dish ("CHICKEN PARM") is not.
-    if (sectionLike(line) && (!MENU_FOOD.test(line) || /(s|es)$/i.test(line))) {
+    if (sectionLike(line) && (!MENU_FOOD.test(line) || /(s|es)$/i.test(line) || (line === line.toUpperCase() && line.split(" ").length <= 2))) {
       section = line.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase());
       last = null;
       continue;
     }
     const price = line.match(PRICE_TAIL);
-    const name = (price ? line.slice(0, price.index) : line).replace(/[.\s…-]+$/, "").trim();
-    const commas = (name.match(/,/g) ?? []).length;
-    const descriptionLike = /^[a-z(]/.test(name) || commas >= 2 || name.split(" ").length > 12;
+    const name = (price ? line.slice(0, price.index) : line).replace(/[.\s…-]+$/, "").replace(/^[xX✓•*]\s+/, "").trim();
+    const descriptionLike = /^[(]/.test(name) || descriptionLikeName(name) || name.split(" ").length > 12;
     if (last && !price && descriptionLike) {
       last.description = last.description ? `${last.description} ${line}`.slice(0, 300) : line.slice(0, 300);
       continue;

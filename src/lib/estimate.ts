@@ -159,7 +159,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   // A breakfast sandwich holds one or two eggs and a thin slice of meat, not a lunch portion.
   const breakfast =
     ((/\begg\b/.test(head) && /\b(croissant|biscuit|english muffin|bagel|breakfast|egg (&|and) cheese|roll)\b/.test(t)) ||
-      (/\b(biscuit|croissant|english muffin|muffin)\b/.test(head) && /\b(sausage|bacon|ham)\b/.test(head))) &&
+      (/\b(biscuit|croissant|english muffin|muffin)\b/.test(head) && /\b(sausage|bacon|ham|chicken)\b/.test(head))) &&
     !/\b(salad|platter|plate|omelet|omelette)\b/.test(head);
   const fried =
     (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn)\b/.test(head) ||
@@ -187,7 +187,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     const pieceCount = countOf(t, /(tenders?|nuggets?|wings?|strips|bites|fingers|shrimp)\b/);
     const portionKey = form === "salad" ? "salad" : ["sandwich", "hero", "wrap", "burger", "bagel", "pita", "taco", "quesadilla"].includes(form) ? "sandwich" : "plate";
     let [lo, hi] = rule.portion[portionKey];
-    if (breakfast) [lo, hi] = [35, 60];
+    if (breakfast) [lo, hi] = rule.id === "chicken-grilled" ? [45, 90] : [35, 60];
     // Sausage gravy carries a little crumbled sausage, not a patty.
     if (/\bgravy\b/.test(head)) [lo, hi] = [15, 35];
     // Cafe flatbreads are small and vary widely (Smoothie King's chicken flatbreads publish 15-20 g).
@@ -287,7 +287,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
       const [lo, hi] = stated ? [stated.grams * 0.9, stated.grams * 1.05] : [280, 420];
       if (stated) statedPortion = stated.written;
       const meat = rule ? (fried && rule.fried ? rule.fried : rule.id) : null;
-      if (meat) parts.push(c(meat, Math.round(lo * 0.4), Math.round(hi * 0.5), `${rule!.label} in the sauce${stated ? ` (menu states ${stated.written} serving)` : ""}`));
+      // A stew or chili is mostly vegetables, beans and broth: a smaller meat share than a curry.
+      const share = /\b(stew|chili|goulash)\b/.test(t) ? [0.2, 0.3] : [0.4, 0.5];
+      if (meat) parts.push(c(meat, Math.round(lo * share[0]), Math.round(hi * share[1]), `${rule!.label} in the sauce${stated ? ` (menu states ${stated.written} serving)` : ""}`));
       parts.push(c(/\b(cream|tikka|korma|butter|makhani|masala)\b/.test(t) ? "curry-sauce-cream" : "curry-sauce", Math.round(lo * 0.5), Math.round(hi * 0.6), "sauce"));
       break;
     }
