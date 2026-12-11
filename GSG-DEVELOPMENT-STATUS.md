@@ -10,6 +10,10 @@ Active document 3 of 4. Updated 2026-12-11.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
+## Latest change (2026-12-11, DEC-050)
+
+Owner request after trying the beta: lists by distance, and missing places such as Jersey Mike's. Done on the branch: lists nearest first; other places shown expanded and nearest first; each lane adds the nearest location of every recognized chain; a place without a menu says what its website check found. Jersey Mike's has no meals because jerseymikes.com disallows automated readers (robots.txt), which GSG respects; a permitted source is an owner decision.
+
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
 
 ## RM. Milestone "real meals on my phone" (2026-12-11, DEC-049)

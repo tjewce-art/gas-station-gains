@@ -1128,7 +1128,12 @@ function placeStatus(
     if (limited) return "Menu found, no meal fits your limits";
     const floor = lane === "lunch" ? 20 : 12;
     // Meals that might reach the floor but whose portions are not stated well enough to rank.
-    if (orders.some((order) => order.estimate && !order.estimate.rankable && order.estimate.highProtein >= floor))
+    if (
+      orders.some(
+        (order) =>
+          order.estimate && !order.estimate.rankable && order.estimate.highProtein >= floor,
+      )
+    )
       return "Menu found, portions not stated clearly enough to rank";
     return lane === "lunch"
       ? "Menu found, no full meal reaches 20 g protein"
@@ -1176,26 +1181,23 @@ function NearList({
     .sort(comparePlaces)
     .slice(0, TOP_PLACES);
   const topIds = new Set(top.map((row) => row.place.id));
-  const others = rows
-    .filter((row) => !topIds.has(row.place.id))
-    .sort((a, b) => {
-      const reading = (row: typeof a) => (pending.includes(row.place.id) ? 0 : 1);
-      return reading(a) - reading(b) || a.miles - b.miles;
-    });
+  // Every other listed place, nearest first, so a place without a readable menu (for example a
+  // chain whose website refuses automated readers) is still visible with what GSG found (DEC-050).
+  const others = rows.filter((row) => !topIds.has(row.place.id)).sort((a, b) => a.miles - b.miles);
   const checking = rows.filter((row) => pending.includes(row.place.id)).length;
   const laneName = lane === "lunch" ? "Lunch" : "Quick stop";
   return (
     <div className="mt-6" data-testid="top-list">
       <h2 className="text-sm font-semibold text-muted">
         {top.length > 0
-          ? `Top ${top.length} ${laneName} ${top.length === 1 ? "place" : "places"} near you`
+          ? `${top.length} nearest ${laneName} ${top.length === 1 ? "place" : "places"} with a meal that ${limited ? "fits" : "qualifies"}`
           : `${laneName} near you`}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
           : top.length > 0
-            ? `Ranked by meals that ${limited ? "fit your limits" : "qualify"} and come close to 1 g protein per 10 calories.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
+            ? `Closest first. Each shows its best meal by protein per calorie.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
             : checking
               ? `No qualifying meal saved yet. ${checking} ${checking === 1 ? "menu is" : "menus are"} being read now.`
               : "No qualifying meal found yet within 6 miles."}
@@ -1223,9 +1225,9 @@ function NearList({
         })}
       </ul>
       {others.length > 0 ? (
-        <details className="mt-4" open={top.length === 0}>
+        <details className="mt-4" open>
           <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-muted">
-            Other places checked ({others.length})
+            Other places nearby ({others.length}), closest first
           </summary>
           <ul className="mt-2 flex flex-col gap-2">
             {others.map((row) => {
@@ -1233,7 +1235,7 @@ function NearList({
               // Qualifying places beyond the top 10 say so; they are not "nothing qualifies".
               const status =
                 row.rank.qualifying > 0
-                  ? `${row.rank.qualifying} ${row.rank.qualifying === 1 ? "meal qualifies" : "meals qualify"}, ranked below the top ${TOP_PLACES}`
+                  ? `${row.rank.qualifying} ${row.rank.qualifying === 1 ? "meal qualifies" : "meals qualify"}, farther than the ${TOP_PLACES} listed above`
                   : placeStatus(
                       row.place,
                       menus[row.place.id],

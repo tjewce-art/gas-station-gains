@@ -23,8 +23,9 @@ import { serveChainMenu } from "./chain-serve";
 import { currentChainMenu, openReview, storedLocation } from "./chain-store";
 import { itemKeyOf, suppressedAt } from "./item-suppression";
 import { franchiseKey, officialDomains } from "./chains";
-import { publicNote } from "./copy";
+import { publicNote, siteNoteFrom } from "./copy";
 import { getSql } from "./db";
+import { scopeFor } from "./research/engine/intel-store";
 import { locateStorePage } from "./store-directory";
 import { sameSiteMenuKey } from "./place-registry";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
@@ -121,10 +122,11 @@ export const READER_CHANGED_AT = Date.parse("2026-12-11T12:00:00Z");
 /** Negative cache: a recent "nothing found" is not researched again until it expires (RES-04). */
 async function recentMiss(key: string) {
   const sql = await getSql();
-  const rows = await sql.query<{ evidence: string; expires_at: string; researched_at: string | null }>(
-    "select evidence, expires_at, researched_at from gsg_menu where place_id = $1",
-    [key],
-  );
+  const rows = await sql.query<{
+    evidence: string;
+    expires_at: string;
+    researched_at: string | null;
+  }>("select evidence, expires_at, researched_at from gsg_menu where place_id = $1", [key]);
   const row = rows[0];
   if (!row || row.evidence !== "INSUFFICIENT") return false;
   if (row.researched_at && new Date(row.researched_at).getTime() < READER_CHANGED_AT) return false;
@@ -408,8 +410,49 @@ function answer(
 
 const EMPTY: MenuResearch = { evidence: "INSUFFICIENT", orders: [], note: "" };
 
-export const FUEL_ONLY_NOTE = "Fuel stop without a listed kitchen. GSG does not look for a menu here.";
-export const NO_WEBSITE_NOTE = "No website is listed for this place, so GSG has nothing to read yet.";
+const MISS_NOTE = "No menu tied to this restaurant was found yet.";
+/** Scopes GSG's research engine records for this place: its chain and its own website. */
+export function siteScopesFor(place: Pick<DiscoveredPlace, "name" | "website">): string[] {
+  const scopes: string[] = [];
+  const chainSlug = franchiseKey(place.name);
+  if (chainSlug) scopes.push(scopeFor({ chainSlug }));
+  if (place.website) {
+    try {
+      scopes.push(scopeFor({ site: place.website }));
+    } catch {
+      // Not a URL: nothing recorded for it.
+    }
+  }
+  return scopes;
+}
+
+/**
+ * What GSG found when it last checked this place's website (DEC-050): for example Jersey
+ * Mike's site disallows automated readers in robots.txt, and GSG respects that. Read-only.
+ */
+export async function siteCheckNote(place: DiscoveredPlace): Promise<string | null> {
+  const scopes = siteScopesFor(place);
+  if (scopes.length === 0) return null;
+  try {
+    const sql = await getSql();
+    const rows = await sql.query<{ failure: string | null }>(
+      "select failure from gsg_site_research where scope = any($1) and failure is not null",
+      [scopes],
+    );
+    return siteNoteFrom(rows.map((r) => r.failure));
+  } catch {
+    return null;
+  }
+}
+
+async function missNote(place: DiscoveredPlace) {
+  return (await siteCheckNote(place)) ?? MISS_NOTE;
+}
+
+export const FUEL_ONLY_NOTE =
+  "Fuel stop without a listed kitchen. GSG does not look for a menu here.";
+export const NO_WEBSITE_NOTE =
+  "No website is listed for this place, so GSG has nothing to read yet.";
 
 /**
  * Places within `miles` of a point that the saved library knows something about: a saved menu
@@ -548,10 +591,13 @@ export async function peekMenu(place: DiscoveredPlace): Promise<MenuAnswer | nul
   }
   const { fresh } = await savedMenuFor(place, key);
   if (fresh) return answer(fresh, false, "done");
-  if (await recentMiss(key))
-    return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
+  if (await recentMiss(key)) return answer(EMPTY, false, "done", await missNote(place));
   const now = await status(key);
   if (now === "active" || now === "queued") return honestAnswer(key);
+  // Never researched as a place, but its website (or its chain's) was checked and refused or
+  // gave nothing: say so in the list rather than "not checked yet" (DEC-050).
+  const site = await siteCheckNote(place);
+  if (site) return answer(EMPTY, false, "done", site);
   return null;
 }
 
@@ -601,7 +647,7 @@ export async function kickResearch(
       miss: true,
       chain: key.startsWith("chain:"),
     });
-    return answer(EMPTY, false, "done", "No menu tied to this restaurant was found yet.");
+    return answer(EMPTY, false, "done", await missNote(place));
   }
   // Fuel-only stops are never researched for a menu; the classification is recomputed from the
   // place's kinds and name, so records stored under the earlier rule are corrected (milestone
@@ -665,12 +711,7 @@ export async function kickResearch(
     if (done) {
       const saved = await readMenu(key, true);
       const best = saved && saved.orders.length >= done.orders.length ? saved : done;
-      return answer(
-        best,
-        false,
-        "done",
-        best.orders.length ? best.note : "No menu tied to this restaurant was found yet.",
-      );
+      return answer(best, false, "done", best.orders.length ? best.note : await missNote(place));
     }
   }
   return honestAnswer(key);

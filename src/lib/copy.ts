@@ -17,12 +17,47 @@ export const COPY = {
     "Not for allergies or medical diets: ask the restaurant about ingredients and allergens.",
 } as const;
 
+/**
+ * What GSG found when it last checked a place's own website, by the research engine's failure
+ * code (DEC-050). Shown in the place list instead of a vague "unavailable".
+ */
+export const SITE_NOTES: Record<string, string> = {
+  robots_disallowed: "Website asks apps not to read its menu",
+  blocked: "Website blocked GSG's menu reader",
+  javascript_only: "Menu only loads in a format GSG can't read yet",
+  unreachable: "Website didn't respond when checked",
+  no_source_found: "No menu found on its website",
+  no_items: "Website menu had no readable dishes",
+  data_not_menu: "Website menu had no readable dishes",
+};
+
+const SITE_NOTE_TEXT = new Set(Object.values(SITE_NOTES));
+
+/** Most telling failure first: a refusal explains a miss better than "no items". */
+const SITE_FAILURE_ORDER = [
+  "robots_disallowed",
+  "blocked",
+  "javascript_only",
+  "unreachable",
+  "no_source_found",
+  "data_not_menu",
+  "no_items",
+];
+
+/** The note for the most telling recorded website failure, or null when none is recorded. */
+export function siteNoteFrom(failures: (string | null)[]): string | null {
+  for (const failure of SITE_FAILURE_ORDER)
+    if (failures.includes(failure)) return SITE_NOTES[failure] ?? null;
+  return null;
+}
+
 const INTERNAL =
   /budget|identity locked|searches prepared|nothing was invented|api key|google places is not|cache|provider|owner approval|stage:|\b\d+ms\b|database|stack/i;
 
 export function publicNote(raw: string | undefined): string {
   const text = (raw ?? "").replace(/\s+/g, " ").trim();
   if (!text) return "";
+  if (SITE_NOTE_TEXT.has(text)) return text;
   if (INTERNAL.test(text)) {
     if (/confirm availability|not confirmed/i.test(text)) return COPY.confirm;
     return COPY.unavailable;

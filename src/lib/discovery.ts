@@ -204,7 +204,15 @@ export function inferCuisine(name: string, kinds: string[], cuisineTag = "") {
   return tag || undefined;
 }
 
-const KITCHEN_KINDS = ["restaurant", "fast_food", "deli", "cafe", "food_court", "ice_cream", "bakery"];
+const KITCHEN_KINDS = [
+  "restaurant",
+  "fast_food",
+  "deli",
+  "cafe",
+  "food_court",
+  "ice_cream",
+  "bakery",
+];
 
 /**
  * The directory category is a cuisine hint only for places that are kitchens by category
@@ -393,8 +401,37 @@ function closest(places: DiscoveredPlace[], count: number) {
     .slice(0, count);
 }
 
+/** Most extra chain locations one lane list adds beyond its nearest places (DEC-050). */
+export const CHAIN_EXTRAS = 16;
+
+/**
+ * The nearest location of each recognized chain the list does not already include (DEC-050):
+ * in a dense area the nearest 24 places can all sit within a mile, which hid a chain such as
+ * Jersey Mike's two miles away. One location per chain, nearest first, capped.
+ */
+export function withNearestChains(
+  picked: DiscoveredPlace[],
+  rows: DiscoveredPlace[],
+  extra = CHAIN_EXTRAS,
+) {
+  const chains = new Set(picked.map((place) => place.chainSlug).filter(Boolean));
+  const ids = new Set(picked.map((place) => place.id));
+  const added: DiscoveredPlace[] = [];
+  for (const place of closest(rows, rows.length)) {
+    if (added.length >= extra) break;
+    if (!place.chainSlug || chains.has(place.chainSlug) || ids.has(place.id)) continue;
+    chains.add(place.chainSlug);
+    added.push(place);
+  }
+  return [...picked, ...added];
+}
+
 function pickLane(places: DiscoveredPlace[], lane: "quick" | "lunch") {
   const rows = places.filter((place) => place.lane === lane);
+  return withNearestChains(pickNearest(rows, lane), rows);
+}
+
+function pickNearest(rows: DiscoveredPlace[], lane: "quick" | "lunch") {
   if (lane === "lunch") return closest(rows, 24);
   const fuel = closest(
     rows.filter((place) => place.kinds.includes("fuel")),

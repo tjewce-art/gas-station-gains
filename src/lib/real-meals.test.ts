@@ -6,7 +6,7 @@ import { deflateSync } from "node:zlib";
 import { ordersFromEngine } from "./menu-stages.ts";
 import { menuRows, pdfLines } from "./research/engine/pdf.ts";
 import { extractPage } from "./research/engine/pipeline.ts";
-import { directoryPlace, foodServiceOf } from "./discovery.ts";
+import { CHAIN_EXTRAS, directoryPlace, foodServiceOf, withNearestChains, type DiscoveredPlace } from "./discovery.ts";
 import { extractDishes } from "./menu-extract.ts";
 import { estimateDish } from "./nutrition.ts";
 import type { Order } from "./order.ts";
@@ -14,6 +14,9 @@ import { researchPriority } from "./prefetch.ts";
 import { comparePlaces, placeRank, qualifies, TOP_PLACES } from "./rank.ts";
 import { servableName, validateItems } from "./research/engine/validate.ts";
 import { servedMeals } from "./serve-meals.ts";
+import { publicNote, SITE_NOTES, siteNoteFrom } from "./copy.ts";
+import { scopeFor } from "./research/engine/intel-store.ts";
+import { franchiseKey } from "./chains.ts";
 
 function row(name: string, kinds: string, category: string, website: string | null = null) {
   return {
@@ -184,7 +187,7 @@ function published(title: string, cal: number, p: number): Order {
   };
 }
 
-test("RM-RANK-01 places rank by qualifying meals near 1 g protein per 10 calories, then best meal, then distance", () => {
+test("RM-RANK-01 placeRank counts qualifying meals near 1 g protein per 10 calories; places list nearest first (DEC-050)", () => {
   const lean = placeRank([published("Grilled Chicken Plate", 450, 48), published("Turkey Wrap", 400, 32)], "lunch");
   const heavy = placeRank([published("Chicken Parm Hero", 1100, 52)], "lunch");
   const none = placeRank([published("Pasta Marinara", 700, 12)], "lunch");
@@ -198,7 +201,13 @@ test("RM-RANK-01 places rank by qualifying meals near 1 g protein per 10 calorie
     { rank: lean, miles: 3 },
   ];
   places.sort(comparePlaces);
-  assert.equal(places[0].rank, lean, "more meals near the target beats being closer");
+  assert.equal(places[0].rank, heavy, "the nearer place lists first (DEC-050)");
+  const tied = [
+    { rank: heavy, miles: 1 },
+    { rank: lean, miles: 1 },
+  ];
+  tied.sort(comparePlaces);
+  assert.equal(tied[0].rank, lean, "at the same distance, more near-target meals list first");
   assert.equal(TOP_PLACES, 10);
 });
 
@@ -323,4 +332,42 @@ test("RM-EST-15 phone check: omelette eggs counted, bowls get a base, stir-fries
   assert.equal(estimateDish("#6 Combo", "chicken, broccoli and rice")!.confidence, "Limited-confidence estimate");
   assert.equal(estimateDish("C 2. Triple Delight", "chicken, beef and shrimp in brown sauce")!.confidence, "Limited-confidence estimate");
   assert.ok(estimateDish("Chicken Roll")!.lowKcal > 550, "dough rolled around the filling");
+});
+
+test("RM-SITE-01 a place whose website refuses automated readers says so in the list (DEC-050)", () => {
+  // Jersey Mike's: robots.txt on jerseymikes.com disallows GSG, recorded under both scopes.
+  const slug = franchiseKey("Jersey Mike's Subs");
+  assert.ok(slug, "Jersey Mike's is a recognized chain");
+  assert.equal(scopeFor({ site: "https://www.jerseymikes.com/34020/carle-place-ny" }), "site:jerseymikes.com");
+  const note = siteNoteFrom(["no_items", "robots_disallowed", null]);
+  assert.equal(note, SITE_NOTES.robots_disallowed, "the refusal explains the miss, not 'no items'");
+  assert.equal(publicNote(note ?? ""), note, "the note reaches the list unchanged");
+  assert.equal(siteNoteFrom([null]), null, "no recorded failure: no claim");
+  assert.equal(siteNoteFrom([]), null);
+  // Every site note passes through publicNote unchanged (none is turned into "unavailable").
+  for (const text of Object.values(SITE_NOTES)) assert.equal(publicNote(text), text);
+});
+
+test("RM-LIST-01 a lane list adds the nearest location of each chain beyond its nearest places (DEC-050)", () => {
+  const place = (id: string, miles: number, chainSlug?: string) =>
+    ({ id, name: id, miles, lat: 0, lng: 0, lane: "lunch", kinds: ["deli"], chainSlug }) as unknown as DiscoveredPlace;
+  // A dense area: the nearest 24 places are all independents within a mile.
+  const near = Array.from({ length: 24 }, (_, i) => place(`deli-${i}`, 0.1 + i * 0.03));
+  const rows = [
+    ...near,
+    place("jm-lindenhurst", 2.0, "jersey-mikes"),
+    place("jm-far", 4.6, "jersey-mikes"),
+    place("subway-1", 1.2, "subway"),
+    place("deli-far", 1.5),
+  ];
+  const list = withNearestChains(near, rows);
+  const ids = list.map((p) => p.id);
+  assert.ok(ids.includes("jm-lindenhurst"), "the nearest Jersey Mike's is listed");
+  assert.ok(!ids.includes("jm-far"), "one location per chain");
+  assert.ok(ids.includes("subway-1"));
+  assert.ok(!ids.includes("deli-far"), "independents beyond the nearest places are not added");
+  assert.equal(list.length, 26);
+  // A chain already among the nearest places is not added twice; the extras are capped.
+  const many = Array.from({ length: 40 }, (_, i) => place(`c${i}`, 2 + i * 0.1, `chain-${i}`));
+  assert.equal(withNearestChains(near, [...near, ...many]).length, 24 + CHAIN_EXTRAS);
 });

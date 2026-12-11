@@ -25,6 +25,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-047 | Cycle 2: Overture directory for New York, refresh identity rules, protein defaults, drink exclusion, same-menu-page reuse (below). |
 | DEC-048 | Cycle 3A: saved menus in the list, lane-aware research priority, honest statuses, data-quality corrections (below). |
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
+| DEC-050 | Owner request 2026-12-11: place lists by distance, nearest location of each chain listed, website-check statuses (below). Supersedes the place order of DEC-049. |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -68,6 +69,16 @@ Owner approval 2026-12-11 (code, tests, commits, pushes and beta deployment; spe
 - **Monthly refresh** of chain and prepared-food menus remains the direction for the library; scheduling it is a later approval.
 - **Not done / needs approval:** worker activation, scheduled collection, bulk imports, spending, main merge, production.
 
+### DEC-050 (2026-12-11). Lists by distance; chains no longer hidden; what the website check found
+
+Owner request after trying the beta: "list the results by distance, and many results are missing like Jersey Mike's".
+
+- **Order.** Each lane lists up to 10 places with a qualifying meal, nearest first (`rank.ts` `comparePlaces`: miles, then near-target meals, then the best meal). Each row still shows its best meal by protein per calorie. The qualifying rule (`qualifies`) is unchanged. Heading: "N nearest Lunch places with a meal that qualifies".
+- **Other places.** Every other listed place is shown expanded ("Other places nearby (N), closest first"), not collapsed, sorted by distance, with its status.
+- **Missing chains.** In a dense area the nearest 24 Lunch places can all sit within a mile (313 lunch-type directory places lie within 2 mi of the owner's usual area), which hid the Jersey Mike's two miles away. Each lane now also lists the nearest location of every recognized chain not already listed, up to 16 more (`discovery.ts` `withNearestChains`, `CHAIN_EXTRAS`).
+- **Why Jersey Mike's has no meals.** jerseymikes.com disallows automated readers in robots.txt (recorded by the research engine under `chain:jersey-mikes` and `site:jerseymikes.com`), and GSG respects that (OC-8 §7). No other permitted source is in use. Getting its menu needs a permitted source (for example the chain providing it) and is an owner decision.
+- **Statuses from the website check.** When a place has no menu, the list says what the last website check found instead of "Menu information currently unavailable": "Website asks apps not to read its menu" (robots.txt), "Website blocked GSG's menu reader", "Menu only loads in a format GSG can't read yet", "Website didn't respond when checked", "No menu found on its website", "Website menu had no readable dishes" (`copy.ts` `SITE_NOTES`, `siteNoteFrom`; `food-store.ts` `siteCheckNote`, read-only). A place never checked keeps "Not checked yet".
+
 ## 2. Tests
 
 Run before every commit and record the real output:
@@ -95,11 +106,15 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
-| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02 | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (distance order), RM-LIST-01 (nearest chain locations), RM-SITE-01 (website-check statuses) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
-### Latest results (2026-12-11, milestone "real meals")
+### Latest results (2026-12-11, DEC-050)
+
+- `npm test`: 214 pass, 0 fail, template suite 6 pass. `tsc` clean; `eslint` 0 errors (17 warnings, none new errors). `npm run build` passes.
+
+### Earlier results (2026-12-11, milestone "real meals")
 
 - `npm test`: 212 pass, 0 fail (Postgres-only tests skipped as before), template suite 6 pass. `tsc` clean; `eslint` 0 errors (warnings pre-existing). `npm run build` passes.
 

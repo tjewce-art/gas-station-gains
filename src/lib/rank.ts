@@ -228,7 +228,11 @@ export type PlaceRank = {
 };
 
 /** How a place ranks for a lane: meals that qualify and approach 1:10, then its best meal. */
-export function placeRank(orders: Order[], lane: "lunch" | "quick", limits?: MealLimits): PlaceRank {
+export function placeRank(
+  orders: Order[],
+  lane: "lunch" | "quick",
+  limits?: MealLimits,
+): PlaceRank {
   const meals = orders.filter((order) => qualifies(order, lane, limits));
   let best: Order | null = null;
   let bestDensity = 0;
@@ -236,7 +240,10 @@ export function placeRank(orders: Order[], lane: "lunch" | "quick", limits?: Mea
   for (const meal of meals) {
     const d = density(meal);
     if (d >= NEAR_TARGET) near += 1;
-    if (d > bestDensity || (d === bestDensity && best && (judgedMacros(meal)?.p ?? 0) > (judgedMacros(best)?.p ?? 0))) {
+    if (
+      d > bestDensity ||
+      (d === bestDensity && best && (judgedMacros(meal)?.p ?? 0) > (judgedMacros(best)?.p ?? 0))
+    ) {
       best = meal;
       bestDensity = d;
     }
@@ -244,15 +251,18 @@ export function placeRank(orders: Order[], lane: "lunch" | "quick", limits?: Mea
   return { qualifying: meals.length, nearTarget: near, best, bestDensity };
 }
 
-/** Order of places in a lane list: more near-target meals, then the better best meal, then nearer. */
+/**
+ * Order of places in a lane list: nearest first (owner request 2026-12-11, DEC-050). Places at
+ * the same distance keep the earlier quality order: more near-target meals, then the better best meal.
+ */
 export function comparePlaces(
   a: { rank: PlaceRank; miles: number },
   b: { rank: PlaceRank; miles: number },
 ) {
   return (
+    a.miles - b.miles ||
     b.rank.nearTarget - a.rank.nearTarget ||
-    b.rank.bestDensity - a.rank.bestDensity ||
-    a.miles - b.miles
+    b.rank.bestDensity - a.rank.bestDensity
   );
 }
 

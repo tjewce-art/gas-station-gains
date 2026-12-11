@@ -38,7 +38,7 @@ Research runs once and is reused by every later customer. Each search sends one 
 
 ## 4. Recommendations (Cycles 1 and 2; place list DEC-049)
 
-- The list shows up to 10 places per lane, from saved verified menus, ranked by how many qualifying meals reach or approach 1 g protein per 10 calories, then the best meal, then distance. Fewer when fewer qualify. Each row shows its best meal. Gas stations and convenience stores appear when there is evidence they serve the food shown. Every other place is in a collapsed "Other places checked" list with a status that says what GSG actually checked.
+- The list shows up to 10 places per lane that have a qualifying meal from saved verified menus, nearest first (DEC-050); places at the same distance by meals at or near 1 g protein per 10 calories, then the best meal. Fewer when fewer qualify. Each row shows its best meal. Gas stations and convenience stores appear when there is evidence they serve the food shown. Every other listed place is shown, expanded and nearest first, in "Other places nearby" with a status that says what GSG actually checked, including what the last website check found (for example a robots.txt refusal). Each lane lists its nearest places plus the nearest location of every recognized chain (up to 16 more).
 
 - At most 15 recommendations per establishment.
 - Order of operations: eligibility, then the customer's filters, then ranking, then the cap. Changing a preference recalculates from the complete saved menu.
