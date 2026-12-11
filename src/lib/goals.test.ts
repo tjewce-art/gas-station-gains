@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Order } from "../data/stops.ts";
+import type { Order } from "./order.ts";
 import { goalMatch, placeMatch } from "./goals.ts";
 import { gsgScore } from "./rank.ts";
 

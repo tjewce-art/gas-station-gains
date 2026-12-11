@@ -21,7 +21,7 @@ test("a place with no menu source gets no invented meals", async () => {
   });
   const ms = Date.now() - started;
   assert.equal(result.orders.length, 0);
-  assert.equal(result.evidence, "INSUFFICIENT_INFORMATION");
+  assert.equal(result.evidence, "INSUFFICIENT");
   assert.ok(ms < 8000, `withheld in ${ms}ms`);
   if (key) process.env.XAI_API_KEY = key;
 });

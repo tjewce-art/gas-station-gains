@@ -1,0 +1,149 @@
+# GSG Decisions and Tests
+
+Active document 4 of 4. Decisions in force and how the code is tested. Full decision texts DEC-001 to DEC-045 are in `archive/docs-2026-12-09/GSG-DECISION-LOG.md`; full test IDs in `archive/docs-2026-12-09/GSG-TEST-REGISTER.md`. Do not re-litigate a decision; a later owner decision supersedes an earlier one.
+
+## 1. Decisions in force (summary)
+
+| ID | Decision |
+|---|---|
+| DEC-001 | Develop the existing TanStack application; no rebuild. |
+| DEC-006 | Customer radius 6 miles, straight line. |
+| DEC-009 | Contaminated data is quarantined, never purged without an owner decision. |
+| DEC-014 | AI independence: AI only as an optional, isolated, budgeted background tool; never in the customer path. |
+| DEC-020 | Priorities: Accuracy, Speed, Simplicity, Reliability, Scalability. |
+| DEC-022 | Every paid call reserves its cost in Postgres first; none are enabled. |
+| DEC-024 | Development and Preview never modify production data. |
+| DEC-026 | Durable research queue in Postgres; honest research status. |
+| DEC-028 | Every customer-visible meal is a stored, evidence-checked item. |
+| DEC-032, DEC-040 | Unconfirmed chain items are not customer-facing; official chain menus are served at verified stores with an availability note (Option B). |
+| DEC-037 | One universal research engine (own site, links, sitemaps, JSON-LD, HTML, PDF). robots.txt obeyed. |
+| DEC-042 | Discovery: OSM via hedged Overpass mirrors, labelled known-places fallback. |
+| DEC-043 | No search-engine scraping. Independent sites found from the map's brand id or strictly verified domains. |
+| DEC-044 | Final beta stabilization: third-party listings and marketplaces removed, statewide preloading retired, nutrition classes with a 15% margin, straight-line distances. |
+| DEC-045 | No driving, preparation or waiting times or time budgets. Address and phone shown. Same-website menu reuse. |
+| DEC-046 | Cycle 1 (below). |
+| DEC-047 | Cycle 2: Overture directory for New York, refresh identity rules, protein defaults, drink exclusion, same-menu-page reuse (below). |
+| DEC-048 | Cycle 3A: saved menus in the list, lane-aware research priority, honest statuses, data-quality corrections (below). |
+| DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
+| DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
+| DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
+| DEC-052 | Every chain registered; food class per establishment; chain research inside the customer wait; document reader; five-stage admin view; 42-chain pilot (below). |
+
+### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
+
+- At most 15 recommendations per establishment. Eligibility and the customer's filters apply to the complete saved menu before ranking and the cap; all other items go in one collapsed "Full menu" list (`rank.ts` `eligibleMeal`, `topRecommendations`, `MAX_RECOMMENDATIONS`).
+- Same-website menu reuse requires the same website, the same normalized name and a distance within 25 miles. A shared domain alone is not evidence of an identical menu (franchises, regional pricing, multi-concept groups).
+- Documentation consolidated into four active documents; detailed documents archived verbatim in `archive/docs-2026-12-09/` with history.
+- Overture Maps places evaluated read-only for four regions (results in `GSG-DEVELOPMENT-STATUS.md`). No import, no paid service, no database upgrade until the owner decides.
+
+### DEC-047 (2026-12-09). Cycle 2: New York Overture directory and recommendation corrections
+
+- **Directory.** Overture Maps places (release 2026-11-18.0) for New York are stored in `gsg_directory` on the isolated beta database (lean fields only; migration 0019). Inside a covered region, discovery reads the directory first (`discovery.ts` `fromDirectory`); outside it, map discovery is unchanged. Near a state line the map is consulted for the other state with a 3-second cap and an honest note if it does not answer. Permanently closed records are never inserted and never shown. Town names resolve from the directory before the public geocoder.
+- **Refresh identity.** Update by Overture id. A record missing from a new release is marked not listed, never deleted. When an id changes, the old and new records are linked only if the normalized name matches and they are within 50 m and the pair is unique both ways; ambiguous pairs are never merged. A map record that already holds a menu is linked (alias) only on a unique same-name match within 100 m. Menus, nutrition and history are never touched by a refresh (`directory.ts`).
+- **Protein defaults.** Lunch 20 g, Quick Stop 12 g; an explicit customer minimum replaces the default. Drinks, sauces and sides are excluded in both lanes, whatever protein an estimate gives them; shakes and protein drinks stay eligible. The place list counts "N qualifying · top 15 shown".
+- **Shared menu reuse.** A menu is reused across locations only when the saved menu page itself applies to both: same website host, same normalized name, within 25 miles, and a page without store, location, ordering or cart path segments, numeric store ids, query strings or fragments. Never on proximity, name or domain alone (`place-registry.ts` `sharedMenuPage`).
+- **Attribution.** `/attribution.html` lists the Overture places sources and licences (CDLA Permissive 2.0, Apache 2.0 with the Foursquare notice link, CC0) and keeps the OpenStreetMap ODbL notice. Engineering reading, not legal review.
+- **Not authorized.** Nationwide import, Brave, paid AI, Neon upgrade, additional hosting.
+
+### DEC-048 (2026-12-10). Cycle 3A: limited stabilization
+
+- Authorized by the owner as "Overnight limited stabilization, Cycle 3A only", after the diagnostic of 2026-12-10 (`archive/historical/GSG-DIAGNOSTIC-REPORT-2026-12-10.md`).
+- The list shows saved knowledge at once: one read-only server request per search (`nearby.ts` `peekPlaceMenus`, `food-store.ts` `peekMenu`), at most 60 places, stored place records only (never rediscovers), no research started.
+- Client research priority within the existing bound (24, 4 at a time): selected lane only, kitchens with a website, then chains, then other kitchens, then packaged-food stops; fuel never. Runs again on a lane switch (`prefetch.ts`).
+- Read-time corrections only, nothing stored is changed: non-food directory names (`classify.ts` `nonFoodBusiness`), other-state menu pages (`source-state.ts`).
+- Soups get no plate estimate; names with a fused price are rejected. Eligibility and evidence rules unchanged.
+- Not done (planning only, needs authorization): background drain and the 54 chain jobs, advance research, chain nutrition, region alignment, concurrency, Brave, other acquisition methods. Default lane unchanged (owner decision).
+
+### DEC-049 (2026-12-11). Milestone "real meals on my phone"
+
+Owner approval 2026-12-11 (code, tests, commits, pushes and beta deployment; spending, worker activation, bulk imports, scheduled collection, main merges and production access need separate approval). Goal: one genuine, qualifying meal on screen within 10 seconds.
+
+- **Pricing removed.** No prices, budget filter, "Best value" or price-based ranking anywhere a customer sees (`serve-meals.ts` `withoutPrice`; `rank.ts`, `profile.ts`, `tags.ts`, `goals.ts`, `meal-visual.ts`, `index.tsx`). Stored records keep the price fields untouched (no data changed); they are stripped when served.
+- **One eligibility rule.** `rank.ts` `qualifies(order, lane, limits)` is used for list counts, place ranking, a place's recommendations, filters, timing telemetry and the scoreboard: available at this place now; published nutrition as printed, or a rankable estimate judged at its cautious end (low protein, high calories); the customer's minimum or the lane floor (Lunch 20 g, Quick Stop 12 g); not a drink; Lunch also a main dish or 25 g.
+- **Kitchen classification.** A directory category is a cuisine hint only for kitchen kinds; "gas_station" no longer became the cuisine "gas", which had made every fuel stop and shop a "kitchen". Recomputed at read time from kinds and name (`discovery.ts` `foodServiceOf`). Verified on real directory records: near Carle Place 158 fuel records now "none", 68 convenience and 117 supermarket records "packaged" (all 360 were "kitchen" before). Fuel-only places are never researched for a menu; places without a website are not queued by prefetch (`prefetch.ts`, `food-store.ts`).
+- **Evidence of a dish.** An item card, a structured menu entry or a document row. A price does not make a heading a dish ("Burgers Specialty Sandwich Specialty Wraps Toast" at $1.50, Village Delicatessen); a real dish without a price is kept. Running text is no longer read as items; innermost `<div>` item cards are. The same name rule (`validate.ts` `servableName`) is applied to new and saved meals at serve time.
+- **Estimator.** `estimate.ts` replaces the template estimator (archived in `archive/legacy-code/nutrition.v3-pre-real-meals.ts`). Counts only the protein and components the name or description names, honours stated portions (oz, lb, g, piece counts, patties), gives ranges (low to high protein and calories) and a basis. Vague, protein-less, appetizer, kids', soup, catering and dessert items get no estimate; combos with unstated sides, whole pizzas of unknown size, burgers without a stated patty weight (fast-food patties run from 1.6 oz to 1/2 lb), names that name no protein or dish ("#6 Combo", "C 2. Triple Delight") and wide ranges are "limited" and never ranked. Bowls get a rice base unless greens are named; stir-fries and teriyaki their sauce and oil; omelettes their eggs and a filling-sized portion; a pizzeria "Chicken Roll" is dough rolled around the filling. Breakfast sandwiches use one or two eggs and a breakfast slice of meat; sausage gravy carries a little sausage; "chicken salad" on bread is the mayo-bound salad. Published nutrition for the exact item always wins.
+- **Descriptions are not dishes.** A description or ingredient list read as a name ("Served over ...", "Robiola - Bechamel - Mozz - Ham", "3pcs each of ...", lower-case comma lists, two fused sentences) is never a dish, when read and when served (`validate.ts` `descriptionLikeName`, `servableName`).
+- **PDF menus.** `pdf.ts` `menuRows` reads ordinary restaurant menu PDFs (dish line, optional dotted price, description lines, section headings); notices, catering lines and headings are not dishes. Nutrition tables still take precedence. PDF responses may be up to 6 MB (`safe-fetch.ts`). Engine version `engine/2`. A "nothing found" recorded before this reader is retried once, on customer demand only (`food-store.ts` `READER_CHANGED_AT`). `toast.app` is a restaurant's own ordering host.
+- **Saved-library search.** Each search sends one compact request (`nearby.ts` `savedNearby`): saved places with a menu within 6 miles, read only, with their qualifying meals (top 15 per place, compact). It never starts research.
+- **List.** Up to 10 places per lane ("Top N Lunch places", "Top N Quick stop places"), ranked by the number of qualifying meals at or near 1 g protein per 10 calories (0.075 g/cal or better), then the best meal's protein per calorie, then distance (`rank.ts` `placeRank`, `comparePlaces`, `TOP_PLACES`). Fewer when fewer qualify. Other places are in a collapsed "Other places checked" list with an honest status (qualifying places beyond the top 10 say "N meals qualify, ranked below the top 10") (fuel stop without a kitchen, no website, nutrition data unavailable, no meal reaches the floor, checking).
+- **Floors.** 20 g Lunch / 12 g Quick Stop kept. Measured on the same saved meals (158 saved menus, final rules): 25 g / 15 g would remove 115 of 1,263 Lunch meals (9%) and 1 of 91 Lunch places, and 3 of 116 Quick Stop meals (no Quick Stop place); meals near 1:10 change from 62 to 61 (Lunch) and stay 7 (Quick Stop). Because estimates are already judged at their low end, a change is not recommended now; owner decision.
+- **Monthly refresh** of chain and prepared-food menus remains the direction for the library; scheduling it is a later approval.
+- **Not done / needs approval:** worker activation, scheduled collection, bulk imports, spending, main merge, production.
+
+### DEC-050 (2026-12-11). Lists by distance; chains no longer hidden; what the website check found
+
+Owner request after trying the beta: "list the results by distance, and many results are missing like Jersey Mike's".
+
+- **Order.** Owner, second request: "after we get all the results, take the top 15 places and then organize them by distance". Each lane takes the best 15 places with a qualifying meal (`comparePlaces`: meals at or near 1 g protein per 10 calories, then the best meal, then distance) and shows them nearest first (`rank.ts` `topPlaces`, `TOP_PLACES = 15`). Each row shows its best meal. The qualifying rule (`qualifies`) is unchanged. A first version the same day listed the 10 nearest qualifying places; it was replaced by this.
+- **Other places.** Every other listed place is shown expanded ("Other places nearby (N), closest first"), not collapsed, sorted by distance, with its status.
+- **Missing chains.** In a dense area the nearest 24 Lunch places can all sit within a mile (313 lunch-type directory places lie within 2 mi of the owner's usual area), which hid the Jersey Mike's two miles away. Each lane now also lists the nearest location of every recognized chain not already listed, up to 16 more (`discovery.ts` `withNearestChains`, `CHAIN_EXTRAS`). The directory read also returns the nearest location of every name with two or more locations in the area, beyond the 40-per-kind cap (`directory.ts` `directoryNear`, brand or name normalized, a trailing "Sub(s)" ignored); about 400 rows near the owner's usual area.
+- **Why Jersey Mike's has no meals.** jerseymikes.com disallows automated readers in robots.txt (recorded by the research engine under `chain:jersey-mikes` and `site:jerseymikes.com`), and GSG respects that (OC-8 §7). No other permitted source is in use. Getting its menu needs a permitted source (for example the chain providing it) and is an owner decision.
+- **Statuses from the website check.** When a place has no menu, the list says what the last website check found instead of "Menu information currently unavailable": "Website asks apps not to read its menu" (robots.txt), "Website blocked GSG's menu reader", "Menu only loads in a format GSG can't read yet", "Website didn't respond when checked", "No menu found on its website", "Website menu had no readable dishes" (`copy.ts` `SITE_NOTES`, `siteNoteFrom`; `food-store.ts` `siteCheckNote`, read-only). A place never checked keeps "Not checked yet".
+
+### DEC-051 (2026-12-11). Chains detected from the data; standing coverage report
+
+Owner: "how do we know we're not forgetting other chains? ... maybe there's a certain chain in Maryland ... I want you to figure it out as a blanket thing."
+
+- **Rule.** A chain is a website domain shared by 3 or more open locations under one name (the brand, else the name, normalized: case, punctuation, store numbers and a trailing "Sub(s)" ignored), where that domain is used by at least half of that name's locations with a website. Shared hosting, ordering, social and listing platforms (Facebook, Toast, Square, Wix and others, `chain-registry.ts` `SHARED_PLATFORMS`) never make a chain, and neither does a common name across unrelated businesses ("China Wok" on different sites). Chains whose locations are mostly fuel stations or supermarkets are not registered (no menu to read).
+- **Where.** `migrations/0020_chain_registry.sql` (`gsg_chain_registry` by domain, `gsg_chain_name` name keys). `chain-registry.ts` `detectChains` rebuilds it from `gsg_directory` after every directory import (`finishDirectoryRelease`), so a new region (for example Maryland) gets its chains with the same rule; the first request after a deploy builds it when empty. Derived data only; a chain no longer detected is marked `detected = false`, never deleted.
+- **Use.** `chains.ts` `franchiseKey`, `recognizedChain`, `officialDomains`, `chainKind` consult the detected chains after the 48 hand-listed brands (which keep their slugs and act as overrides). A detected chain's identity is its domain. Every detected chain goes through the existing chain path: its own domain researched once for all its locations, on customer demand, obeying robots.txt (no bulk or scheduled collection; that needs separate approval).
+- **Measured on the beta directory (New York, read-only dry run):** 898 chains detected in 2.6 s (1,003 before the fuel/supermarket filter), against 48 typed by hand. Examples never typed in: Stewart's Shops 420, Krispy Krunchy Chicken 132, Auntie Anne's 115, Mirabito 114, Crosby's 69, Fastrac 66, Cinnabon 62, Playa Bowls 62, Byrne Dairy 59, Mark's Pizzeria 55.
+- **Coverage report.** `chain-registry.ts` `chainCoverage` and the admin page "Chain coverage" (`/api/admin/coverage`, admin session only): every detected chain, largest first, with its status (menu saved, site refuses automated readers, site read but menu not readable yet, not researched yet) and location totals per status. This is the standing answer to "which chains are we missing", for every region imported.
+
+### DEC-052 (2026-12-11). Chain pilot: universal registry, food classes, on-demand chain research, document reader
+
+Owner approved the five-point proposal with refinements; stop after the pilot and report.
+
+- **Registry.** Every detected chain is registered, fuel and supermarket chains included (DEC-051's category filter removed; it dropped chains that sell food such as Hess Express and Wegmans). Ordering platforms (olo.com, toast.app and others) never make a chain; "Restaurant(s)" suffix ignored in names. Rebuilt only after an import, from /admin, or in the background when empty; never inside a customer request. A rebuild that shrinks the registry by more than half is rejected.
+- **Food class per establishment** (`discovery.ts` `foodServiceFor`): kitchen (restaurant, fast food, deli, food court, or a name that says it cooks), limited (café, bakery, ice cream), packaged (convenience, supermarket, grocer), none (fuel only). The class decides research priority and status text only; a verified menu is always shown whatever the class (Panera is listed as a bakery and serves meals). Fuel-only locations are never researched on their own, chain or not.
+- **On-demand chain research.** Queued chain jobs never ran on the beta (no background drain: 25 chain and 119 store jobs waiting since 2026-12-09). When a customer opens a chain location with no chain menu, the chain's official site is read within the same inline wait (`inlineBudgetMs`, 9 s); time spent counts against the place's own research (`food-store.ts` `researchChainInline`).
+- **Document reader.** The engine follows nutrition, allergen and menu documents named anywhere in a page (scripts, escaped JSON, data attributes; same site only), and a nutrition page's own links to sub-pages and PDFs, at most 12 per site (`discover.ts` `documentCandidates`). Option `documents: false` keeps the previous behaviour for the pilot baseline. Generic only, no per-chain code.
+- **Admin.** "Chain coverage" shows five stages (found, website reached, menu read, nutrition read, stores with usable meals) and two buttons: "Run chain pilot" and "Rebuild chain list" (`POST /api/admin/coverage`, admin session only).
+- **Pilot** (`ops/chain-pilot.server.ts`, 42 chains, results in `gsg_benchmark` kind `pilot`, migration 0021). Per chain: before = customer view at up to 60 sampled New York locations plus the previous reader without saving; after = current reader (saved) and the same locations again; pages, bytes and time recorded. Results: `GSG-DEVELOPMENT-STATUS.md`.
+
+## 2. Tests
+
+Run before every commit and record the real output:
+
+```
+npx tsc --noEmit
+npx eslint src
+npm test                 # GSG domain, integrity and template suites
+npm run build
+```
+
+Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, benchmarks) and a Playwright run of the customer flow (GPS and ZIP search, open a place, filters, restore).
+
+| Area | Test IDs (examples) | Files |
+|---|---|---|
+| Recommendations, cap, eligibility, drinks, counts | TST-TOP-01 to TST-TOP-05 | `src/lib/rank.test.ts`, `copy.test.ts` |
+| Menu reuse | TST-RES-30 to TST-RES-32 | `src/lib/menu-reuse.test.ts` |
+| Directory (categories, refresh identity, map links, discovery) | TST-DIR-01 to TST-DIR-04 | `src/lib/directory.test.ts` |
+| Independent benchmark classifier | TST-BEN-01 to TST-BEN-03 | `src/lib/research/independent-bench.test.ts` |
+| Nutrition classes and filters | TST-NUT-20, TST-TIME-01 | `src/lib/profile.test.ts`, `goals.test.ts` |
+| Integrity and security | TST-INT-*, TST-SEC-05/06/08 | `src/lib/integrity/` |
+| Chain applicability | TST-CHN-* | `chain-*.test.ts` |
+| Evidence storage | TST-EVD-* | `evidence-store.test.ts` |
+| Research queue | TST-Q-* | `research-queue.test.ts` |
+| Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
+| Discovery | TST-DISC-* | `discovery.test.ts` |
+| Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+
+New tests take the next free ID in their area and are listed here when they introduce a new area.
+
+### Latest results (2026-12-11, DEC-050)
+
+- `npm test`: 217 pass, 0 fail, template suite 6 pass (after DEC-052). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+
+### Earlier results (2026-12-11, milestone "real meals")
+
+- `npm test`: 212 pass, 0 fail (Postgres-only tests skipped as before), template suite 6 pass. `tsc` clean; `eslint` 0 errors (warnings pre-existing). `npm run build` passes.
+
+### Earlier results (2026-12-10, commit d228971)
+
+- `npm test`: 185 pass, 0 fail, 10 skipped (need a real Postgres via `GSG_TEST_PG_URL`; unchanged), template suite 6 pass.
+- `tsc`: clean. `eslint`: no errors (existing hook-dependency warnings only).
+- `peekMenu` has no unit test: `food-store.ts` cannot load under the Node test runner (extension-less imports). Verified on the beta instead (Dooley's, Giovanni's).
+- Hosted results for Cycle 3A are in `GSG-DEVELOPMENT-STATUS.md` §C3A.
