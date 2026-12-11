@@ -15,8 +15,22 @@ import { hitWindow } from "../durable-limits";
 import { getSql } from "../db";
 import { adminAllowed, adminMayChange, clientBucket, notFound } from "./admin.server";
 
-const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
-const KINDS = new Set(["unavailable_item", "wrong_price", "wrong_nutrition", "wrong_place_info", "wrong_hours", "missing_item", "wrong_location", "closed", "app_problem", "other"]);
+const JSON_HEADERS = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store",
+};
+const KINDS = new Set([
+  "unavailable_item",
+  "wrong_price",
+  "wrong_nutrition",
+  "wrong_place_info",
+  "wrong_hours",
+  "missing_item",
+  "wrong_location",
+  "closed",
+  "app_problem",
+  "other",
+]);
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
@@ -41,16 +55,31 @@ export async function feedbackResponse(request: Request) {
   const kind = typeof body.kind === "string" && KINDS.has(body.kind) ? body.kind : null;
   if (!kind) return json({ ok: false }, 400);
   const bucket = await clientBucket(request);
-  if (!(await hitWindow(`feedback|${bucket}`, 10)) || !(await hitWindow("feedback|all", 300))) return json({ ok: false, error: "Too many reports. Try again in a minute." }, 429);
+  if (!(await hitWindow(`feedback|${bucket}`, 10)) || !(await hitWindow("feedback|all", 300)))
+    return json({ ok: false, error: "Too many reports. Try again in a minute." }, 429);
   const sql = await getSql();
   await sql.query(
     "insert into gsg_feedback (kind, place_id, place_name, item_title, message, build, client_bucket) values ($1, $2, $3, $4, $5, $6, $7)",
-    [kind, clip(body.placeId, 200), clip(body.placeName, 200), clip(body.itemTitle, 200), clip(body.message, 1000), process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local", bucket],
+    [
+      kind,
+      clip(body.placeId, 200),
+      clip(body.placeName, 200),
+      clip(body.itemTitle, 200),
+      clip(body.message, 1000),
+      process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
+      bucket,
+    ],
   );
   // DEC-040: "not sold here" hides the item at this location for a while and asks for a re-check.
-  if (kind === "unavailable_item" && typeof body.placeId === "string" && typeof body.itemTitle === "string") {
+  if (
+    kind === "unavailable_item" &&
+    typeof body.placeId === "string" &&
+    typeof body.itemTitle === "string"
+  ) {
     const { reportUnavailable } = await import("../item-suppression");
-    await reportUnavailable(body.placeId.slice(0, 200), body.itemTitle.slice(0, 200), bucket).catch(() => undefined);
+    await reportUnavailable(body.placeId.slice(0, 200), body.itemTitle.slice(0, 200), bucket).catch(
+      () => undefined,
+    );
   }
   return json({ ok: true });
 }
@@ -58,7 +87,9 @@ export async function feedbackResponse(request: Request) {
 export async function adminFeedbackResponse(request: Request) {
   if (!(await adminAllowed(request))) return notFound();
   const sql = await getSql();
-  const rows = await sql.query("select id, kind, place_id, place_name, item_title, message, build, status, created_at from gsg_feedback order by created_at desc limit 200");
+  const rows = await sql.query(
+    "select id, kind, place_id, place_name, item_title, message, build, status, created_at from gsg_feedback order by created_at desc limit 200",
+  );
   return json({ ok: true, reports: rows });
 }
 
@@ -66,6 +97,13 @@ export async function adminReviewResponse(request: Request) {
   if (!(await adminAllowed(request))) return notFound();
   const { listReview } = await import("../chain-store");
   return json({ ok: true, open: await listReview("open", 200) });
+}
+
+/** Detected chains and their menu coverage, largest gaps visible (DEC-051). */
+export async function adminCoverageResponse(request: Request) {
+  if (!(await adminAllowed(request))) return notFound();
+  const { chainCoverage } = await import("../chain-registry");
+  return json({ ok: true, ...(await chainCoverage(300)) });
 }
 
 const build = () => process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local";
@@ -80,7 +118,9 @@ export async function selfCheck() {
   let applied: string[] = [];
   try {
     const sql = await getSql();
-    applied = (await sql.query<{ name: string }>("select name from _migrations")).map((r) => r.name);
+    applied = (await sql.query<{ name: string }>("select name from _migrations")).map(
+      (r) => r.name,
+    );
   } catch {
     applied = [];
   }
@@ -91,10 +131,24 @@ export async function selfCheck() {
     paidDiscoveryApproved: body.paidDiscoveryApproved === true,
     aiResearchEnabled: body.aiResearchEnabled === true,
   });
-  const result = { overall: overall(checks), checks, health: body, migrations: { expected: expected.length, applied: applied.length } };
+  const result = {
+    overall: overall(checks),
+    checks,
+    health: body,
+    migrations: { expected: expected.length, applied: applied.length },
+  };
   console.log(
     "[gsg-selfcheck]",
-    JSON.stringify({ build: build(), env: body.environment, overall: result.overall, checks: Object.fromEntries(checks.map((c) => [c.id, c.state])), db: { source: (body.database as Record<string, unknown>).source, label: (body.database as Record<string, unknown>).label ?? null } }),
+    JSON.stringify({
+      build: build(),
+      env: body.environment,
+      overall: result.overall,
+      checks: Object.fromEntries(checks.map((c) => [c.id, c.state])),
+      db: {
+        source: (body.database as Record<string, unknown>).source,
+        label: (body.database as Record<string, unknown>).label ?? null,
+      },
+    }),
   );
   return result;
 }
@@ -125,7 +179,12 @@ const CHAIN_DEADLINE_MS = 40_000;
 const ENGINE_BATCH = 4;
 const INDEPENDENT_BATCH = 2;
 
-async function storeResult(runId: string, subject: string, kind: "chain" | "independent" | "stores", result: unknown) {
+async function storeResult(
+  runId: string,
+  subject: string,
+  kind: "chain" | "independent" | "stores",
+  result: unknown,
+) {
   const sql = await getSql();
   await sql.query(
     `insert into gsg_benchmark (run_id, subject, kind, result_json, build) values ($1, $2, $3, $4, $5)
@@ -136,7 +195,11 @@ async function storeResult(runId: string, subject: string, kind: "chain" | "inde
 
 async function storedSubjects(runId: string) {
   const sql = await getSql();
-  return (await sql.query<{ subject: string }>("select subject from gsg_benchmark where run_id = $1", [runId])).map((r) => r.subject);
+  return (
+    await sql.query<{ subject: string }>("select subject from gsg_benchmark where run_id = $1", [
+      runId,
+    ])
+  ).map((r) => r.subject);
 }
 
 function parseResult(value: unknown) {
@@ -155,16 +218,42 @@ export async function adminBenchmarkResponse(request: Request) {
   const run = new URL(request.url).searchParams.get("run");
   if (run) {
     if (!RUN_ID.test(run)) return json({ ok: false, error: "unknown run" }, 400);
-    const rows = await sql.query<{ subject: string; kind: string; result_json: unknown; build: string; measured_at: string }>(
+    const rows = await sql.query<{
+      subject: string;
+      kind: string;
+      result_json: unknown;
+      build: string;
+      measured_at: string;
+    }>(
       "select subject, kind, result_json, build, measured_at from gsg_benchmark where run_id = $1 order by subject",
       [run],
     );
-    const results = rows.map((r) => ({ subject: r.subject, kind: r.kind, build: r.build, measuredAt: r.measured_at, result: parseResult(r.result_json) }));
+    const results = rows.map((r) => ({
+      subject: r.subject,
+      kind: r.kind,
+      build: r.build,
+      measuredAt: r.measured_at,
+      result: parseResult(r.result_json),
+    }));
     const { summarize, summarizeEngine, BENCHMARK_CHAINS } = await import("../research/benchmark");
-    const chains = results.filter((r) => r.kind === "chain").map((r) => r.result as Record<string, unknown>);
-    const engine = chains.length > 0 && chains.every((c) => c && typeof c === "object" && "stages" in c);
-    const summary = !chains.length ? null : engine ? summarizeEngine(chains as never) : summarize(chains as never);
-    return json({ ok: true, run, results, summary, engine, total: run.startsWith("chains") ? BENCHMARK_CHAINS.length : null });
+    const chains = results
+      .filter((r) => r.kind === "chain")
+      .map((r) => r.result as Record<string, unknown>);
+    const engine =
+      chains.length > 0 && chains.every((c) => c && typeof c === "object" && "stages" in c);
+    const summary = !chains.length
+      ? null
+      : engine
+        ? summarizeEngine(chains as never)
+        : summarize(chains as never);
+    return json({
+      ok: true,
+      run,
+      results,
+      summary,
+      engine,
+      total: run.startsWith("chains") ? BENCHMARK_CHAINS.length : null,
+    });
   }
   const runs = await sql.query(
     `select run_id, kind, count(*)::int as subjects, min(measured_at) as started_at, max(measured_at) as finished_at, max(build) as build
@@ -185,14 +274,22 @@ export async function adminBenchmarkRunResponse(request: Request) {
   }
   if (body.kind === "discovery" && body.probe) {
     const { probeMirrors } = await import("../discovery");
-    return json({ ok: true, probe: await probeMirrors(Number(body.lat) || 36.154, Number(body.lng) || -95.9928) });
+    return json({
+      ok: true,
+      probe: await probeMirrors(Number(body.lat) || 36.154, Number(body.lng) || -95.9928),
+    });
   }
   if (body.kind === "site" && typeof body.name === "string") {
     // Why a recorded place's own site yields no items: page shapes only (no page text returned).
     // Only websites of places GSG itself discovered are read; never a URL from the request.
     const sql = await getSql();
-    const rows = await sql.query<{ place_json: string }>(`select place_json from gsg_place where name = $1 and place_json is not null order by updated_at desc limit 1`, [String(body.name).slice(0, 120)]);
-    const place = rows[0] ? (JSON.parse(rows[0].place_json) as import("../discovery").DiscoveredPlace) : null;
+    const rows = await sql.query<{ place_json: string }>(
+      `select place_json from gsg_place where name = $1 and place_json is not null order by updated_at desc limit 1`,
+      [String(body.name).slice(0, 120)],
+    );
+    const place = rows[0]
+      ? (JSON.parse(rows[0].place_json) as import("../discovery").DiscoveredPlace)
+      : null;
     if (!place?.website) return json({ ok: false, error: "no recorded place with a website" }, 404);
     const { safeFetch } = await import("../safe-fetch");
     const origin = new URL(place.website).origin;
@@ -201,20 +298,73 @@ export async function adminBenchmarkRunResponse(request: Request) {
       try {
         const res = await safeFetch(url, { timeoutMs: 8_000, maxBytes: 4_000_000 });
         const html = res.text;
-        const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-        const hosts = (re: RegExp) => [...new Set([...html.matchAll(re)].map((m) => { try { return new URL(m[1], res.url).hostname; } catch { return ""; } }).filter(Boolean))].slice(0, 6);
+        const visible = html
+          .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/\s+/g, " ");
+        const hosts = (re: RegExp) =>
+          [
+            ...new Set(
+              [...html.matchAll(re)]
+                .map((m) => {
+                  try {
+                    return new URL(m[1], res.url).hostname;
+                  } catch {
+                    return "";
+                  }
+                })
+                .filter(Boolean),
+            ),
+          ].slice(0, 6);
         pages.push({
-          url, final: res.url, status: res.status, bytes: html.length, visibleChars: visible.length, scripts: (html.match(/<script/gi) ?? []).length,
-          builder: /wix\.com|wixstatic/i.test(html) ? "wix" : /squarespace/i.test(html) ? "squarespace" : /square\.site|squareup/i.test(html) ? "square" : /wp-content/i.test(html) ? "wordpress" : /godaddy|img1\.wsimg/i.test(html) ? "godaddy" : /popmenu/i.test(html) ? "popmenu" : /bentobox/i.test(html) ? "bentobox" : null,
+          url,
+          final: res.url,
+          status: res.status,
+          bytes: html.length,
+          visibleChars: visible.length,
+          scripts: (html.match(/<script/gi) ?? []).length,
+          builder: /wix\.com|wixstatic/i.test(html)
+            ? "wix"
+            : /squarespace/i.test(html)
+              ? "squarespace"
+              : /square\.site|squareup/i.test(html)
+                ? "square"
+                : /wp-content/i.test(html)
+                  ? "wordpress"
+                  : /godaddy|img1\.wsimg/i.test(html)
+                    ? "godaddy"
+                    : /popmenu/i.test(html)
+                      ? "popmenu"
+                      : /bentobox/i.test(html)
+                        ? "bentobox"
+                        : null,
           iframes: hosts(/<iframe[^>]+src=["']([^"']+)/gi),
           pdfs: [...html.matchAll(/href=["']([^"']+\.pdf[^"']*)/gi)].length,
           menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)].length,
           jsonLd: (html.match(/application\/ld\+json/gi) ?? []).length,
           priceCount: (visible.match(/\$\s?\d+(\.\d\d)?/g) ?? []).length,
           sample: body.sample === true ? visible.slice(0, 1500) : undefined,
-          dataHints: [...new Set([...html.matchAll(/["']?((?:user|site|store|owner|location|merchant|restaurant)_?id)["']?\s*[:=]\s*["']?([\w-]{3,40})/gi)].map((m) => `${m[1]}=${m[2]}`))].slice(0, 8),
-          apiPaths: [...new Set([...html.matchAll(/(https?:)?\/\/([a-z0-9.-]+)(\/[^"'\s<>]*\/api\/[^"'\s<>?]{0,60})/gi)].map((m) => `${m[2]}${m[3]}`))].slice(0, 6),
-          ordering: hosts(/href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square|menufy|slicelife|order)[^"']*)/gi),
+          dataHints: [
+            ...new Set(
+              [
+                ...html.matchAll(
+                  /["']?((?:user|site|store|owner|location|merchant|restaurant)_?id)["']?\s*[:=]\s*["']?([\w-]{3,40})/gi,
+                ),
+              ].map((m) => `${m[1]}=${m[2]}`),
+            ),
+          ].slice(0, 8),
+          apiPaths: [
+            ...new Set(
+              [
+                ...html.matchAll(
+                  /(https?:)?\/\/([a-z0-9.-]+)(\/[^"'\s<>]*\/api\/[^"'\s<>?]{0,60})/gi,
+                ),
+              ].map((m) => `${m[2]}${m[3]}`),
+            ),
+          ].slice(0, 6),
+          ordering: hosts(
+            /href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square|menufy|slicelife|order)[^"']*)/gi,
+          ),
         });
       } catch (e) {
         pages.push({ url, error: e instanceof Error ? e.message.slice(0, 120) : "failed" });
@@ -224,17 +374,31 @@ export async function adminBenchmarkRunResponse(request: Request) {
   }
   if (body.kind === "discovery") {
     // Discovery reliability check across places (not stored): counts by kind, chains matched, errors, time.
-    const points = (Array.isArray(body.points) ? body.points : []).slice(0, 3) as { lat?: unknown; lng?: unknown; label?: unknown }[];
+    const points = (Array.isArray(body.points) ? body.points : []).slice(0, 3) as {
+      lat?: unknown;
+      lng?: unknown;
+      label?: unknown;
+    }[];
     const { discover } = await import("../discovery");
     const { franchiseKey } = await import("../chains");
     const results = [];
     for (const p of points) {
       const lat = Number(p.lat);
       const lng = Number(p.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
+      if (
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        Math.abs(lat) > 90 ||
+        Math.abs(lng) > 180
+      )
+        continue;
       const started = Date.now();
       const trace: import("../discovery").MapTrace = [];
-      const found = await discover(lat, lng, { trace, fresh: true }).catch((e: unknown) => ({ places: [], provider: "none" as const, error: String(e).slice(0, 120) }));
+      const found = await discover(lat, lng, { trace, fresh: true }).catch((e: unknown) => ({
+        places: [],
+        provider: "none" as const,
+        error: String(e).slice(0, 120),
+      }));
       const kinds: Record<string, number> = {};
       for (const place of found.places) for (const k of place.kinds) kinds[k] = (kinds[k] ?? 0) + 1;
       results.push({
@@ -255,7 +419,9 @@ export async function adminBenchmarkRunResponse(request: Request) {
   if (body.kind === "directory-bench" && Array.isArray(body.ids)) {
     // Cycle 2 independent benchmark: named places from GSG's own directory (ids only, never URLs),
     // researched fresh, with every stage measured and one classified outcome per place.
-    const ids = (body.ids as unknown[]).filter((id): id is string => typeof id === "string" && /^ov-[0-9a-f-]{36}$/.test(id)).slice(0, 2);
+    const ids = (body.ids as unknown[])
+      .filter((id): id is string => typeof id === "string" && /^ov-[0-9a-f-]{36}$/.test(id))
+      .slice(0, 2);
     const { directoryByIds } = await import("../directory");
     const { directoryPlace } = await import("../discovery");
     const { researchPlace } = await import("../menu-intel");
@@ -275,7 +441,10 @@ export async function adminBenchmarkRunResponse(request: Request) {
         try {
           const res = await safeFetch(place.website, { timeoutMs: 8_000, maxBytes: 4_000_000 });
           const html = res.text;
-          const visible = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+          const visible = html
+            .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ");
           const digits = (row.phone ?? "").replace(/\D/g, "").slice(-7);
           const house = (row.address ?? "").match(/^\d+/)?.[0];
           probe = {
@@ -283,13 +452,50 @@ export async function adminBenchmarkRunResponse(request: Request) {
             finalHost: new URL(res.url).hostname,
             visibleChars: visible.length,
             scripts: (html.match(/<script/gi) ?? []).length,
-            builder: /wix\.com|wixstatic/i.test(html) ? "wix" : /squarespace/i.test(html) ? "squarespace" : /square\.site|squareup/i.test(html) ? "square" : /wp-content/i.test(html) ? "wordpress" : /godaddy|img1\.wsimg/i.test(html) ? "godaddy" : /popmenu/i.test(html) ? "popmenu" : /bentobox/i.test(html) ? "bentobox" : null,
+            builder: /wix\.com|wixstatic/i.test(html)
+              ? "wix"
+              : /squarespace/i.test(html)
+                ? "squarespace"
+                : /square\.site|squareup/i.test(html)
+                  ? "square"
+                  : /wp-content/i.test(html)
+                    ? "wordpress"
+                    : /godaddy|img1\.wsimg/i.test(html)
+                      ? "godaddy"
+                      : /popmenu/i.test(html)
+                        ? "popmenu"
+                        : /bentobox/i.test(html)
+                          ? "bentobox"
+                          : null,
             pdfs: [...html.matchAll(/href=["']([^"']+\.pdf[^"']*)/gi)].length,
-            menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)].length,
+            menuImages: [...html.matchAll(/<img[^>]+(?:src|alt)=["'][^"']*menu[^"']*["']/gi)]
+              .length,
             menuLinks: [...html.matchAll(/<a[^>]+href=["'][^"']*menu[^"']*["']/gi)].length,
-            ordering: [...new Set([...html.matchAll(/href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square\.site|squareup|menufy|slicelife|beyondmenu|order\.online|menusifu|hungerrush|orderyoyo|gloriafood)[^"']*)/gi)].map((m) => { try { return new URL(m[1]).hostname; } catch { return ""; } }).filter(Boolean))].slice(0, 4),
-            parked: /domain (is )?for sale|this domain (may be|is) (for sale|parked)|buy this domain|parkingcrew|sedoparking|domain has expired/i.test(visible),
-            corroborated: Boolean((digits.length === 7 && visible.replace(/\D/g, "").includes(digits)) || (house && new RegExp(`\\b${house}\\b`).test(visible))),
+            ordering: [
+              ...new Set(
+                [
+                  ...html.matchAll(
+                    /href=["'](https?:\/\/[^"']*(?:toasttab|chownow|doordash|ubereats|grubhub|clover|square\.site|squareup|menufy|slicelife|beyondmenu|order\.online|menusifu|hungerrush|orderyoyo|gloriafood)[^"']*)/gi,
+                  ),
+                ]
+                  .map((m) => {
+                    try {
+                      return new URL(m[1]).hostname;
+                    } catch {
+                      return "";
+                    }
+                  })
+                  .filter(Boolean),
+              ),
+            ].slice(0, 4),
+            parked:
+              /domain (is )?for sale|this domain (may be|is) (for sale|parked)|buy this domain|parkingcrew|sedoparking|domain has expired/i.test(
+                visible,
+              ),
+            corroborated: Boolean(
+              (digits.length === 7 && visible.replace(/\D/g, "").includes(digits)) ||
+              (house && new RegExp(`\\b${house}\\b`).test(visible)),
+            ),
           };
         } catch (e) {
           probe = { error: e instanceof Error ? e.message.slice(0, 120) : "failed" };
@@ -297,37 +503,86 @@ export async function adminBenchmarkRunResponse(request: Request) {
         probeMs = Date.now() - t;
       }
       const started = Date.now();
-      const research = await researchPlace(place).catch((e: unknown) => ({ evidence: "INSUFFICIENT", orders: [] as import("../order").Order[], note: String(e).slice(0, 120), sourceUrl: undefined }));
+      const research = await researchPlace(place).catch((e: unknown) => ({
+        evidence: "INSUFFICIENT",
+        orders: [] as import("../order").Order[],
+        note: String(e).slice(0, 120),
+        sourceUrl: undefined,
+      }));
       const researchMs = Date.now() - started;
-      const usableOrders = research.orders.filter((o) => { const t = plateTotals(o.lines); return t.known.p && t.known.cal && t.p > 0 && t.cal > 0; });
+      const usableOrders = research.orders.filter((o) => {
+        const t = plateTotals(o.lines);
+        return t.known.p && t.known.cal && t.p > 0 && t.cal > 0;
+      });
       const eligible = research.orders.filter((o) => eligibleMeal(o, place.lane));
-      const trace = (await import("../research-trace")).recentTraces().filter((t) => t.id === place.id).at(-1)?.rows.slice(-16).map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [];
-      const verdict = classify({ website: place.website ?? null, probe, items: research.orders.length, usable: usableOrders.length, eligible: eligible.length, trace: [research.note ?? "", ...trace].join(" ") });
+      const trace =
+        (await import("../research-trace"))
+          .recentTraces()
+          .filter((t) => t.id === place.id)
+          .at(-1)
+          ?.rows.slice(-16)
+          .map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [];
+      const verdict = classify({
+        website: place.website ?? null,
+        probe,
+        items: research.orders.length,
+        usable: usableOrders.length,
+        eligible: eligible.length,
+        trace: [research.note ?? "", ...trace].join(" "),
+      });
       results.push({
-        id: row.id, place: row.name, lane: place.lane, category: row.category, locality: row.locality, website: place.website ?? null,
-        probe, probeMs, researchMs, evidence: research.evidence, note: (research.note ?? "").slice(0, 160),
-        items: research.orders.length, usable: usableOrders.length, eligible: eligible.length,
+        id: row.id,
+        place: row.name,
+        lane: place.lane,
+        category: row.category,
+        locality: row.locality,
+        website: place.website ?? null,
+        probe,
+        probeMs,
+        researchMs,
+        evidence: research.evidence,
+        note: (research.note ?? "").slice(0, 160),
+        items: research.orders.length,
+        usable: usableOrders.length,
+        eligible: eligible.length,
         published: research.orders.filter((o) => o.nutritionStatus === "published").length,
         estimated: research.orders.filter((o) => o.nutritionStatus === "estimated").length,
         sources: [...new Set(research.orders.map((o) => o.sourceUrl).filter(Boolean))].slice(0, 3),
         sample: eligible.slice(0, 4).map((o) => o.title),
-        trace, ...verdict,
+        trace,
+        ...verdict,
       });
-      console.log("[gsg-benchmark]", JSON.stringify({ kind: "directory-bench", build: build(), id: row.id, outcome: verdict.outcome, ms: researchMs }));
+      console.log(
+        "[gsg-benchmark]",
+        JSON.stringify({
+          kind: "directory-bench",
+          build: build(),
+          id: row.id,
+          outcome: verdict.outcome,
+          ms: researchMs,
+        }),
+      );
     }
     return json({ ok: true, kind: "directory-bench", results });
   }
-  const kind = body.kind === "independent" ? "independent" : body.kind === "stores" ? "stores" : "chains";
+  const kind =
+    body.kind === "independent" ? "independent" : body.kind === "stores" ? "stores" : "chains";
   const bench = await import("../research/benchmark");
   const runId = typeof body.run === "string" && body.run ? body.run : bench.newRunId(kind);
-  if (!RUN_ID.test(runId) || !runId.startsWith(kind)) return json({ ok: false, error: "unknown run" }, 400);
+  if (!RUN_ID.test(runId) || !runId.startsWith(kind))
+    return json({ ok: false, error: "unknown run" }, 400);
   const stored = await storedSubjects(runId);
-  const log = (subject: string, verdict: string, ms: number) => console.log("[gsg-benchmark]", JSON.stringify({ run: runId, build: build(), subject, verdict, ms }));
+  const log = (subject: string, verdict: string, ms: number) =>
+    console.log(
+      "[gsg-benchmark]",
+      JSON.stringify({ run: runId, build: build(), subject, verdict, ms }),
+    );
 
   if (kind === "independent") {
     const lat = Number(body.lat);
     const lng = Number(body.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: false, error: "location required" }, 400);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      return json({ ok: false, error: "location required" }, 400);
     const n = Math.min(Math.max(Number(body.n ?? 5) || 5, 1), 8);
     const { discover } = await import("../discovery");
     const { researchPlace } = await import("../menu-intel");
@@ -335,20 +590,28 @@ export async function adminBenchmarkRunResponse(request: Request) {
     // A new run reads the map fresh once; later batches of the same run reuse that answer.
     let found = await discover(lat, lng, { fresh: body.fresh === true && stored.length === 0 });
     if (found.places.length === 0 && body.fresh === true) found = await discover(lat, lng);
-    if (found.places.length > 0) await (await import("../place-registry")).rememberPlaces(found.places);
+    if (found.places.length > 0)
+      await (await import("../place-registry")).rememberPlaces(found.places);
     // Live map unavailable: measure the places GSG already found near this point (labelled in the result).
     if (found.places.length === 0) {
       const { knownPlacesNear } = await import("../place-registry");
       const known = await knownPlacesNear(lat, lng).catch(() => []);
-      if (known.length) found = { places: known, provider: "none", error: "known places (live map unavailable)" };
+      if (known.length)
+        found = { places: known, provider: "none", error: "known places (live map unavailable)" };
     }
-    const picks = found.places.filter((p) => !p.chainSlug && !franchiseKey(p.name) && p.foodService === "kitchen").slice(0, n);
+    const picks = found.places
+      .filter((p) => !p.chainSlug && !franchiseKey(p.name) && p.foodService === "kitchen")
+      .slice(0, n);
     const done = new Set(stored);
     const todo = picks.filter((p) => !done.has(`independent:${p.id}`)).slice(0, INDEPENDENT_BATCH);
     const results = [];
     for (const place of todo) {
       const started = Date.now();
-      const research = await researchPlace(place).catch((e) => ({ evidence: "INSUFFICIENT", orders: [], note: String(e).slice(0, 120) }));
+      const research = await researchPlace(place).catch((e) => ({
+        evidence: "INSUFFICIENT",
+        orders: [],
+        note: String(e).slice(0, 120),
+      }));
       const result = {
         place: place.name,
         hasWebsite: Boolean(place.website),
@@ -358,10 +621,21 @@ export async function adminBenchmarkRunResponse(request: Request) {
         published: research.orders.filter((o) => o.nutritionStatus === "published").length,
         priced: research.orders.filter((o) => o.price != null).length,
         estimated: research.orders.filter((o) => o.nutritionStatus === "estimated").length,
-        trace: (await import("../research-trace")).recentTraces().filter((t) => t.id === place.id).at(-1)?.rows.slice(-14).map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [],
+        trace:
+          (await import("../research-trace"))
+            .recentTraces()
+            .filter((t) => t.id === place.id)
+            .at(-1)
+            ?.rows.slice(-14)
+            .map((r) => `${r.ms}ms ${r.branch} ${r.event} ${r.detail ?? ""}`.trim()) ?? [],
         kinds: place.kinds,
         cuisine: place.cuisine ?? null,
-        sample: research.orders.slice(0, 8).map((o) => `${o.title}${o.price != null ? ` $${o.price}` : ""}${o.nutritionStatus === "published" ? " [pub]" : o.nutritionStatus === "estimated" ? ` [est ${o.lines[0]?.p ?? "?"}g]` : ""}`),
+        sample: research.orders
+          .slice(0, 8)
+          .map(
+            (o) =>
+              `${o.title}${o.price != null ? ` $${o.price}` : ""}${o.nutritionStatus === "published" ? " [pub]" : o.nutritionStatus === "estimated" ? ` [est ${o.lines[0]?.p ?? "?"}g]` : ""}`,
+          ),
         sources: [...new Set(research.orders.map((o) => o.sourceUrl).filter(Boolean))].slice(0, 3),
       };
       results.push(result);
@@ -369,7 +643,17 @@ export async function adminBenchmarkRunResponse(request: Request) {
       log(`independent:${place.id}`, String(research.evidence), result.ms);
     }
     const measured = stored.length + results.length;
-    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovered: found.places.length, discoveryNote: found.error ?? null, results });
+    return json({
+      ok: true,
+      run: runId,
+      kind,
+      total: picks.length,
+      measured,
+      done: measured >= picks.length,
+      discovered: found.places.length,
+      discoveryNote: found.error ?? null,
+      results,
+    });
   }
 
   const { safeFetch } = await import("../safe-fetch");
@@ -386,16 +670,19 @@ export async function adminBenchmarkRunResponse(request: Request) {
     // Locate real chain locations near a point in their chains' official store directories.
     const lat = Number(body.lat);
     const lng = Number(body.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: false, error: "location required" }, 400);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      return json({ ok: false, error: "location required" }, 400);
     const { discover } = await import("../discovery");
     const { franchiseKey, officialDomains } = await import("../chains");
     const { locateStorePage } = await import("../store-directory");
     const { researchStorePage } = await import("../chain-research");
     const found = await discover(lat, lng);
-    const picks = found.places.filter((p) => {
-      const slug = franchiseKey(p.name);
-      return slug && officialDomains(slug).length > 0;
-    }).slice(0, 12);
+    const picks = found.places
+      .filter((p) => {
+        const slug = franchiseKey(p.name);
+        return slug && officialDomains(slug).length > 0;
+      })
+      .slice(0, 12);
     const done = new Set(stored);
     const todo = picks.filter((p) => !done.has(`locate:${p.id}`)).slice(0, 1);
     const results = [];
@@ -406,24 +693,70 @@ export async function adminBenchmarkRunResponse(request: Request) {
       const late = new Promise<{ url: null; reason: string }>((resolve) => {
         timer = setTimeout(() => resolve({ url: null, reason: "deadline" }), CHAIN_DEADLINE_MS);
       });
-      const located = await Promise.race([locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({ url: null, reason: `error: ${String(e).slice(0, 100)}` })), late]);
+      const located = await Promise.race([
+        locateStorePage(slug, place, { fetcher }).catch((e: unknown) => ({
+          url: null,
+          reason: `error: ${String(e).slice(0, 100)}`,
+        })),
+        late,
+      ]);
       clearTimeout(timer);
-      const store = "method" in located && Date.now() - started < 45_000 ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(() => null) : null;
+      const store =
+        "method" in located && Date.now() - started < 45_000
+          ? await researchStorePage(slug, { ...place, website: located.url }, { fetcher }).catch(
+              () => null,
+            )
+          : null;
       // What a customer would be shown at this location now (DEC-040).
       const { serveChainMenu } = await import("../chain-serve");
       const { customerOrders } = await import("../order");
       const menu = await serveChainMenu(place).catch(() => null);
       const shown = menu ? customerOrders(menu.orders).orders : [];
       const served = menu
-        ? { confirmed: menu.confirmed, chainMenu: menu.chainMenu, unconfirmed: menu.unconfirmed, notOffered: menu.notOffered, reasons: menu.reasons, shown: shown.length, sample: shown.slice(0, 5).map((o) => ({ title: o.title, availability: o.availability ?? null, scope: o.scope ?? null })) }
+        ? {
+            confirmed: menu.confirmed,
+            chainMenu: menu.chainMenu,
+            unconfirmed: menu.unconfirmed,
+            notOffered: menu.notOffered,
+            reasons: menu.reasons,
+            shown: shown.length,
+            sample: shown
+              .slice(0, 5)
+              .map((o) => ({
+                title: o.title,
+                availability: o.availability ?? null,
+                scope: o.scope ?? null,
+              })),
+          }
         : null;
-      const result = { place: place.name, chain: slug, listedWebsite: place.website ?? null, located, store, served, ms: Date.now() - started };
+      const result = {
+        place: place.name,
+        chain: slug,
+        listedWebsite: place.website ?? null,
+        located,
+        store,
+        served,
+        ms: Date.now() - started,
+      };
       results.push(result);
       await storeResult(runId, `locate:${place.id}`, "stores", result);
       log(`locate:${place.id}`, "method" in located ? located.method : located.reason, result.ms);
     }
     const measured = stored.length + results.length;
-    return json({ ok: true, run: runId, kind, total: picks.length, measured, done: measured >= picks.length, discovery: { places: found.places.length, provider: found.provider, error: found.error ?? null }, results });
+    return json({
+      ok: true,
+      run: runId,
+      kind,
+      total: picks.length,
+      measured,
+      done: measured >= picks.length,
+      discovery: {
+        places: found.places.length,
+        provider: found.provider,
+        error: found.error ?? null,
+      },
+      results,
+    });
   }
   if (kind === "stores") {
     // Official store directories of the benchmark chains (store confirmation diagnostics).
@@ -435,7 +768,14 @@ export async function adminBenchmarkRunResponse(request: Request) {
       const late = new Promise<{ chain: string; status: string }>((resolve) => {
         timer = setTimeout(() => resolve({ chain: slug, status: "deadline" }), CHAIN_DEADLINE_MS);
       });
-      const r = await Promise.race([probeStoreDirectory(slug, { fetcher }).catch((e) => ({ chain: slug, status: "error", error: String(e).slice(0, 160) })), late]);
+      const r = await Promise.race([
+        probeStoreDirectory(slug, { fetcher }).catch((e) => ({
+          chain: slug,
+          status: "error",
+          error: String(e).slice(0, 160),
+        })),
+        late,
+      ]);
       clearTimeout(timer);
       return r;
     };
@@ -445,16 +785,32 @@ export async function adminBenchmarkRunResponse(request: Request) {
       log(`stores:${r.chain}`, String(r.status), "ms" in r ? (r.ms as number) : 0);
     }
     const measured = stored.length + results.length;
-    return json({ ok: true, run: runId, kind, total: bench.BENCHMARK_CHAINS.length, measured, done: measured >= bench.BENCHMARK_CHAINS.length, results });
+    return json({
+      ok: true,
+      run: runId,
+      kind,
+      total: bench.BENCHMARK_CHAINS.length,
+      measured,
+      done: measured >= bench.BENCHMARK_CHAINS.length,
+      results,
+    });
   }
   const todo = bench.pendingChains(bench.BENCHMARK_CHAINS, stored, ENGINE_BATCH);
-  const measure = async (slug: string): Promise<import("../research/benchmark").EngineBenchmark> => {
+  const measure = async (
+    slug: string,
+  ): Promise<import("../research/benchmark").EngineBenchmark> => {
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((resolve) => {
       timer = setTimeout(() => resolve(null), CHAIN_DEADLINE_MS);
     });
-    const outcome = await Promise.race([researchChainOfficial(slug, { fetcher }).catch((e) => ({ status: "error" as const, error: String(e).slice(0, 160) })), late]);
+    const outcome = await Promise.race([
+      researchChainOfficial(slug, { fetcher }).catch((e) => ({
+        status: "error" as const,
+        error: String(e).slice(0, 160),
+      })),
+      late,
+    ]);
     clearTimeout(timer);
     const research = outcome && "research" in outcome ? outcome.research : undefined;
     const saved = outcome?.status === "saved";
@@ -472,27 +828,67 @@ export async function adminBenchmarkRunResponse(request: Request) {
         // Items without published nutrition that an estimate could later cover (never shown as published).
         nutritionEstimable: items.filter((i) => !i.nutrition).length,
         saved,
-        locationApplicability: !saved ? "not_applicable" : coverage ? "all_us_statement" : "needs_store_evidence",
+        locationApplicability: !saved
+          ? "not_applicable"
+          : coverage
+            ? "all_us_statement"
+            : "needs_store_evidence",
         customerVisible: !saved ? "no" : coverage ? "now_everywhere" : "after_store_confirmation",
       },
-      failure: outcome === null ? "deadline" : outcome.status === "error" ? `error: ${outcome.error}` : (research?.failure ?? (saved ? null : "not_saved")),
+      failure:
+        outcome === null
+          ? "deadline"
+          : outcome.status === "error"
+            ? `error: ${outcome.error}`
+            : (research?.failure ?? (saved ? null : "not_saved")),
       items: items.length,
       withNutrition: items.filter((i) => i.nutrition).length,
       bestMethod: research?.bestMethod ?? null,
       menuSources: research?.menuSources.slice(0, 4) ?? [],
       nutritionSources: research?.nutritionSources.slice(0, 4) ?? [],
       ms: Date.now() - started,
-      attempts: (research?.attempts ?? []).slice(0, 16).map((a) => ({ url: a.finalUrl ?? a.url, outcome: a.outcome, status: a.status, ms: a.ms, methods: a.methods as Record<string, number>, valid: a.valid, ...(a.reason ? { reason: a.reason.slice(0, 120) } : {}), ...(a.sample ? { sample: a.sample } : {}) })),
+      attempts: (research?.attempts ?? [])
+        .slice(0, 16)
+        .map((a) => ({
+          url: a.finalUrl ?? a.url,
+          outcome: a.outcome,
+          status: a.status,
+          ms: a.ms,
+          methods: a.methods as Record<string, number>,
+          valid: a.valid,
+          ...(a.reason ? { reason: a.reason.slice(0, 120) } : {}),
+          ...(a.sample ? { sample: a.sample } : {}),
+        })),
       candidates: research?.candidates.slice(0, 10) ?? [],
-      sample: items.slice(0, 10).map((i) => ({ name: i.name, nutrition: Boolean(i.nutrition), price: i.price != null, via: i.via, category: i.category?.slice(0, 80) ?? null })),
+      sample: items
+        .slice(0, 10)
+        .map((i) => ({
+          name: i.name,
+          nutrition: Boolean(i.nutrition),
+          price: i.price != null,
+          via: i.via,
+          category: i.category?.slice(0, 80) ?? null,
+        })),
       diagnostics: bench.capJson(research?.diagnostics ?? null, 6000),
     };
   };
   const results = await Promise.all(todo.map(measure));
   for (const r of results) {
     await storeResult(runId, `chain:${r.chain}`, "chain", r);
-    log(`chain:${r.chain}`, r.stages.saved ? "saved" : r.stages.validated ? "validated" : (r.failure ?? "none"), r.ms);
+    log(
+      `chain:${r.chain}`,
+      r.stages.saved ? "saved" : r.stages.validated ? "validated" : (r.failure ?? "none"),
+      r.ms,
+    );
   }
   const measured = stored.filter((s) => s.startsWith("chain:")).length + results.length;
-  return json({ ok: true, run: runId, kind, total: bench.BENCHMARK_CHAINS.length, measured, done: measured >= bench.BENCHMARK_CHAINS.length, results });
+  return json({
+    ok: true,
+    run: runId,
+    kind,
+    total: bench.BENCHMARK_CHAINS.length,
+    measured,
+    done: measured >= bench.BENCHMARK_CHAINS.length,
+    results,
+  });
 }

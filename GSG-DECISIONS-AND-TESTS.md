@@ -26,6 +26,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-048 | Cycle 3A: saved menus in the list, lane-aware research priority, honest statuses, data-quality corrections (below). |
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
+| DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
 
 ### DEC-046 (2026-12-09). Cycle 1: Top 15, shared-website reuse, documentation, Overture feasibility
 
@@ -79,6 +80,16 @@ Owner request after trying the beta: "list the results by distance, and many res
 - **Why Jersey Mike's has no meals.** jerseymikes.com disallows automated readers in robots.txt (recorded by the research engine under `chain:jersey-mikes` and `site:jerseymikes.com`), and GSG respects that (OC-8 §7). No other permitted source is in use. Getting its menu needs a permitted source (for example the chain providing it) and is an owner decision.
 - **Statuses from the website check.** When a place has no menu, the list says what the last website check found instead of "Menu information currently unavailable": "Website asks apps not to read its menu" (robots.txt), "Website blocked GSG's menu reader", "Menu only loads in a format GSG can't read yet", "Website didn't respond when checked", "No menu found on its website", "Website menu had no readable dishes" (`copy.ts` `SITE_NOTES`, `siteNoteFrom`; `food-store.ts` `siteCheckNote`, read-only). A place never checked keeps "Not checked yet".
 
+### DEC-051 (2026-12-11). Chains detected from the data; standing coverage report
+
+Owner: "how do we know we're not forgetting other chains? ... maybe there's a certain chain in Maryland ... I want you to figure it out as a blanket thing."
+
+- **Rule.** A chain is a website domain shared by 3 or more open locations under one name (the brand, else the name, normalized: case, punctuation, store numbers and a trailing "Sub(s)" ignored), where that domain is used by at least half of that name's locations with a website. Shared hosting, ordering, social and listing platforms (Facebook, Toast, Square, Wix and others, `chain-registry.ts` `SHARED_PLATFORMS`) never make a chain, and neither does a common name across unrelated businesses ("China Wok" on different sites). Chains whose locations are mostly fuel stations or supermarkets are not registered (no menu to read).
+- **Where.** `migrations/0020_chain_registry.sql` (`gsg_chain_registry` by domain, `gsg_chain_name` name keys). `chain-registry.ts` `detectChains` rebuilds it from `gsg_directory` after every directory import (`finishDirectoryRelease`), so a new region (for example Maryland) gets its chains with the same rule; the first request after a deploy builds it when empty. Derived data only; a chain no longer detected is marked `detected = false`, never deleted.
+- **Use.** `chains.ts` `franchiseKey`, `recognizedChain`, `officialDomains`, `chainKind` consult the detected chains after the 48 hand-listed brands (which keep their slugs and act as overrides). A detected chain's identity is its domain. Every detected chain goes through the existing chain path: its own domain researched once for all its locations, on customer demand, obeying robots.txt (no bulk or scheduled collection; that needs separate approval).
+- **Measured on the beta directory (New York, read-only dry run):** 898 chains detected in 2.6 s (1,003 before the fuel/supermarket filter), against 48 typed by hand. Examples never typed in: Stewart's Shops 420, Krispy Krunchy Chicken 132, Auntie Anne's 115, Mirabito 114, Crosby's 69, Fastrac 66, Cinnabon 62, Playa Bowls 62, Byrne Dairy 59, Mark's Pizzeria 55.
+- **Coverage report.** `chain-registry.ts` `chainCoverage` and the admin page "Chain coverage" (`/api/admin/coverage`, admin session only): every detected chain, largest first, with its status (menu saved, site refuses automated readers, site read but menu not readable yet, not researched yet) and location totals per status. This is the standing answer to "which chains are we missing", for every region imported.
+
 ## 2. Tests
 
 Run before every commit and record the real output:
@@ -106,13 +117,13 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
-| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage status, never deleted) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
 ### Latest results (2026-12-11, DEC-050)
 
-- `npm test`: 215 pass, 0 fail, template suite 6 pass. `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+- `npm test`: 216 pass, 0 fail, template suite 6 pass (after DEC-051). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
 
 ### Earlier results (2026-12-11, milestone "real meals")
 

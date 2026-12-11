@@ -120,6 +120,60 @@ export function franchiseKey(name: string, brand = ""): string | null {
   for (const row of BRANDS) {
     if (row.test.test(text)) return row.slug;
   }
+  return detectedChain(name, brand);
+}
+
+// ---------------------------------------------------------------------------
+// Chains detected from the directory (DEC-051). The hand list above is a seed and an override;
+// every other chain comes from the data: a website domain shared by three or more locations
+// under one name, in any covered region. Loaded into memory by `chain-registry.ts`.
+
+/** A location's chain key: its brand, else its name, normalized ("Jersey Mike's Subs" = "Jersey Mike's"). */
+export function nameKey(name: string): string {
+  return name.toLowerCase().replace(/#\s*\d+|[^a-z0-9]|subs?$/g, "");
+}
+
+type Detected = { slug: string; domain: string; kind: ChainKind; name: string };
+let detectedByKey = new Map<string, Detected>();
+let detectedBySlug = new Map<string, Detected>();
+
+/** Installs the detected chains (name key -> chain). Hand-listed domains keep their own slug. */
+export function setDetectedChains(
+  rows: { nameKey: string; domain: string; kind: string; name: string }[],
+) {
+  const byKey = new Map<string, Detected>();
+  const bySlug = new Map<string, Detected>();
+  for (const row of rows) {
+    const hand = BRANDS.find((b) =>
+      b.domains?.some(
+        (d) => row.domain === d || row.domain.endsWith(`.${d}`) || d.endsWith(`.${row.domain}`),
+      ),
+    );
+    const chain: Detected = {
+      slug: hand?.slug ?? row.domain,
+      domain: row.domain,
+      kind: hand?.kind ?? (row.kind === "convenience" ? "convenience" : "restaurant"),
+      name: row.name,
+    };
+    if (row.nameKey) byKey.set(row.nameKey, chain);
+    if (!hand) bySlug.set(chain.slug, chain);
+  }
+  detectedByKey = byKey;
+  detectedBySlug = bySlug;
+}
+
+/** Number of detected chains in memory (0 until the registry is loaded). */
+export function detectedChainCount() {
+  return detectedBySlug.size;
+}
+
+function detectedChain(name: string, brand = ""): string | null {
+  if (detectedByKey.size === 0) return null;
+  for (const text of [brand, name]) {
+    if (!text) continue;
+    const hit = detectedByKey.get(nameKey(text));
+    if (hit) return hit.slug;
+  }
   return null;
 }
 
@@ -159,17 +213,21 @@ export function recognizedChain(name: string, brand = ""): string | null {
       .filter(Boolean);
     return rest.every((word) => NAME_EXTRAS.has(word)) ? row.slug : null;
   }
-  return null;
+  // Detected chains match on the exact normalized name, which is already strict.
+  return detectedChain(name, brand);
 }
 
 const BY_SLUG = new Map(BRANDS.map((row) => [row.slug, row]));
 
 export function chainKind(slug: string): ChainKind {
-  return BY_SLUG.get(slug)?.kind ?? "restaurant";
+  return BY_SLUG.get(slug)?.kind ?? detectedBySlug.get(slug)?.kind ?? "restaurant";
 }
 
 export function officialDomains(slug: string): string[] {
-  return BY_SLUG.get(slug)?.domains ?? [];
+  const hand = BY_SLUG.get(slug)?.domains;
+  if (hand) return hand;
+  const detected = detectedBySlug.get(slug);
+  return detected ? [detected.domain] : [];
 }
 
 /** True when the URL's host is one of the chain's official domains or a subdomain of one. */

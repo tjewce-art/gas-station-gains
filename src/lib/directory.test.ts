@@ -239,3 +239,71 @@ test("TST-DIR-05 the nearest location of every chain is returned even past the p
   assert.equal(ids.includes("ov-solo"), false, "a single-location place stays under the cap");
   assert.equal(ids.filter((id) => id.startsWith("ov-deli-")).length, 3);
 });
+
+test("TST-DIR-06 chains are detected from the directory, not typed by hand (DEC-051)", async () => {
+  const { detectChains, loadChainRegistry, registrableDomain } = await import("./chain-registry.ts");
+  const { franchiseKey, recognizedChain, officialDomains, chainKind } = await import("./chains.ts");
+  assert.equal(registrableDomain("https://locations.krispykrunchy.com/ny/buffalo/418"), "krispykrunchy.com");
+  assert.equal(registrableDomain("not a url"), null);
+  const sql = await getSql();
+  await sql.query("delete from gsg_directory where region = 'NY'");
+  const at = (i: number) => 0.001 * i;
+  await upsertDirectoryBatch(
+    sql,
+    [
+      // A regional chain nobody typed in: three locations on its own domain, one with a brand.
+      row("kk1", "Krispy Krunchy Chicken", at(1), 0, { kinds: "fast_food", website: "https://locations.krispykrunchy.com/ny/a" }),
+      row("kk2", "Krispy Krunchy Chicken", at(2), 0, { kinds: "fast_food", website: "https://locations.krispykrunchy.com/ny/b", brand: "Krispy Krunchy Chicken" }),
+      row("kk3", "Krispy Krunchy Chicken #7", at(3), 0, { kinds: "fast_food", website: "https://www.krispykrunchy.com/" }),
+      // Same name, unrelated businesses on their own sites: not a chain.
+      row("cw1", "China Wok", at(4), 0, { website: "https://chinawokbabylon.com/" }),
+      row("cw2", "China Wok", at(5), 0, { website: "https://chinawokislip.com/" }),
+      row("cw3", "China Wok", at(6), 0, { website: "https://chinawok-nyc.com/" }),
+      // Same name on a shared ordering platform: not a chain.
+      row("pp1", "Pizza Place", at(7), 0, { website: "https://www.facebook.com/a" }),
+      row("pp2", "Pizza Place", at(8), 0, { website: "https://www.facebook.com/b" }),
+      row("pp3", "Pizza Place", at(9), 0, { website: "https://www.facebook.com/c" }),
+      // Two locations only: below the threshold.
+      row("dd1", "Duo Deli", at(10), 0, { kinds: "deli", website: "https://duodeli.com/1" }),
+      row("dd2", "Duo Deli", at(11), 0, { kinds: "deli", website: "https://duodeli.com/2" }),
+      // Fuel brand: no menu to read, not registered.
+      row("sh1", "Shell", at(12), 0, { kinds: "fuel", website: "https://find.shell.com/1" }),
+      row("sh2", "Shell", at(13), 0, { kinds: "fuel", website: "https://find.shell.com/2" }),
+      row("sh3", "Shell", at(14), 0, { kinds: "fuel", website: "https://find.shell.com/3" }),
+      // A hand-listed chain keeps its slug.
+      row("jm1", "Jersey Mike's Subs", at(15), 0, { kinds: "deli", website: "https://www.jerseymikes.com/1" }),
+      row("jm2", "Jersey Mike's", at(16), 0, { kinds: "deli", website: "https://www.jerseymikes.com/2" }),
+      row("jm3", "Jersey Mike's", at(17), 0, { kinds: "deli", website: "https://www.jerseymikes.com/3" }),
+    ],
+    "NY",
+    "r3",
+  );
+  await finishDirectoryRelease(sql, "NY", "r3"); // detects chains
+  assert.ok((await detectChains(sql)) >= 2, "rebuild is repeatable");
+  await loadChainRegistry();
+  assert.equal(franchiseKey("Krispy Krunchy Chicken"), "krispykrunchy.com");
+  assert.equal(recognizedChain("Krispy Krunchy Chicken #12"), "krispykrunchy.com", "store numbers ignored");
+  assert.deepEqual(officialDomains("krispykrunchy.com"), ["krispykrunchy.com"]);
+  assert.equal(chainKind("krispykrunchy.com"), "restaurant");
+  assert.equal(franchiseKey("China Wok"), null, "shared name, different owners");
+  assert.equal(franchiseKey("Pizza Place"), null, "shared platform is not a chain");
+  assert.equal(franchiseKey("Duo Deli"), null, "below three locations");
+  assert.equal(franchiseKey("Shell"), null, "fuel brands have no menu to read");
+  assert.equal(franchiseKey("Jersey Mike's"), "jersey-mikes", "hand-listed slug kept");
+  const { chainCoverage, coverageStatus } = await import("./chain-registry.ts");
+  assert.equal(coverageStatus(10, null, true), "menu_saved");
+  assert.equal(coverageStatus(0, "robots_disallowed", true), "refused");
+  assert.equal(coverageStatus(0, "no_items", true), "not_readable_yet");
+  assert.equal(coverageStatus(0, undefined, false), "not_researched");
+  const report = await chainCoverage();
+  const kk = report.chains.find((c) => c.domain === "krispykrunchy.com");
+  assert.equal(kk?.status, "not_researched", "the gap list names the regional chain nobody typed in");
+  assert.equal(kk?.locations, 3);
+  // A chain that disappears from the directory is marked, never deleted.
+  await sql.query("update gsg_directory set open = false where id like 'kk%'");
+  await detectChains(sql);
+  const kept = await sql.query<{ detected: boolean }>(
+    "select detected from gsg_chain_registry where domain = 'krispykrunchy.com'",
+  );
+  assert.equal(kept[0]?.detected, false);
+});

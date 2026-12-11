@@ -157,6 +157,9 @@ export async function finishDirectoryRelease(sql: Sql, region: string, release: 
        places = excluded.places, imported_at = now()`,
     [region, release],
   );
+  // Chains are detected from the directory itself after every import (DEC-051).
+  const { detectChains } = await import("./chain-registry.ts");
+  await detectChains(sql);
 }
 
 type Coverage = {

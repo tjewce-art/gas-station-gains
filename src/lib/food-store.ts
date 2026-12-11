@@ -26,6 +26,7 @@ import { franchiseKey, officialDomains } from "./chains";
 import { publicNote, siteNoteFrom } from "./copy";
 import { getSql } from "./db";
 import { scopeFor } from "./research/engine/intel-store";
+import { loadChainRegistry } from "./chain-registry";
 import { locateStorePage } from "./store-directory";
 import { sameSiteMenuKey } from "./place-registry";
 import { itemsWithBackfill, storeItems, ttlMs } from "./evidence-store";
@@ -724,6 +725,7 @@ export async function kickResearch(
  * stopped, the lease expires and another worker resumes the job.
  */
 export async function drainQueue(options: { budgetMs: number; maxJobs?: number; owner?: string }) {
+  await loadChainRegistry();
   const owner = options.owner ?? workerId();
   const stopAt = Date.now() + options.budgetMs;
   let ran = 0;

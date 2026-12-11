@@ -4,6 +4,7 @@ import { libraryNear, peekMenu, sharedResearch, type MenuAnswer } from "./food-s
 import { judgedMacros, qualifies } from "./rank";
 import type { Order } from "./order";
 import { recordMetric } from "./perf";
+import { loadChainRegistry } from "./chain-registry";
 import {
   knownPlacesNear,
   PLACE_ID_PATTERN,
@@ -33,6 +34,8 @@ function toNearby(place: DiscoveredPlace): NearbyPlace {
 async function guard(action: string) {
   const { guard: check, clientKey } = await import("./request-guard.server");
   await check(action);
+  // Chains detected from the directory (DEC-051), loaded once an hour.
+  await loadChainRegistry();
   return clientKey();
 }
 
@@ -237,7 +240,10 @@ export const savedNearby = createServerFn({ method: "POST" })
       () => [] as DiscoveredPlace[],
     );
     const places = known
-      .map((p) => ({ ...p, miles: Math.round(milesBetween(data.lat, data.lng, p.lat, p.lng) * 10) / 10 }))
+      .map((p) => ({
+        ...p,
+        miles: Math.round(milesBetween(data.lat, data.lng, p.lat, p.lng) * 10) / 10,
+      }))
       .filter((p) => p.miles <= RADIUS_MILES);
     const menus: Record<string, ReturnType<typeof listAnswer>> = {};
     let next = 0;
@@ -245,7 +251,8 @@ export const savedNearby = createServerFn({ method: "POST" })
       while (next < places.length) {
         const place = places[next++];
         const answer = await peekMenu(place).catch(() => null);
-        if (answer) menus[place.id] = listAnswer(answer, place.lane === "quick" ? "quick" : "lunch");
+        if (answer)
+          menus[place.id] = listAnswer(answer, place.lane === "quick" ? "quick" : "lunch");
       }
     };
     await Promise.all(Array.from({ length: 12 }, worker));

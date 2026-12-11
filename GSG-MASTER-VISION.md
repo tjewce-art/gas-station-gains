@@ -11,7 +11,7 @@ GSG is a nationwide, nutrition-first food finder: it finds real food near you th
 - Real meals only. Every meal shown exists on a menu GSG read from an official source for that establishment. Zero fabricated meals or nutrition. Pricing is out of the product (2026-12-11).
 - Honest nutrition. Published nutrition first, then one clearly labelled estimate. Unknown is never zero.
 - Fast and simple. Research a menu once, save it, reuse it for every later customer.
-- Selective. Up to 15 places to eat and 15 quick stops per search, from verified saved menus: the best by meals at or near 1 g protein per 10 calories, shown nearest first; at most 15 recommendations per establishment.
+- Selective. Up to 15 places to eat and 15 quick stops per search, from verified saved menus (chains recognized automatically from the place data in every region): the best by meals at or near 1 g protein per 10 calories, shown nearest first; at most 15 recommendations per establishment.
 - First goal: one genuine, qualifying meal on screen within 10 seconds.
 
 ## Principles (in order)

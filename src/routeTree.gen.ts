@@ -15,6 +15,7 @@ import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiTimingRouteImport } from './routes/api/timing'
 import { Route as ApiAdminBenchmarkRouteImport } from './routes/api/admin.benchmark'
+import { Route as ApiAdminCoverageRouteImport } from './routes/api/admin.coverage'
 import { Route as ApiAdminFeedbackRouteImport } from './routes/api/admin.feedback'
 import { Route as ApiAdminReviewRouteImport } from './routes/api/admin.review'
 import { Route as ApiAdminSessionRouteImport } from './routes/api/admin.session'
@@ -50,6 +51,11 @@ const ApiTimingRoute = ApiTimingRouteImport.update({
 const ApiAdminBenchmarkRoute = ApiAdminBenchmarkRouteImport.update({
   id: '/api/admin/benchmark',
   path: '/api/admin/benchmark',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminCoverageRoute = ApiAdminCoverageRouteImport.update({
+  id: '/api/admin/coverage',
+  path: '/api/admin/coverage',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminFeedbackRoute = ApiAdminFeedbackRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
   '/api/admin/feedback': typeof ApiAdminFeedbackRoute
   '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
   '/api/admin/feedback': typeof ApiAdminFeedbackRoute
   '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/api/health': typeof ApiHealthRoute
   '/api/timing': typeof ApiTimingRouteWithChildren
   '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
   '/api/admin/feedback': typeof ApiAdminFeedbackRoute
   '/api/admin/review': typeof ApiAdminReviewRoute
   '/api/admin/session': typeof ApiAdminSessionRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/timing'
     | '/api/admin/benchmark'
+    | '/api/admin/coverage'
     | '/api/admin/feedback'
     | '/api/admin/review'
     | '/api/admin/session'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/timing'
     | '/api/admin/benchmark'
+    | '/api/admin/coverage'
     | '/api/admin/feedback'
     | '/api/admin/review'
     | '/api/admin/session'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/api/health'
     | '/api/timing'
     | '/api/admin/benchmark'
+    | '/api/admin/coverage'
     | '/api/admin/feedback'
     | '/api/admin/review'
     | '/api/admin/session'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   ApiTimingRoute: typeof ApiTimingRouteWithChildren
   ApiAdminBenchmarkRoute: typeof ApiAdminBenchmarkRoute
+  ApiAdminCoverageRoute: typeof ApiAdminCoverageRoute
   ApiAdminFeedbackRoute: typeof ApiAdminFeedbackRoute
   ApiAdminReviewRoute: typeof ApiAdminReviewRoute
   ApiAdminSessionRoute: typeof ApiAdminSessionRoute
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/benchmark'
       fullPath: '/api/admin/benchmark'
       preLoaderRoute: typeof ApiAdminBenchmarkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/coverage': {
+      id: '/api/admin/coverage'
+      path: '/api/admin/coverage'
+      fullPath: '/api/admin/coverage'
+      preLoaderRoute: typeof ApiAdminCoverageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/feedback': {
@@ -293,6 +313,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   ApiTimingRoute: ApiTimingRouteWithChildren,
   ApiAdminBenchmarkRoute: ApiAdminBenchmarkRoute,
+  ApiAdminCoverageRoute: ApiAdminCoverageRoute,
   ApiAdminFeedbackRoute: ApiAdminFeedbackRoute,
   ApiAdminReviewRoute: ApiAdminReviewRoute,
   ApiAdminSessionRoute: ApiAdminSessionRoute,

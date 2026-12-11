@@ -90,6 +90,7 @@ function AdminPage() {
           <BenchmarkCard onChange={() => void refresh()} />
           <FeedbackCard />
           <ReviewCard />
+          <CoverageCard />
           <section className={CARD}>
             <h2 className="font-bold">Phone timing</h2>
             <p className="mt-1 text-sm text-muted">Anonymous timings from real phones using the beta.</p>
@@ -415,6 +416,63 @@ function ReviewCard() {
             <span className="font-semibold">{item.kind.replace(/_/g, " ")}</span>
             {item.chain_slug ? ` · ${item.chain_slug}` : ""}
             {item.item_key ? ` · ${item.item_key}` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type CoverageRow = {
+  slug: string;
+  name: string;
+  locations: number;
+  status: string;
+  items: number;
+  failure: string | null;
+};
+type Coverage = {
+  chains: CoverageRow[];
+  totals: Record<string, { chains: number; locations: number }>;
+  detected: number;
+};
+const COVERAGE_LABEL: Record<string, string> = {
+  menu_saved: "Menu saved",
+  refused: "Site refuses automated readers",
+  not_readable_yet: "Site read, menu not readable yet",
+  not_researched: "Not researched yet",
+};
+
+/** Detected chains and their menu coverage (DEC-051): the largest gaps at the top. */
+function CoverageCard() {
+  const [data, setData] = useState<Coverage | null>(null);
+  useEffect(() => {
+    void api<Coverage>("/api/admin/coverage").then((res) => setData(res.body));
+  }, []);
+  return (
+    <section className={CARD}>
+      <h2 className="font-bold">Chain coverage</h2>
+      <p className="mt-1 text-sm text-muted">
+        Chains detected from the directory (a website shared by 3 or more locations under one name),
+        largest first.
+        {data ? ` ${data.detected} chains detected.` : ""}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1 text-sm">
+        {data
+          ? Object.entries(data.totals).map(([status, t]) => (
+              <li key={status}>
+                <span className="font-semibold">{COVERAGE_LABEL[status] ?? status}</span>:{" "}
+                {t.locations} locations, {t.chains} chains
+              </li>
+            ))
+          : null}
+      </ul>
+      <ul className="mt-3 flex flex-col gap-1 text-sm">
+        {data?.chains.slice(0, 100).map((c) => (
+          <li key={c.slug}>
+            {c.name} · {c.locations} · {COVERAGE_LABEL[c.status] ?? c.status}
+            {c.items ? ` (${c.items} items)` : ""}
+            {c.failure ? ` · ${c.failure}` : ""}
           </li>
         ))}
       </ul>
