@@ -67,6 +67,7 @@ export const FOODS: Food[] = [
   // Added for the menu-words estimator (milestone "real meals", 2026-12-11). USDA FoodData Central
   // standard reference or survey (FNDDS) foods, rounded.
   { id: "tuna", label: "canned tuna", source: "USDA tuna light canned in water", kcal: 116, p: 26, c: 0, f: 0.8, fiber: 0, sugar: 0, sat: 0.2, sodium: 340 },
+  { id: "chicken-salad", label: "chicken salad (with mayo)", source: "USDA chicken salad spread", kcal: 232, p: 13, c: 4, f: 18, fiber: 0, sugar: 2, sat: 3, sodium: 400 },
   { id: "tuna-salad", label: "tuna salad", source: "USDA tuna salad", kcal: 187, p: 16, c: 9.4, f: 9.3, fiber: 0, sugar: 2, sat: 1.5, sodium: 400 },
   { id: "wing", label: "chicken wings (meat and skin)", source: "USDA chicken wing fried, meat and skin", kcal: 324, p: 26.6, c: 1, f: 22.2, fiber: 0, sugar: 0, sat: 6, sodium: 400 },
   { id: "ham", label: "deli ham", source: "USDA ham sliced", kcal: 145, p: 19, c: 2, f: 6, fiber: 0, sugar: 1, sat: 2, sodium: 1100 },

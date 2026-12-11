@@ -269,3 +269,21 @@ test("RM-PDF-02 full path: PDF page -> engine items -> served meals that qualify
   const garden = meals.find((m) => m.title === "Garden Salad");
   assert.ok(!garden || !qualifies(garden, "lunch"));
 });
+
+test("RM-EST-10 a burger without a stated patty weight is not ranked (fast-food patties vary 1.6 oz to 1/2 lb)", () => {
+  const dbl = estimateDish("Double Cheeseburger")!;
+  assert.equal(dbl.confidence, "Limited-confidence estimate");
+  const half = estimateDish("Our Famous Seasoned 1/2 Pound Burger")!;
+  assert.equal(half.confidence, "Estimated nutrition", "a stated weight makes it rankable");
+});
+
+test("RM-EST-11 sausage gravy and a plain sausage biscuit stay below the Quick Stop floor at their cautious end", () => {
+  assert.ok(estimateDish("Sausage Gravy & Biscuit")!.lowProtein < 12);
+  assert.ok(estimateDish("Sausage Biscuit")!.lowProtein < 12);
+});
+
+test("RM-EST-12 'chicken salad' on bread is the mayo-bound salad, not grilled breast", () => {
+  const e = estimateDish("Chicken Salad Wedge")!;
+  assert.ok(e.parts.some((p) => p.id === "chicken-salad"));
+  assert.ok(e.kcal / e.p > 15, "mayo-bound: far from 1 g per 10 calories");
+});

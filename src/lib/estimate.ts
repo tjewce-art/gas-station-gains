@@ -86,7 +86,7 @@ const PROTEINS: ProteinRule[] = [
   { test: /\b(turkey)\b/, id: "turkey-deli", label: "turkey", portion: { sandwich: [70, 140], plate: [140, 200], salad: [70, 120] } },
   { test: /\b(roast beef|pastrami|corned beef)\b/, id: "roast-beef", label: "roast beef", portion: { sandwich: [70, 140], plate: [140, 200], salad: [70, 120] } },
   { test: /\b(steak|sirloin|ribeye|rib eye|filet|strip steak|cheesesteak|carne asada|skirt|flank|churrasco)\b/, id: "sirloin", label: "steak", portion: { sandwich: [85, 140], plate: [140, 230], salad: [85, 140] }, rawShare: [0.7, 0.8] },
-  { test: /\b(burger|cheeseburger|patty|hamburger)\b/, id: "beef-80", label: "beef patty", portion: { sandwich: [80, 100], plate: [80, 100], salad: [80, 100] }, rawShare: [0.7, 0.8] },
+  { test: /\b(burger|cheeseburger|patty|hamburger)\b/, id: "beef-80", label: "beef patty", portion: { sandwich: [40, 100], plate: [40, 100], salad: [40, 100] }, rawShare: [0.7, 0.8] },
   { test: /\b(brisket)\b/, id: "brisket", label: "brisket", portion: { sandwich: [85, 140], plate: [140, 220], salad: [85, 140] } },
   { test: /\b(gyro)\b/, id: "gyro", label: "gyro meat", portion: { sandwich: [100, 160], plate: [140, 200], salad: [85, 140] } },
   { test: /\b(salmon)\b/, id: "salmon", label: "salmon", portion: { sandwich: [85, 140], plate: [140, 200], salad: [85, 140] }, rawShare: [0.8, 0.9] },
@@ -112,7 +112,7 @@ function formOf(t: string): Form {
   if (/\bwrap\b/.test(t)) return "wrap";
   if (/\b(bagel)\b/.test(t)) return "bagel";
   if (/\b(gyro|souvlaki|pita)\b/.test(t) && !/\b(plate|platter|dinner)\b/.test(t)) return "pita";
-  if (/\b(sandwich|club|melt|panini|blt|roll|slider|biscuit|croissant|toast|flatbread)\b/.test(t)) return "sandwich";
+  if (/\b(sandwich|club|melt|panini|blt|roll|slider|biscuit|croissant|toast|flatbread|wedge)\b/.test(t)) return "sandwich";
   if (/\b(burrito)\b/.test(t) && !/\bbowl\b/.test(t)) return "burrito";
   if (/\b(quesadilla)\b/.test(t)) return "quesadilla";
   if (/\b(tacos?)\b/.test(t)) return "taco";
@@ -157,7 +157,10 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   const sushi = /\b(roll|maki|hand roll|sushi|sashimi|nigiri)\b/.test(head) && /\b(tuna|salmon|eel|yellowtail|california|avocado|cucumber|spicy|dragon|rainbow|tempura|maki|sushi|sashimi|nigiri|crab|kani)\b/.test(head) && !/\b(sandwich|hero|sub|lobster roll|steak)\b/.test(head);
   const form: Form = sushi ? "sushi" : formOf(head) !== "unknown" ? formOf(head) : formOf(t);
   // A breakfast sandwich holds one or two eggs and a thin slice of meat, not a lunch portion.
-  const breakfast = /\begg\b/.test(head) && /\b(croissant|biscuit|english muffin|bagel|breakfast|egg (&|and) cheese|roll)\b/.test(t) && !/\b(salad|platter|plate|omelet|omelette)\b/.test(head);
+  const breakfast =
+    ((/\begg\b/.test(head) && /\b(croissant|biscuit|english muffin|bagel|breakfast|egg (&|and) cheese|roll)\b/.test(t)) ||
+      (/\b(biscuit|croissant|english muffin|muffin)\b/.test(head) && /\b(sausage|bacon|ham)\b/.test(head))) &&
+    !/\b(salad|platter|plate|omelet|omelette)\b/.test(head);
   const fried =
     (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn)\b/.test(head) ||
       /\b(fried|crispy|breaded|battered|hand-breaded) (chicken|fish|shrimp|cod|haddock|tenders?|cutlet)|\b(chopped )?(tenders|nuggets)\b/.test(t)) &&
@@ -167,13 +170,15 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
 
   // 1. The protein: only one the name names, else one the description names (none is invented).
   const rule = PROTEINS.find((r) => r.test.test(head)) ?? PROTEINS.find((r) => named(t, r.test));
-  const eggCount = breakfast ? (countOf(t, /eggs?\b/) ?? 1.5) : countOf(t, /eggs?\b/) ?? (/\b(omelet|omelette|frittata|scramble)\b/.test(t) ? 3 : /\begg\b/.test(head) ? 2 : null);
+  const eggCount = breakfast && /\begg/.test(head) ? (countOf(t, /eggs?\b/) ?? 1.5) : breakfast ? null : countOf(t, /eggs?\b/) ?? (/\b(omelet|omelette|frittata|scramble)\b/.test(t) ? 3 : /\begg\b/.test(head) ? 2 : null);
   if (!rule && eggCount == null && form !== "pizza" && !/\b(cheese|beans|lentils?)\b/.test(t)) return null;
 
   if (rule) {
     const id =
       rule.id === "tuna" && /\b(tuna salad|tuna fish|tuna melt|tuna sandwich|tuna sub|tuna hero|tuna wrap)\b/.test(t)
         ? "tuna-salad"
+        : rule.id === "chicken-grilled" && /\bchicken salad\b/.test(head) && !/\b(grilled|crispy|fried|caesar|cobb|buffalo)\b/.test(head)
+          ? "chicken-salad"
         : fried && rule.fried
           ? rule.fried
           : rule.id;
@@ -183,6 +188,8 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     const portionKey = form === "salad" ? "salad" : ["sandwich", "hero", "wrap", "burger", "bagel", "pita", "taco", "quesadilla"].includes(form) ? "sandwich" : "plate";
     let [lo, hi] = rule.portion[portionKey];
     if (breakfast) [lo, hi] = [35, 60];
+    // Sausage gravy carries a little crumbled sausage, not a patty.
+    if (/\bgravy\b/.test(head)) [lo, hi] = [15, 35];
     // Cafe flatbreads are small and vary widely (Smoothie King's chicken flatbreads publish 15-20 g).
     if (/\bflatbread\b/.test(head)) [lo, hi] = [40, 95];
     if (form === "sushi") [lo, hi] = [40, 75];

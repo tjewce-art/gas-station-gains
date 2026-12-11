@@ -21,7 +21,7 @@ Harness (scratch, not in the repository): a fresh phone-sized browser with GPS t
 | Run | Rules used to judge | All | Repeat | First-time |
 |---|---|---|---|---|
 | Baseline (beta at `09e8e34`) | Rules live at the time | 8/32 | 6/16 | 2/16 |
-| Baseline, same captures | Milestone rules (genuine meals only) | 18/32 | 11/16 | 7/16 |
+| Baseline, same captures | Final milestone rules (genuine meals only) | 18/32 | 11/16 | 7/16 |
 | After | Milestone rules | see below | | |
 
 - The baseline "hits" under the old rules included junk (a heading "YOUR SMOOTHIE'S SIDEKICK" at 56 g, a 30 g chocolate shake estimate, a template 56 g/437 kcal for many dishes). The milestone rules reject these. The same captures still score higher under the milestone rules because the new estimator gives a rankable, named-ingredient estimate to dishes the old rules did not count; each first meal was reviewed by hand. Baseline first meals now include 7-Eleven's Sausage, Egg & Cheese Croissant (21 g at its low end), Bonefish Grill 9 oz Sirloin, Pardon My Cheesesteak.
@@ -37,7 +37,7 @@ Harness (scratch, not in the repository): a fresh phone-sized browser with GPS t
 - Restaurant PDF: 14 real restaurant menu PDFs were found by the engine earlier but read as empty (the reader handled only nutrition tables), including Cara Mia (Floral Park and Seaford), Nino's Deli, Jerlando's (Watkins Glen), Pittsfield Cafe and Señor Taco. The new reader handles these layouts; "nothing found" records from before it are retried once on customer demand. Proof on the beta: see after-run notes.
 - Restaurant website: item cards (including `<div>` cards) with or without prices.
 - Verified chain: Smoothie King, whose official nutrition is already served at verified stores (published protein and calories for the exact item). McDonald's official nutrition was not checked from this session (**unverified**).
-- Estimator blind check against published values in the library (Smoothie King items with protein; Slim Chickens, Arby's and Five Guys calories): 0 false high-protein passes (an estimate passing 20 g at its low end where the published value is below 20 g); calories within 20% for 15 of 128 items, mostly because "meals" and "boxes" include sides and a drink the name does not list; those are now "limited" and never ranked. The estimator is used only where published values do not exist.
+- Estimator blind check against published values in the library (Smoothie King items with protein; Slim Chickens, Arby's and Five Guys calories): 0 false high-protein passes (an estimate passing 20 g at its low end where the published value is below 20 g); calories within 20% for 12 of 128 items; only 10 of the 128 are rankable estimates, mostly because "meals" and "boxes" include sides and a drink the name does not list; those are now "limited" and never ranked. The estimator is used only where published values do not exist.
 
 ### Collection permissions and notices (checks only; nothing activated)
 

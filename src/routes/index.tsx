@@ -2,13 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import {
-  findNearby,
-  findTown,
-  loadPlaceMenu,
-  savedNearby,
-  type NearbyPlace,
-} from "@/lib/nearby";
+import { findNearby, findTown, loadPlaceMenu, savedNearby, type NearbyPlace } from "@/lib/nearby";
 import { prefetchOrder } from "@/lib/prefetch";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
@@ -248,7 +242,12 @@ function Home() {
         mark("session_restore_ms", performance.now());
         // The restored list is shown at once, then refreshed from the saved library and discovery.
         const center = session.center;
-        if (center && Number.isFinite(center.lat) && Number.isFinite(center.lng) && session.nearby?.length)
+        if (
+          center &&
+          Number.isFinite(center.lat) &&
+          Number.isFinite(center.lng) &&
+          session.nearby?.length
+        )
           window.setTimeout(() => runSearch(center.lat, center.lng, session.locLabel ?? ""), 0);
       } catch {
         // A broken saved session should not block the screen.
@@ -357,7 +356,7 @@ function Home() {
         setNearby((current) =>
           current && discoveredFor.current === gen
             ? mergePlaces(current, library.places)
-            : current ?? library.places,
+            : (current ?? library.places),
         );
       })
       .catch(() => undefined)
@@ -657,9 +656,8 @@ function Home() {
     // Useful = at least one meal the customer could act on: eligible for the lane and with known
     // protein and calories (Cycle 3A; previously any confirmed item counted).
     const confirmed = nearby.filter((place) =>
-      (menuCache.current[place.id]?.orders ?? []).some(
-        (order) =>
-          qualifies(order, place.lane === "quick" ? "quick" : "lunch", profile),
+      (menuCache.current[place.id]?.orders ?? []).some((order) =>
+        qualifies(order, place.lane === "quick" ? "quick" : "lunch", profile),
       ),
     );
     if (!timing.useful && confirmed.length > 0) {
@@ -1125,7 +1123,8 @@ function placeStatus(
   const orders = menu?.orders ?? [];
   if (orders.length > 0) {
     if (!orders.some(isLocationConfirmed)) return "Chain menu found, checking this location";
-    if (!orders.some((order) => judgedMacros(order))) return "Menu found, nutrition data unavailable for its dishes";
+    if (!orders.some((order) => judgedMacros(order)))
+      return "Menu found, nutrition data unavailable for its dishes";
     if (limited) return "Menu found, no meal fits your limits";
     return lane === "lunch"
       ? "Menu found, no full meal reaches 20 g protein"
@@ -1227,15 +1226,19 @@ function NearList({
           <ul className="mt-2 flex flex-col gap-2">
             {others.map((row) => {
               const searching = pending.includes(row.place.id);
-              const status = placeStatus(
-                row.place,
-                menus[row.place.id],
-                searching,
-                research[row.place.id] === "queued",
-                empty.includes(row.place.id),
-                limited,
-                lane,
-              );
+              // Qualifying places beyond the top 10 say so; they are not "nothing qualifies".
+              const status =
+                row.rank.qualifying > 0
+                  ? `${row.rank.qualifying} ${row.rank.qualifying === 1 ? "meal qualifies" : "meals qualify"}, ranked below the top ${TOP_PLACES}`
+                  : placeStatus(
+                      row.place,
+                      menus[row.place.id],
+                      searching,
+                      research[row.place.id] === "queued",
+                      empty.includes(row.place.id),
+                      limited,
+                      lane,
+                    );
               return (
                 <li key={row.place.id}>
                   <PickRow
@@ -1244,7 +1247,9 @@ function NearList({
                     shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                     logo={logoFor(row.place.name) != null}
                     mark={false}
-                    tags={searching && !(menus[row.place.id]?.orders.length ?? 0) ? ["Searching"] : []}
+                    tags={
+                      searching && !(menus[row.place.id]?.orders.length ?? 0) ? ["Searching"] : []
+                    }
                     onClick={() => onPick(row.place.id)}
                   />
                 </li>
@@ -1559,10 +1564,7 @@ function PlaceView({
   const restOfMenu = orders.filter(
     (order) => isAvailableNow(order) && order.intent === intent && !shownIds.has(order.id),
   );
-  const filtered =
-    strictGoals ||
-    profile.minProtein != null ||
-    profile.maxCalories != null;
+  const filtered = strictGoals || profile.minProtein != null || profile.maxCalories != null;
   useEffect(() => {
     const at = changedAt.current;
     if (at == null) return;
@@ -1662,8 +1664,8 @@ function PlaceView({
                   : id === "fiber"
                     ? "border-[#facc15] bg-[#facc15] text-[#101411]"
                     : id === "lean"
-                        ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
-                        : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
+                      ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
+                      : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
                 : "border-line bg-surface text-muted")
             }
           >
@@ -1928,7 +1930,6 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
   );
 }
 
-
 function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat: number }) {
   const pk = protein * 4;
   const ck = carbs * 4;
@@ -1949,7 +1950,6 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
     </div>
   );
 }
-
 
 function OrderCard({
   order,
@@ -2062,7 +2062,9 @@ function OrderCard({
         {order.estimate ? (
           <p className="mt-1 text-xs text-muted">
             Estimate counts only what the menu names: {order.estimate.basis}.
-            {order.estimate.statedPortion ? ` Portion stated on the menu: ${order.estimate.statedPortion}.` : ""}
+            {order.estimate.statedPortion
+              ? ` Portion stated on the menu: ${order.estimate.statedPortion}.`
+              : ""}
           </p>
         ) : null}
         <div className="mt-3 flex gap-2">
