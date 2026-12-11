@@ -7,7 +7,7 @@ Active document 3 of 4. Updated 2026-12-11.
 | Branch | `ccr-c2cf8bab-xqfpb2` (development). `main` = `536dbfd`, unchanged. |
 | Beta | https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app (Vercel Preview, own Neon `beta` branch, Vercel sign-in required) |
 | Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
-| Cycle | **Milestone "real meals on my phone" (DEC-049) in progress on the beta; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
+| Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
 The full milestone history M0 to M26 and earlier status are in `archive/docs-2026-12-09/GSG-DEVELOPMENT-STATUS.md`.
@@ -32,6 +32,12 @@ Harness (scratch, not in the repository): a fresh phone-sized browser with GPS t
 - The baseline "hits" under the old rules included junk (a heading "YOUR SMOOTHIE'S SIDEKICK" at 56 g, a 30 g chocolate shake estimate, a template 56 g/437 kcal for many dishes). The milestone rules reject these. The same captures still score higher under the milestone rules because the new estimator gives a rankable, named-ingredient estimate to dishes the old rules did not count; each first meal was reviewed by hand. Baseline first meals now include 7-Eleven's Sausage, Egg & Cheese Croissant (21 g at its low end), Bonefish Grill 9 oz Sirloin, Pardon My Cheesesteak.
 - Lunch in first-time areas had no qualifying meal on screen within 10 s at baseline (first meals at 11 to 18 s, from research in progress).
 - Repeat areas: Carle Place, the owner's usual area (near the West Babylon / Lindenhurst line), Huntington, Rockville Centre, Massapequa, Bay Shore, Valley Stream, Patchogue. First-time areas: Floral Park, Merrick, Wantagh, East Meadow, Brentwood, Ronkonkoma, Holbrook, Commack. The after-run repeats the same repeat areas; first-time searches use matched new areas (saved research from the baseline would otherwise count).
+
+### Phone check (beta `36908d4`, 360/390/430 px, no horizontal overflow)
+
+- Carle Place, Lunch: top 3 — Smoothie King (Gladiator Chocolate shake, 45 g, 220 kcal, published), Kabab King (Chicken Koobideh Sandwich, 39-60 g, estimated), Gino's (Chicken Parmigiana with Pasta, 42-66 g, estimated); 28 others with statuses. Quick Stop: four 7-Elevens (Sausage, Egg & Cheese Croissant, 21-39 g, estimated); BP and Lukoil "Fuel stop, no food service listed".
+- Usual area (near the West Babylon / Lindenhurst line), Lunch: top 10 led by IHOP, Alitalia, Giovanni's, Nonna Bella's, Alfredo's, Teriyaki Madness. Quick Stop: Shah's Halal, two Speedways (Sausage, Egg and Queso Burrito, 36-53 g), 7-Elevens.
+- Known limits, for the owner's review: (1) a published protein shake can lead the Lunch list (shakes stay eligible under DEC-047; owner decision whether Lunch should require a plate); (2) because only named ingredients count, a dish whose menu omits its sauce or cheese is estimated light on calories and can rank above a fuller description; (3) many places show "Menu information currently unavailable" (research found no readable menu), which is true but not specific.
 
 ### Site count reconciled (467 versus 470)
 
