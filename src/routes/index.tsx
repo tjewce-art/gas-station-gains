@@ -12,6 +12,8 @@ import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { tidyMenu } from "@/lib/menu-tidy";
 import { coolerIcon, placeIcon } from "@/lib/place-icon";
 import { placeType, typicalLabel, typicalMenu } from "@/lib/typical-menu";
+import { brandLogo } from "@/lib/brand-logo";
+import { dishPhoto } from "@/lib/dish-photo";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
@@ -1436,6 +1438,9 @@ function shotFor(text: string) {
 }
 
 function logoFor(name: string) {
+  // Commons logo library first (DEC-065), then the original hand-drawn marks.
+  const library = brandLogo(name);
+  if (library) return library;
   const n = name.toLowerCase();
   if (n.includes("mcdonald")) return "/logos/mcdonalds.svg";
   if (n.includes("wendy")) return "/logos/wendys.svg";
@@ -1952,12 +1957,7 @@ function CoolerCombos({
               <ul className="flex flex-col gap-2 px-3 pt-3">
                 {combo.items.map((item) => (
                   <li key={item.id} className="flex items-center gap-3">
-                    <span
-                      className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-2xl ring-1 ring-line"
-                      aria-hidden
-                    >
-                      {coolerIcon(item.name)}
-                    </span>
+                    <ItemMark name={item.name} />
                     <span className="min-w-0 flex-1 text-sm leading-snug font-semibold text-fg">{item.name}</span>
                     <span className="shrink-0 text-right text-xs text-muted tabular-nums">
                       <span className="block text-sm font-bold text-protein">{item.p}g</span>
@@ -1977,6 +1977,36 @@ function CoolerCombos({
         })}
       </ol>
     </section>
+  );
+}
+
+/** A representative photo of the dish type when the library has one, else the place's food icon. */
+function DishThumb({ name, icon }: { name: string; icon: string }) {
+  const photo = dishPhoto(name);
+  return (
+    <span
+      className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface text-2xl ring-1 ring-line"
+      aria-hidden
+    >
+      {photo ? <img src={photo} alt="" className="size-full object-cover" loading="lazy" /> : icon}
+    </span>
+  );
+}
+
+/** A product's brand logo on a white tile when GSG has one, else its food icon. */
+function ItemMark({ name }: { name: string }) {
+  const logo = brandLogo(name);
+  return (
+    <span
+      className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface text-2xl ring-1 ring-line"
+      aria-hidden
+    >
+      {logo ? (
+        <img src={logo} alt="" className="size-full bg-white object-contain p-1" loading="lazy" />
+      ) : (
+        coolerIcon(name)
+      )}
+    </span>
   );
 }
 
@@ -2004,7 +2034,7 @@ function TypicalMenu({
         Typical menu
       </h3>
       <p className="mt-1 rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-fg ring-1 ring-line">
-        {typicalLabel(type)}. Ask before you order. Estimated from USDA data, low-protein end shown.
+        {typicalLabel(type)}. Ask before you order. Estimated from USDA data; photos show the kind of dish.
       </p>
       <ul className="mt-3 flex flex-col gap-2">
         {dishes.map((dish) => (
@@ -2013,12 +2043,7 @@ function TypicalMenu({
             className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2 ring-1 ring-line"
             data-testid="typical-dish"
           >
-            <span
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-2xl ring-1 ring-line"
-              aria-hidden
-            >
-              {icon}
-            </span>
+            <DishThumb name={dish.name} icon={icon} />
             <span className="min-w-0 flex-1 text-sm leading-snug font-semibold text-fg">
               {dish.name}
               <span className="block text-xs font-normal text-muted tabular-nums">
@@ -2126,7 +2151,8 @@ function OrderCard({
     published: order.nutritionStatus === "published",
   });
 
-  const photo = mealPhoto(order.title);
+  // Dish-type library first (DEC-065), then the original hand-picked photos.
+  const photo = dishPhoto(order.title) ?? mealPhoto(order.title);
   return (
     <article className="overflow-hidden rounded-2xl bg-surface shadow-sm ring-1 ring-line">
       {photo ? (
