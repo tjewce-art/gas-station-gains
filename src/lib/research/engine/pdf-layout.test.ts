@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { layoutRows, streamSpans } from "./pdf-layout.ts";
 import { sitemapCandidates } from "./discover.ts";
+import { structuredItems } from "./structured.ts";
 
 /** A designed nutrition table: sideways column headings, one positioned cell per value, a wrapped name. */
 function table(): string {
@@ -54,4 +55,21 @@ test("RM-PDF-02 sitemap sampling includes food item pages, not only category pag
   const urls = [`${base}/`, `${base}/sandwiches/`, `${base}/drinks/`, `${base}/sandwiches/breakfast/sausage-egg-and-cheese/`, `${base}/drinks/coffee/latte/`, `${base}/sandwiches/breakfast/bacon-egg-and-cheese/`];
   const picked = sitemapCandidates(urls, "https://www.chain.com/").map((c) => c.url);
   assert.ok(picked.slice(0, 2).every((u) => /egg-and-cheese/.test(u)), picked.join(" "));
+});
+
+test("RM-RSC-01: a Next.js flight stream split across pushes, nutrition under any key, is read", () => {
+  const items = ["Big Burger", "Chicken Wrap", "Egg Sandwich", "Turkey Sub"].map((title, i) => ({
+    title,
+    bodyReference: [
+      { contentType: "facts", calories: String(500 + i * 10), protein: String(30 + i), totalCarbohydrates: "40", totalFat: "20" },
+    ],
+  }));
+  const row = `5:${JSON.stringify(["$", "div", null, { items, padding: "x".repeat(300) }])}\n`;
+  const half = Math.floor(row.length / 2);
+  const push = (s: string) => `<script>self.__next_f.push([1,${JSON.stringify(s)}])</script>`;
+  const { items: found } = structuredItems(`<html><body>${push(row.slice(0, half))}${push(row.slice(half))}</body></html>`);
+  const wrap = found.find((i) => i.name === "Chicken Wrap");
+  assert.equal(found.length, 4);
+  assert.equal(wrap?.nutrition?.cal, 510);
+  assert.equal(wrap?.nutrition?.p, 31);
 });

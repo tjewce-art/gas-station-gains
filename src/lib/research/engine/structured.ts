@@ -104,6 +104,7 @@ function tryJson(text: string): unknown {
 /** Every embedded data block a page carries, with how it was found. */
 export function embeddedBlocks(html: string): EmbeddedBlock[] {
   const out: EmbeddedBlock[] = [];
+  const flight: string[] = [];
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const attrs = m[1];
     const body = m[2].trim();
@@ -131,26 +132,30 @@ export function embeddedBlocks(html: string): EmbeddedBlock[] {
         if (data !== undefined)
           out.push({ method: "state_assignment", data, bytes: json?.length ?? 0, label: a[1] });
       }
-      // Next.js app router streams JSON fragments through self.__next_f.push([1,"..."]).
+      // Next.js app router streams JSON through self.__next_f.push([1,"..."]); rows span pushes.
       if (body.includes("__next_f.push")) {
         for (const p of body.matchAll(/__next_f\.push\(\[\d+,\s*("(?:[^"\\]|\\.)*")\]\)/g)) {
           const chunk = tryJson(p[1]);
-          if (typeof chunk !== "string") continue;
-          for (
-            let i = chunk.indexOf("{");
-            i >= 0 && i < chunk.length;
-            i = chunk.indexOf("{", i + 1)
-          ) {
-            const json = balancedJson(chunk, i);
-            if (json && json.length > 200) {
-              const data = tryJson(json);
-              if (data !== undefined) {
-                out.push({ method: "embedded_json", data, bytes: json.length, label: "__next_f" });
-                i += json.length - 1;
-              }
-            }
-          }
+          if (typeof chunk === "string") flight.push(chunk);
         }
+      }
+    }
+  }
+  if (flight.length) out.push(...flightBlocks(flight.join("")));
+  return out;
+}
+
+/** JSON objects inside a Next.js flight stream, joined across pushes. */
+function flightBlocks(stream: string): EmbeddedBlock[] {
+  const out: EmbeddedBlock[] = [];
+  for (let i = stream.indexOf("{"); i >= 0; i = stream.indexOf("{", i + 1)) {
+    const json = balancedJson(stream, i);
+    if (!json) continue;
+    if (json.length > 200) {
+      const data = tryJson(json);
+      if (data !== undefined) {
+        out.push({ method: "embedded_json", data, bytes: json.length, label: "__next_f" });
+        i += json.length - 1;
       }
     }
   }
@@ -191,6 +196,18 @@ const NUTRIENT_KEYS: [keyof Nutrients, RegExp][] = [
   ["sodium", /^(sodium|sodiumContent|sodium_mg)$/i],
 ];
 
+/** An object (or short list holding one) with three or more nutrient keys, whatever its key is called. */
+function nutritionShaped(v: unknown): boolean {
+  const rows = Array.isArray(v) ? v.slice(0, 3) : [v];
+  return rows.some(
+    (r) =>
+      r &&
+      typeof r === "object" &&
+      !Array.isArray(r) &&
+      Object.keys(r).filter((k) => NUTRIENT_KEYS.some(([, re]) => re.test(k))).length >= 3,
+  );
+}
+
 /**
  * Nutrients anywhere inside an item (depth-limited): plain keys, schema.org
  * NutritionInformation, and lists of { name: "Protein", value: 30 } facts.
@@ -228,7 +245,11 @@ export function nutrientsOf(
       if (re.test(k) && acc[n] == null && (typeof v !== "object" || (v && !Array.isArray(v))))
         acc[n] = num(v);
     }
-    if (v && typeof v === "object" && /nutri|fact|macro|detail|info|attribute/i.test(k))
+    if (
+      v &&
+      typeof v === "object" &&
+      (/nutri|fact|macro|detail|info|attribute/i.test(k) || nutritionShaped(v))
+    )
       nutrientsOf(v, depth + 1, acc);
   }
   return acc;
