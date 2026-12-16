@@ -5,8 +5,8 @@ import { plateTotals, type Order } from "./order.ts";
  * twice ... if they have the exact same macros, you're just swapping out the meat").
  *
  * 1. Same dish listed twice: menus repeat a dish with a menu code ("L5. Beef Lo Mein"), a size
- *    ("Beef Lo Mein (Qt)"), or in a lunch-special section. Those collapse into one entry; the first
- *    one (the menu's own order) is kept.
+ *    ("Beef Lo Mein (Qt)"), or in a lunch-special section. Copies with the same nutrition collapse
+ *    into one entry (the first, in the menu's own order); a size with different numbers stays.
  * 2. Same dish with a different meat and identical nutrition (the estimate could not tell them
  *    apart): one entry titled "Chicken / Pork Egg Foo Young". Dishes whose numbers differ stay
  *    separate, so nothing is hidden that would rank differently.
@@ -56,7 +56,8 @@ export function tidyMenu(orders: Order[]): Order[] {
   const seen = new Set<string>();
   const unique: Order[] = [];
   for (const order of orders) {
-    const key = `${order.intent}|${dishKey(order.title)}`;
+    // Only true copies merge: a "Large" with more protein than the regular stays its own row.
+    const key = `${order.intent}|${dishKey(order.title)}|${numbers(order)}`;
     if (!dishKey(order.title) || seen.has(key)) continue;
     seen.add(key);
     unique.push(order);

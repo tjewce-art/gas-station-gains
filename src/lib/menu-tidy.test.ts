@@ -37,3 +37,9 @@ test("RM-MENU-02 identical meat variants merge, different ones stay", () => {
   const pub = (title: string): Order => ({ ...a, id: title, title, nutritionStatus: "published" });
   assert.equal(tidyMenu([pub("Chicken Taco"), pub("Beef Taco")]).length, 2);
 });
+
+test("RM-MENU-01b a larger size with different numbers keeps its own row", () => {
+  const reg = dish("Steak Burrito");
+  const big = { ...reg, id: "big", title: "Steak Burrito (Large)", estimate: reg.estimate && { ...reg.estimate, lowProtein: reg.estimate.lowProtein + 15 } };
+  assert.equal(tidyMenu([reg, big]).length, 2);
+});
