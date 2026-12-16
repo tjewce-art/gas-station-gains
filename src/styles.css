@@ -1,61 +1,61 @@
 @import "tailwindcss";
 
 @theme {
-  /* DEC-059 palette: asphalt dark, flame orange, amber and a blue accent (owner 2026-12-16). */
-  --color-bg: #14110f;
-  --color-surface: #1e1a17;
-  --color-surface-2: #171412;
-  --color-elevated: #3a322d;
-  --color-fg: #f6efe6;
-  --color-muted: #a8988a;
-  --color-accent: #ff6a13;
-  --color-accent-ink: #140f0c;
-  --color-accent-soft: #33221a;
-  --color-protein: #ffb000;
-  --color-cal: #f87171;
+  /* DEC-061 palette from the owner's logo (2026-12-16): black, orange, cream. */
+  --color-bg: #090705;
+  --color-surface: #17120e;
+  --color-surface-2: #100c09;
+  --color-elevated: #2e241c;
+  --color-fg: #fef4e0;
+  --color-muted: #b3a48f;
+  --color-accent: #fe600d;
+  --color-accent-ink: #090705;
+  --color-accent-soft: #2f1a0c;
+  --color-protein: #fe600d;
+  --color-cal: #fef4e0;
   --color-carb: #c4b5fd;
-  --color-fat: #38bdf8;
-  --color-fiber: #2dd4bf;
-  --color-sage: #e9dccb;
-  --color-good: #ffb000;
-  --color-coral: #f2542d;
-  --color-teal: #2dd4bf;
-  --color-quick: #3b9cff;
-  --color-line: #3a322d;
+  --color-fat: #7dd3fc;
+  --color-fiber: #86efac;
+  --color-sage: #e8dcc6;
+  --color-good: #fe600d;
+  --color-coral: #ff3b30;
+  --color-teal: #86efac;
+  --color-quick: #fe600d;
+  --color-line: #2e241c;
   --color-warn: #ffb000;
   --color-warn-ink: #2a1c08;
-  --color-ticket: #1e1a17;
-  --color-ticket-ink: #f6efe6;
+  --color-ticket: #17120e;
+  --color-ticket-ink: #fef4e0;
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --radius: 1rem;
 }
 
 :root[data-theme="light"] {
-  --color-bg: #fbf5ec;
-  --color-surface: #ffffff;
-  --color-surface-2: #f3e8da;
+  --color-bg: #fef4e0;
+  --color-surface: #fffaf0;
+  --color-surface-2: #f6e8cf;
   --color-elevated: #ffffff;
-  --color-fg: #1b1410;
-  --color-muted: #6e5d50;
-  --color-accent: #e8590c;
+  --color-fg: #090705;
+  --color-muted: #6b5a47;
+  --color-accent: #e85500;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: #fde3cf;
-  --color-protein: #b45309;
-  --color-cal: #c2410c;
+  --color-accent-soft: #fde0c8;
+  --color-protein: #c2410c;
+  --color-cal: #090705;
   --color-carb: #6d28d9;
   --color-fat: #0369a1;
-  --color-fiber: #0f766e;
-  --color-sage: #6e5d50;
-  --color-good: #b45309;
+  --color-fiber: #15803d;
+  --color-sage: #6b5a47;
+  --color-good: #c2410c;
   --color-coral: #dc2626;
-  --color-teal: #0f766e;
-  --color-quick: #1d64d8;
-  --color-line: #eadccb;
+  --color-teal: #15803d;
+  --color-quick: #c2410c;
+  --color-line: #ead7b8;
   --color-warn: #ffb000;
   --color-warn-ink: #2a1c08;
-  --color-ticket: #ffffff;
-  --color-ticket-ink: #1b1410;
+  --color-ticket: #fffaf0;
+  --color-ticket-ink: #090705;
 }
 
 /* Checkered-flag strip (DEC-059). */
@@ -71,10 +71,10 @@
 
 /* Selected mode tile: flame gradient. */
 .mode-on {
-  background: linear-gradient(135deg, #f2542d 0%, #ff6a13 45%, #ffb000 100%);
-  color: #140f0c;
+  background: #fe600d;
+  color: #090705;
   border-color: transparent;
-  box-shadow: 0 6px 22px -8px color-mix(in srgb, #ff6a13 70%, transparent);
+  box-shadow: 0 6px 22px -8px color-mix(in srgb, #fe600d 70%, transparent);
 }
 
 @layer base {

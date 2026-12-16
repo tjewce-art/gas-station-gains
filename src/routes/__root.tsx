@@ -13,7 +13,7 @@ export const Route = createRootRoute({
         name: "description",
         content: "What to grab at a gas station or drive-through when you want protein, not a food diary.",
       },
-      { name: "theme-color", content: "#140f0c" },
+      { name: "theme-color", content: "#090705" },
       { name: "apple-mobile-web-app-title", content: "GSG" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black" },
       { property: "og:title", content: APP_NAME },
@@ -23,8 +23,8 @@ export const Route = createRootRoute({
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: "/mark.svg" },
-      { rel: "apple-touch-icon", href: "/icon-180.png" },
+      { rel: "icon", type: "image/png", href: "/brand/icon-180.png" },
+      { rel: "apple-touch-icon", href: "/brand/icon-180.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

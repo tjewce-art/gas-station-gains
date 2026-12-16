@@ -819,16 +819,18 @@ function Home() {
         </section>
       ) : (
         <>
-          <header className="flex items-center gap-3">
-            <GsgLogo className="size-11 shrink-0" />
-            <div className="min-w-0">
-              <h1 className="font-display text-[1.45rem] leading-none font-extrabold tracking-wide text-fg uppercase italic">
-                Gas Station Gains
-              </h1>
-              <p className="font-display mt-0.5 text-[11px] font-bold tracking-[0.3em] text-accent uppercase">
-                Gains on the move
-              </p>
-            </div>
+          {/* Owner's logo (DEC-061). Black panel so it also sits right in the light theme. */}
+          <header className="flex items-start justify-between gap-3">
+            <h1 className="m-0">
+              <span className="sr-only">Gas Station Gains</span>
+              <img
+                src="/brand/gsg-logo.webp"
+                alt=""
+                width={720}
+                height={451}
+                className="h-[112px] w-auto rounded-2xl bg-[#090705]"
+              />
+            </h1>
               <button
                 type="button"
                 onClick={() => {
@@ -943,10 +945,10 @@ function Home() {
             <div className="mt-8 flex flex-col items-center gap-4" role="status" aria-live="polite">
               <div className="relative grid size-16 place-items-center">
                 <span
-                  className="absolute inset-0 animate-spin rounded-full border-4 border-[#3a322d] border-t-[#ff7a1a]"
+                  className="absolute inset-0 animate-spin rounded-full border-4 border-[#2e241c] border-t-[#fe600d]"
                   style={{ animationDuration: "0.9s" }}
                 />
-                <span className="font-display text-lg font-bold italic text-[#ff7a1a]">GSG</span>
+                <span className="font-display text-lg font-bold italic text-[#fe600d]">GSG</span>
               </div>
               <p className="text-base font-semibold text-fg">Finding your best fuel.</p>
             </div>
@@ -1271,7 +1273,7 @@ function FilterBar({
                   onClick={() => onMinProtein(grams)}
                   className={
                     "min-h-9 rounded-full text-[13px] font-bold tabular-nums transition " +
-                    (on ? "bg-[#ffb000] text-[#140f0c]" : "bg-surface-2 text-fg ring-1 ring-line")
+                    (on ? "bg-fg text-bg" : "bg-surface-2 text-fg ring-1 ring-line")
                   }
                 >
                   {grams == null ? "Any" : `${grams}g`}
@@ -1282,33 +1284,6 @@ function FilterBar({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/** GSG mark: the G is an open mouth, a fuel nozzle fills it. Two colours. */
-// GSG mark (DEC-059): the G is a mouth being fuelled by a pump nozzle. Two colours only.
-function GsgLogo({ className }: { className?: string }) {
-  const ink = "#140f0c";
-  return (
-    <svg viewBox="0 0 64 64" className={className} role="img" aria-label="GSG">
-      <defs>
-        <clipPath id="gsg-logo-tile">
-          <rect width="64" height="64" rx="16" />
-        </clipPath>
-      </defs>
-      <rect width="64" height="64" rx="16" fill="var(--color-accent)" />
-      <g clipPath="url(#gsg-logo-tile)">
-        <path d="M44 42A16.5 16.5 0 1 1 43 20.5" fill="none" stroke={ink} strokeWidth="7" strokeLinecap="round" />
-        <path d="M30 35h14v7" fill="none" stroke={ink} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        <g transform="rotate(-28 50 22)">
-          <path d="M60 14Q66 10 66 4" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" />
-          <rect x="45" y="13" width="16" height="8" rx="3" fill={ink} />
-          <path d="M49 21v5c0 2 2 3 4 3h4" fill="none" stroke={ink} strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M46 16.5H33" stroke={ink} strokeWidth="3.5" strokeLinecap="round" />
-        </g>
-        <path d="M32.5 30.5c0 1.8-1.3 3-2.8 3s-2.8-1.2-2.8-3c0-1.6 2.8-5 2.8-5s2.8 3.4 2.8 5z" fill="#fff4e6" />
-      </g>
-    </svg>
   );
 }
 
@@ -1327,8 +1302,8 @@ function LaneButton({
 }) {
   const on =
     tone === "quick"
-      ? "bg-gradient-to-br from-[#ff6a13] to-[#ffb000] text-[#140f0c]"
-      : "bg-gradient-to-br from-[#3b9cff] to-[#7cc4ff] text-[#140f0c]";
+      ? "bg-[#fe600d] text-[#090705]"
+      : "bg-[#fef4e0] text-[#090705]";
   const Icon = tone === "quick" ? Zap : Utensils;
   return (
     <button
@@ -1346,7 +1321,7 @@ function LaneButton({
       </span>
       <span
         className={
-          "mt-0.5 block text-[11px] leading-tight " + (selected ? "text-accent-ink" : "text-muted")
+          "mt-0.5 block text-[11px] leading-tight " + (selected ? "text-[#090705]/80" : "text-muted")
         }
       >
         {hint}
@@ -1685,8 +1660,8 @@ function PlaceView({
 
       <div className="mt-5 flex flex-col gap-4">
         {combos.length ? (
-          <section className="rounded-2xl bg-[#1e1a17] p-4 ring-1 ring-[#4a3f37]">
-            <h3 className="font-display text-xl font-bold text-[#ff7a1a]">Cooler combo</h3>
+          <section className="rounded-2xl bg-[#17120e] p-4 ring-1 ring-[#3a2e24]">
+            <h3 className="font-display text-xl font-bold text-[#fe600d]">Cooler combo</h3>
             <p className="mt-1 text-xs text-muted">
               Built only from items already on this stop's menu.
             </p>
@@ -1694,7 +1669,7 @@ function PlaceView({
               {combos.map((combo) => (
                 <li key={combo.titles.join("|")} className="text-sm text-fg">
                   <span className="font-semibold">{combo.titles.join(" + ")}</span>
-                  <span className="mt-1 block text-[#ff7a1a]">
+                  <span className="mt-1 block text-[#fe600d]">
                     {combo.protein}g protein · {combo.calories} cal
                   </span>
                 </li>
@@ -1836,7 +1811,7 @@ function ReportProblem({
     );
   return (
     <details
-      className="rounded-2xl bg-[#140f0c]/80 p-3 ring-1 ring-line"
+      className="rounded-2xl bg-[#090705]/80 p-3 ring-1 ring-line"
       data-testid="report-problem"
     >
       <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
@@ -1846,7 +1821,7 @@ function ReportProblem({
         <label className="text-xs text-muted">
           What is wrong?
           <select
-            className="mt-1 block min-h-11 w-full rounded-xl bg-[#1e1a17] px-3 text-sm text-fg"
+            className="mt-1 block min-h-11 w-full rounded-xl bg-[#17120e] px-3 text-sm text-fg"
             value={kind}
             onChange={(e) => setKind(e.target.value)}
           >
@@ -1863,7 +1838,7 @@ function ReportProblem({
           <label className="text-xs text-muted">
             Item (optional)
             <select
-              className="mt-1 block min-h-11 w-full rounded-xl bg-[#1e1a17] px-3 text-sm text-fg"
+              className="mt-1 block min-h-11 w-full rounded-xl bg-[#17120e] px-3 text-sm text-fg"
               value={item}
               onChange={(e) => setItem(e.target.value)}
             >
@@ -1879,7 +1854,7 @@ function ReportProblem({
         <label className="text-xs text-muted">
           Details (optional)
           <textarea
-            className="mt-1 block w-full rounded-xl bg-[#1e1a17] p-3 text-sm text-fg"
+            className="mt-1 block w-full rounded-xl bg-[#17120e] p-3 text-sm text-fg"
             rows={3}
             maxLength={1000}
             value={message}
@@ -1970,7 +1945,7 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
   const items = orders.filter((order) => isLocationConfirmed(order) && order.servedNow === false);
   if (items.length === 0) return null;
   return (
-    <details className="rounded-2xl bg-[#140f0c]/80 p-3 ring-1 ring-line" data-testid="other-times">
+    <details className="rounded-2xl bg-[#090705]/80 p-3 ring-1 ring-line" data-testid="other-times">
       <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
         Served at other times ({items.length})
       </summary>
@@ -2005,7 +1980,7 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
   const total = pk + ck + fk || 1;
   return (
     <div className="mt-3" aria-hidden="true">
-      <div className="flex h-2 overflow-hidden rounded-full bg-[#140f0c]">
+      <div className="flex h-2 overflow-hidden rounded-full bg-[#090705]">
         <span style={{ width: `${(pk / total) * 100}%`, background: "#ffb000" }} />
         <span style={{ width: `${(ck / total) * 100}%`, background: "#a78bfa" }} />
         <span style={{ width: `${(fk / total) * 100}%`, background: "#38bdf8" }} />
@@ -2067,7 +2042,7 @@ function OrderCard({
         <div className="min-w-0">
           <h3 className="font-display text-2xl leading-none font-bold text-fg">{order.title}</h3>
           {card ? (
-            <p className="mt-2 text-sm font-semibold text-[#ff7a1a]">
+            <p className="mt-2 text-sm font-semibold text-[#fe600d]">
               {card.rating} · {Math.round(card.total)} GSG
             </p>
           ) : null}
@@ -2133,7 +2108,7 @@ function OrderCard({
             onClick={onSave}
             className={
               "rounded-full px-3 py-2 text-xs font-semibold " +
-              (saved ? "bg-[#fb7185] text-[#140f0c]" : "border border-line text-muted")
+              (saved ? "bg-[#fb7185] text-[#090705]" : "border border-line text-muted")
             }
           >
             {saved ? "Saved" : "Save"}
@@ -2142,14 +2117,14 @@ function OrderCard({
             <button
               type="button"
               onClick={() => navigator.clipboard?.writeText(ask.say)}
-              className="rounded-full bg-[#ffb000] px-3 py-2 text-xs font-semibold text-[#140f0c]"
+              className="rounded-full bg-[#ffb000] px-3 py-2 text-xs font-semibold text-[#090705]"
             >
               Copy my order
             </button>
           ) : null}
         </div>
         {ask ? (
-          <div className="mt-3 rounded-2xl bg-[#140f0c] p-3 ring-1 ring-[#ffb000]">
+          <div className="mt-3 rounded-2xl bg-[#090705] p-3 ring-1 ring-[#ffb000]">
             <p className="text-xs font-semibold tracking-wide text-[#ffb000] uppercase">
               Say this at the counter
             </p>
@@ -2185,7 +2160,7 @@ function OrderCard({
                     <span>{part.label}</span>
                     <span>{part.earned == null ? "Not listed" : `${part.earned}/${part.max}`}</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#140f0c]">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#090705]">
                     <div
                       className="h-full bg-[#ffb000]"
                       style={{
@@ -2294,14 +2269,14 @@ function ScoreRing({ score }: { score: number }) {
         : score >= 70
           ? "#ff8a1f"
           : score >= 60
-            ? "#ff6a13"
+            ? "#fe600d"
             : score >= 50
               ? "#f2542d"
               : "#9b8b7e";
   return (
     <div
       className="grid size-16 shrink-0 place-items-center rounded-full"
-      style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #3a322d 0deg)` }}
+      style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #2e241c 0deg)` }}
       aria-label={`GSG score ${Math.round(score)}`}
     >
       <div className="grid size-12 place-items-center rounded-full bg-surface">

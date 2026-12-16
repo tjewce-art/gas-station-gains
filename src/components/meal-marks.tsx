@@ -30,7 +30,7 @@ const ICONS = {
 
 
 const TONE: Record<string, string> = {
-  protein: "border-[#ff7a1a]/50 bg-[#33200f] text-[#ff7a1a]",
+  protein: "border-[#fe600d]/50 bg-[#33200f] text-[#fe600d]",
   lean: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
   omega: "border-[#2dd4bf]/50 bg-[#102824] text-[#2dd4bf]",
   fiber: "border-[#facc15]/50 bg-[#3a3010] text-[#facc15]",
@@ -39,7 +39,7 @@ const TONE: Record<string, string> = {
   quick: "border-[#ffb000]/50 bg-[#3a2208] text-[#ffb000]",
   value: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
   published: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
-  estimated: "border-[#4a3f37] bg-[#1e1a17] text-[#e9dccb]",
+  estimated: "border-[#3a2e24] bg-[#17120e] text-[#e9dccb]",
   pick: "border-[#fb7185]/50 bg-[#3a1520] text-[#fb7185]",
 };
 

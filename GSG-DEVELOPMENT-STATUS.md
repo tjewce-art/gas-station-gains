@@ -10,7 +10,9 @@ Active document 3 of 4. Updated 2026-12-16.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
-## Latest change (2026-12-16, DEC-058 to DEC-060)
+## Latest change (2026-12-16, DEC-058 to DEC-061)
+
+DEC-061: the owner's logo and its black/orange/cream colours are in the header, icon and theme.
 
 DEC-060: tighter top of screen (modes in one row, goals as a small 4-column grid, one-row location) and repeated dishes removed (menu codes, sizes, identical meat variants merged). Open owner decision: food pictures. Eight representative photos exist in `public/meals/` with undocumented origin; more need a source with recorded rights (owner-supplied, or free-licence stock with the host allowed).
 
