@@ -142,7 +142,12 @@ function Home() {
   const [booted, setBooted] = useState(false);
   const [placeQuery, setPlaceQuery] = useState("");
   const [locLabel, setLocLabel] = useState("");
-  const [openNow, setOpenNow] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const prefsRef = useRef<HTMLDivElement>(null);
+  const openPrefs = () => {
+    setPrefsOpen(true);
+    prefsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const [working, setWorking] = useState<string[]>([]);
   const [menuTick, setMenuTick] = useState(0);
   const listScroll = useRef(0);
@@ -209,7 +214,6 @@ function Home() {
           menus?: Record<string, { orders: Order[]; note: string; held?: number }>;
           scroll?: number;
           intent?: Intent;
-          openNow?: boolean;
           locLabel?: string;
           placeQuery?: string;
           center?: { lat: number; lng: number };
@@ -223,7 +227,6 @@ function Home() {
         if (typeof session.locLabel === "string") setLocLabel(session.locLabel);
         if (typeof session.placeQuery === "string") setPlaceQuery(session.placeQuery);
         setNearId(session.nearId ?? null);
-        setOpenNow(Boolean(session.openNow));
         if (session.menus) {
           const menus: Record<string, { orders: Order[]; note: string; held?: number }> = {};
           for (const [id, menu] of Object.entries(session.menus)) {
@@ -277,7 +280,6 @@ function Home() {
           menus,
           scroll: listScroll.current,
           intent,
-          openNow,
           locLabel,
           placeQuery,
           center: searchCenter.current,
@@ -297,7 +299,7 @@ function Home() {
       document.removeEventListener("visibilitychange", saveSession);
       window.removeEventListener("pagehide", saveSession);
     };
-  }, [booted, lane, nearId, nearby, intent, openNow, locLabel, placeQuery]);
+  }, [booted, lane, nearId, nearby, intent, locLabel, placeQuery]);
 
   useEffect(() => {
     if (!booted || nearby?.length || locLabel) return;
@@ -833,19 +835,33 @@ function Home() {
                 {theme === "dark" ? "Light" : "Dark"}
               </button>
             </div>
-            <div className="relative mt-4 grid grid-cols-3 gap-2">
-              <Mark label="Protein" value="First" tone="text-[#b6f23d]" />
-              <Mark label="Calories" value="1:10" tone="text-[#ffb547]" />
-              <Mark label="Fiber" value="Gold" tone="text-[#facc15]" />
+            <div className="relative mt-4 grid grid-cols-3 gap-2" data-testid="my-picks">
+              <Mark label="Goal" value={GOAL_INFO[goal]?.short ?? "Overall"} tone="text-[#b6f23d]" onClick={openPrefs} />
+              <Mark
+                label="Min protein"
+                value={profile.minProtein ? `${profile.minProtein}g+` : "Any"}
+                tone="text-[#ffb547]"
+                onClick={openPrefs}
+              />
+              {extras[0] ? (
+                <Mark
+                  label={strictGoals ? "Must also" : "Also"}
+                  value={GOAL_INFO[extras[0]]?.short ?? "—"}
+                  tone="text-[#38bdf8]"
+                  onClick={openPrefs}
+                />
+              ) : (
+                <Mark label="Mode" value={lane === "lunch" ? "Lunch" : "Quick"} tone="text-[#38bdf8]" onClick={openPrefs} />
+              )}
             </div>
           </section>
           <p className="mt-3 text-sm leading-relaxed text-muted">
             Real food near you. Protein first. Then you get back on the road.
           </p>
 
-          <div className="mt-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold tracking-[0.14em] text-[#d7e5d1] uppercase">
+          <div className="mt-4 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line" ref={prefsRef}>
+            <div className="flex items-center justify-between border-b border-line pb-2">
+              <p className="font-display text-lg font-bold tracking-[0.14em] text-fg uppercase italic">
                 Find your fuel
               </p>
               <button
@@ -854,7 +870,6 @@ function Home() {
                   setGoal("overall");
                   setExtras([]);
                   setStrictGoals(false);
-                  setOpenNow(false);
                   setProfile(EMPTY_PROFILE);
                   localStorage.setItem("gsg-goal", "overall");
                   localStorage.setItem("gsg-profile", JSON.stringify(EMPTY_PROFILE));
@@ -864,93 +879,97 @@ function Home() {
                 Reset
               </button>
             </div>
-            <label className="block text-sm font-semibold text-muted" htmlFor="goal">
-              Nutritional goal
-              <select
-                id="goal"
-                value={goal}
-                onChange={(event) => {
-                  const next = event.target.value as GoalId;
-                  setGoal(next);
-                  localStorage.setItem("gsg-goal", next);
-                }}
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
-              >
-                {FUEL_GOALS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm font-semibold text-muted" htmlFor="hours">
-              Hours
-              <select
-                id="hours"
-                value={openNow ? "open" : "any"}
-                onChange={(event) => setOpenNow(event.target.value === "open")}
-                className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base font-semibold text-fg"
-              >
-                <option value="any">Any hours</option>
-                <option value="open">Open now</option>
-              </select>
-            </label>
-            {openNow ? (
-              <p className="text-sm text-muted">
-                Hours aren't listed on these places yet, so nothing was hidden.
-              </p>
-            ) : null}
-            <details className="rounded-2xl bg-surface p-3 ring-1 ring-line">
-              <summary className="cursor-pointer text-sm font-semibold text-fg">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Nutrition goal">
+              {FUEL_GOALS.map((item, index) => {
+                const on = goal === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setGoal(item.id);
+                      setExtras((list) => list.filter((id) => id !== item.id));
+                      localStorage.setItem("gsg-goal", item.id);
+                    }}
+                    className={
+                      (index === 0 ? "col-span-2 " : "") +
+                      "relative min-h-16 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition " +
+                      (on
+                        ? "bg-[#b6f23d] text-[#101411] shadow-[0_8px_24px_rgba(182,242,61,0.25)]"
+                        : "bg-surface-2 text-fg ring-1 ring-line")
+                    }
+                  >
+                    <span className="font-display block text-xl leading-none font-bold tracking-wide uppercase italic">
+                      {item.label}
+                    </span>
+                    <span className={"mt-1 block text-xs " + (on ? "text-[#101411]/80" : "text-muted")}>
+                      {GOAL_INFO[item.id]?.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <details
+              className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line"
+              open={prefsOpen}
+              onToggle={(event) => setPrefsOpen((event.target as HTMLDetailsElement).open)}
+              data-testid="advanced-prefs"
+            >
+              <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-fg">
                 Advanced preferences
               </summary>
-              <label className="mt-3 block text-sm font-semibold text-muted" htmlFor="protein">
-                Minimum protein
-                <select
-                  id="protein"
-                  value={profile.minProtein ?? ""}
-                  onChange={(event) => {
-                    const next = {
-                      ...profile,
-                      minProtein: event.target.value ? Number(event.target.value) : null,
-                    };
-                    setProfile(next);
-                    localStorage.setItem("gsg-profile", JSON.stringify(next));
-                  }}
-                  className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[#101411] px-4 text-base font-semibold text-fg"
-                >
-                  <option value="">Any protein</option>
-                  <option value="20">20g</option>
-                  <option value="30">30g</option>
-                  <option value="40">40g</option>
-                  <option value="50">50g</option>
-                  <option value="60">60g</option>
-                </select>
-              </label>
-              <label className="mt-3 block text-sm font-semibold text-muted" htmlFor="also">
-                Also consider
-                <select
-                  id="also"
-                  value={extras[0] ?? ""}
-                  onChange={(event) =>
-                    setExtras(event.target.value ? [event.target.value as GoalId] : [])
-                  }
-                  className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-[#101411] px-4 text-base font-semibold text-fg"
-                >
-                  <option value="">Nothing else</option>
-                  {FUEL_GOALS.filter((item) => item.id !== goal).map((item) => (
-                    <option key={item.id} value={item.id}>
+              <p className="mt-2 text-xs font-semibold tracking-[0.14em] text-muted uppercase">Minimum protein</p>
+              <div className="mt-2 grid grid-cols-6 gap-1.5">
+                {[null, 20, 30, 40, 50, 60].map((grams) => {
+                  const on = (profile.minProtein ?? null) === grams;
+                  return (
+                    <button
+                      key={grams ?? "any"}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        const next = { ...profile, minProtein: grams };
+                        setProfile(next);
+                        localStorage.setItem("gsg-profile", JSON.stringify(next));
+                      }}
+                      className={
+                        "min-h-11 rounded-xl text-sm font-bold tabular-nums transition " +
+                        (on ? "bg-[#ffb547] text-[#101411]" : "bg-surface text-fg ring-1 ring-line")
+                      }
+                    >
+                      {grams == null ? "Any" : `${grams}g`}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-4 text-xs font-semibold tracking-[0.14em] text-muted uppercase">Also consider</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {[{ id: "", label: "Nothing else" }, ...FUEL_GOALS.filter((item) => item.id !== goal)].map((item) => {
+                  const on = (extras[0] ?? "") === item.id;
+                  return (
+                    <button
+                      key={item.id || "none"}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setExtras(item.id ? [item.id as GoalId] : [])}
+                      className={
+                        "min-h-11 rounded-full px-3 text-sm font-semibold transition " +
+                        (on ? "bg-[#38bdf8] text-[#101411]" : "bg-surface text-fg ring-1 ring-line")
+                      }
+                    >
                       {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="button"
                 aria-pressed={strictGoals}
                 onClick={() => setStrictGoals((value) => !value)}
                 className={
-                  "mt-3 rounded-full px-3 py-2 text-xs font-semibold " +
+                  "mt-4 min-h-11 rounded-full px-4 text-sm font-semibold " +
                   (strictGoals ? "bg-[#ffb547] text-[#101411]" : "border border-line text-muted")
                 }
               >
@@ -959,7 +978,10 @@ function Home() {
             </details>
           </div>
 
-          <div className="mt-4">
+          <div className="mt-4 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line">
+            <p className="font-display mb-3 border-b border-line pb-2 text-lg font-bold tracking-[0.14em] text-fg uppercase italic">
+              Where you are
+            </p>
             <button
               type="button"
               onClick={shareLocation}
@@ -1003,7 +1025,7 @@ function Home() {
                 value={placeQuery}
                 onChange={(event) => setPlaceQuery(event.target.value)}
                 placeholder="Town or ZIP"
-                className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 text-base text-fg"
+                className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-4 text-base text-fg"
               />
               <button
                 type="submit"
@@ -1274,16 +1296,32 @@ function NearList({
   );
 }
 
-function Mark({ label, value, tone }: { label: string; value: string; tone?: string }) {
+/** One of the three header boxes: what the customer picked. Tapping opens the preferences. */
+function Mark({ label, value, tone, onClick }: { label: string; value: string; tone?: string; onClick?: () => void }) {
   return (
-    <div className="rounded-2xl bg-[#101411]/80 px-2 py-3 text-center shadow-sm ring-1 ring-[#53685a]">
-      <p className={"font-display text-xl leading-none font-bold " + (tone ?? "text-protein")}>
+    <button
+      type="button"
+      onClick={onClick}
+      className="min-h-16 rounded-2xl bg-[#101411]/80 px-2 py-3 text-center shadow-sm ring-1 ring-[#53685a] transition active:scale-95"
+    >
+      <span key={value} className={"gsg-pop font-display block text-xl leading-none font-bold uppercase italic " + (tone ?? "text-protein")}>
         {value}
-      </p>
-      <p className="mt-2 text-xs text-[#d7e5d1]">{label}</p>
-    </div>
+      </span>
+      <span className="mt-2 block text-xs text-[#d7e5d1]">{label}</span>
+    </button>
   );
 }
+
+/** What each goal does, in a few words, for the goal tiles and the header boxes. */
+const GOAL_INFO: Partial<Record<GoalId, { short: string; hint: string }>> = {
+  overall: { short: "Overall", hint: "The GSG score: protein, ratio and fiber together" },
+  protein: { short: "Protein", hint: "Most grams" },
+  efficiency: { short: "Ratio", hint: "Most protein per calorie" },
+  carb: { short: "Low carb", hint: "Fewest carbs" },
+  fat: { short: "Low fat", hint: "Least fat" },
+  fiber: { short: "Fiber", hint: "Most fiber" },
+  calorie: { short: "Lean", hint: "Fewer calories, still protein" },
+};
 
 function LaneButton({
   selected,
@@ -1933,18 +1971,48 @@ function CoolerCombos({
   const combos = coolerCombos(lane, { minProtein: profile.minProtein, maxCalories: profile.maxCalories });
   if (!combos.length) return null;
   return (
-    <section className="rounded-2xl bg-[#1c231e] p-4 ring-1 ring-[#53685a]" data-testid="cooler-combos">
-      <h3 className="font-display text-xl font-bold text-[#b6f23d]">Cooler combos</h3>
-      <p className="mt-1 text-xs text-muted">{COOLER_NOTE}</p>
+    <section className="rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line" data-testid="cooler-combos">
+      <div className="flex items-baseline justify-between border-b border-line pb-2">
+        <h3 className="font-display text-2xl font-bold tracking-wide text-protein uppercase italic">Cooler combos</h3>
+        <span className="text-xs font-semibold text-muted">{combos.length} combos</span>
+      </div>
+      <p className="mt-2 text-xs text-muted">{COOLER_NOTE}</p>
       <ul className="mt-3 flex flex-col gap-3">
-        {combos.map((combo) => (
-          <li key={combo.items.map((i) => i.id).join("|")} className="text-sm text-fg">
-            <span className="font-semibold">{combo.items.map((i) => i.name).join(" + ")}</span>
-            <span className="mt-1 block text-[#b6f23d]">
-              {combo.protein} g protein · {combo.calories} cal
-            </span>
-          </li>
-        ))}
+        {combos.map((combo) => {
+          const ratio = Math.round(combo.calories / Math.max(combo.protein, 1));
+          const carbs = combo.items.reduce((total, item) => total + item.c, 0);
+          const fat = combo.items.reduce((total, item) => total + item.f, 0);
+          return (
+            <li
+              key={combo.items.map((i) => i.id).join("|")}
+              className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line"
+              data-testid="cooler-combo"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-display text-3xl leading-none font-extrabold text-protein tabular-nums">
+                    {combo.protein}
+                    <span className="text-base">g protein</span>
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-muted tabular-nums">
+                    {combo.calories} cal · {carbs}g carb · {fat}g fat
+                  </p>
+                </div>
+                <RatioBadge ratio={ratio} size="sm" />
+              </div>
+              <ul className="mt-2 divide-y divide-line border-t border-line text-sm">
+                {combo.items.map((item) => (
+                  <li key={item.id} className="flex items-baseline justify-between gap-2 py-1.5">
+                    <span className="min-w-0 text-fg">{item.name}</span>
+                    <span className="shrink-0 text-xs text-muted tabular-nums">
+                      <span className="font-semibold text-protein">{item.p}g</span> · {item.cal} cal
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -2065,7 +2133,12 @@ function OrderCard({
           ) : null}
         </div>
         {card ? (
-          <ScoreRing score={card.total} />
+          <div className="flex shrink-0 items-center gap-2">
+            {ratio != null ? <RatioBadge ratio={ratio} /> : null}
+            <ScoreRing score={card.total} />
+          </div>
+        ) : ratio != null ? (
+          <RatioBadge ratio={ratio} />
         ) : (
           <p className="text-right">
             <span className="font-display block text-4xl leading-none font-bold text-protein">
@@ -2083,10 +2156,11 @@ function OrderCard({
         ) : null}
         <dl
           className={
-            "mt-3 grid gap-2 text-center " +
-            (known.fiber && totals.fiber > 0 ? "grid-cols-4" : "grid-cols-3")
+            "mt-3 grid gap-1.5 text-center " +
+            (known.fiber && totals.fiber > 0 ? "grid-cols-5" : "grid-cols-4")
           }
         >
+          <Stat label="Protein" value={unavailable || !known.p ? "—" : `${totals.p}g`} tone="text-protein" />
           <Stat label="Cal" value={show("cal")} tone="text-[var(--color-cal)]" />
           <Stat label="Carb" value={show("c", "g")} tone="text-[var(--color-carb)]" />
           <Stat label="Fat" value={show("f", "g")} tone="text-[var(--color-fat)]" />
@@ -2094,20 +2168,6 @@ function OrderCard({
             <Stat label="Fiber" value={`${totals.fiber}g`} tone="text-[var(--color-fiber)]" />
           ) : null}
         </dl>
-        <div className="mt-2 grid grid-cols-2 gap-2 text-center">
-          <p className="rounded-2xl bg-surface-2 px-1 py-2">
-            <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
-              {unavailable || !known.p ? "—" : `${totals.p}g`}
-            </span>
-            <span className="text-xs tracking-wide text-muted uppercase">protein</span>
-          </p>
-          <p className="rounded-2xl bg-surface-2 px-1 py-2">
-            <span className="font-display block text-xl leading-none font-extrabold tabular-nums">
-              {ratio == null ? "—" : `1:${ratio}`}
-            </span>
-            <span className="text-xs tracking-wide text-muted uppercase">protein</span>
-          </p>
-        </div>
         <p className="mt-2 text-sm font-semibold text-fg" data-testid="macro-line">
           {unavailable ? "Nutrition data unavailable" : macroText(order)}
         </p>
@@ -2250,6 +2310,32 @@ function OrderCard({
   );
 }
 
+/** Calories per gram of protein, GSG's headline number: lower is better (1:10 is the target). */
+function ratioTone(ratio: number) {
+  return ratio <= 10 ? "#b6f23d" : ratio <= 13 ? "#32b768" : ratio <= 17 ? "#2dd4bf" : ratio <= 22 ? "#ffb547" : "#fb7185";
+}
+
+function RatioBadge({ ratio, size = "lg" }: { ratio: number; size?: "lg" | "sm" }) {
+  const color = ratioTone(ratio);
+  return (
+    <div
+      className={
+        "grid shrink-0 place-items-center rounded-2xl text-center " + (size === "lg" ? "h-16 min-w-[4.5rem] px-2" : "h-12 min-w-[3.75rem] px-1.5")
+      }
+      style={{ background: `${color}22`, boxShadow: `inset 0 0 0 2px ${color}` }}
+      aria-label={`Protein ratio 1 to ${ratio}: one gram of protein per ${ratio} calories`}
+      data-testid="ratio-badge"
+    >
+      <span>
+        <span className={"font-display block leading-none font-extrabold tabular-nums italic " + (size === "lg" ? "text-3xl" : "text-xl")} style={{ color }}>
+          1:{ratio}
+        </span>
+        <span className="mt-0.5 block text-[9px] font-semibold tracking-[0.12em] text-muted uppercase">ratio</span>
+      </span>
+    </div>
+  );
+}
+
 function ScoreRing({ score }: { score: number }) {
   const turn = Math.max(0, Math.min(100, score));
   const color =
@@ -2287,11 +2373,11 @@ function ratioOf(order: Order): number | null {
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-2xl bg-surface-2 px-1 py-3 shadow-sm ring-1 ring-line">
-      <dt className="text-xs tracking-wide text-muted uppercase">{label}</dt>
+    <div className="rounded-xl bg-surface-2 px-0.5 py-2.5 shadow-sm ring-1 ring-line">
+      <dt className="text-[10px] tracking-wide text-muted uppercase">{label}</dt>
       <dd
         className={
-          "font-display text-2xl leading-none font-extrabold tabular-nums " + (tone ?? "text-fg")
+          "font-display mt-0.5 text-xl leading-none font-extrabold tabular-nums " + (tone ?? "text-fg")
         }
       >
         {value}
