@@ -2,7 +2,7 @@ import type { Order } from "./order.ts";
 import { estimateMeal } from "./estimate.ts";
 import { foodById } from "./nutrition-foods.ts";
 
-export const NUTRITION_VERSION = 4;
+export const NUTRITION_VERSION = 5;
 
 export type DishEstimate = {
   kcal: number;

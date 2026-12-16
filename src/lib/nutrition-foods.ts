@@ -1,3 +1,5 @@
+import { DISH_FOODS } from "./dish-catalog.ts";
+
 /** Reference foods, per 100 g. Cooked weights unless the label says otherwise. */
 export type Nutrients = {
   kcal: number;
@@ -15,7 +17,7 @@ export type Food = Nutrients & { id: string; label: string; source: string };
 /** Per 100 g. Cooked weights unless the label says otherwise. USDA FoodData Central standard reference. */
 export const FOODS: Food[] = [
   { id: "chicken-grilled", label: "grilled chicken breast", source: "FDC 171477", kcal: 165, p: 31, c: 0, f: 3.6, fiber: 0, sugar: 0, sat: 1, sodium: 74 },
-  { id: "chicken-fried", label: "breaded fried chicken", source: "USDA breaded chicken", kcal: 260, p: 22, c: 12, f: 14, fiber: 0.5, sugar: 0, sat: 3, sodium: 500 },
+  { id: "chicken-fried", label: "breaded fried chicken", source: "USDA FNDDS 2024, chicken tenders or strips, breaded, from restaurant (FDC 2706100)", kcal: 283, p: 18.8, c: 16.9, f: 15.6, fiber: 1.2, sugar: 0.4, sat: 3, sodium: 791 },
   { id: "turkey-roasted", label: "roasted turkey breast", source: "FDC 171506", kcal: 135, p: 30, c: 0, f: 0.7, fiber: 0, sugar: 0, sat: 0.2, sodium: 52 },
   { id: "turkey-deli", label: "deli turkey", source: "USDA deli turkey", kcal: 110, p: 18, c: 2, f: 2, fiber: 0, sugar: 1, sat: 0.5, sodium: 1000 },
   { id: "roast-beef", label: "deli roast beef", source: "USDA deli roast beef", kcal: 140, p: 22, c: 1, f: 5, fiber: 0, sugar: 0, sat: 2, sodium: 900 },
@@ -53,6 +55,7 @@ export const FOODS: Food[] = [
   { id: "salmon", label: "cooked salmon", source: "USDA salmon cooked", kcal: 206, p: 22, c: 0, f: 12.4, fiber: 0, sugar: 0, sat: 2.5, sodium: 61 },
   { id: "brisket", label: "braised brisket", source: "USDA brisket braised", kcal: 286, p: 28.6, c: 0, f: 18.4, fiber: 0, sugar: 0, sat: 7, sodium: 60 },
   { id: "sirloin", label: "grilled sirloin", source: "USDA sirloin broiled", kcal: 201, p: 29, c: 0, f: 8.6, fiber: 0, sugar: 0, sat: 3.4, sodium: 57 },
+  { id: "ribeye", label: "ribeye steak", source: "USDA FNDDS 2024, beef steak, ribeye, lean and fat eaten (FDC 2705829)", kcal: 289, p: 23.5, c: 0, f: 21.6, fiber: 0, sugar: 0, sat: 9.6, sodium: 361 },
   { id: "beef-80", label: "cooked 80% ground beef", source: "USDA ground beef 80% cooked", kcal: 254, p: 25.5, c: 0, f: 16.2, fiber: 0, sugar: 0, sat: 6.2, sodium: 80 },
   { id: "pepperoni", label: "pepperoni", source: "USDA pepperoni", kcal: 504, p: 22, c: 1.5, f: 44, fiber: 0, sugar: 0, sat: 16, sodium: 1600 },
   { id: "beans", label: "cooked pinto beans", source: "USDA pinto beans cooked", kcal: 143, p: 9, c: 26, f: 0.6, fiber: 9, sugar: 0.3, sat: 0.1, sodium: 1 },
@@ -89,7 +92,8 @@ export const FOODS: Food[] = [
   { id: "sour-cream", label: "sour cream", source: "USDA sour cream", kcal: 198, p: 2.4, c: 4.6, f: 19, fiber: 0, sugar: 3.4, sat: 11, sodium: 31 },
 ];
 
-const BY_ID = new Map(FOODS.map((food) => [food.id, food]));
+/** Reference foods plus the USDA FNDDS mixed dishes of the named-dish catalogue (DEC-056). */
+const BY_ID = new Map([...FOODS, ...DISH_FOODS].map((food) => [food.id, food]));
 
 export function foodById(id: string): Food | undefined {
   return BY_ID.get(id);

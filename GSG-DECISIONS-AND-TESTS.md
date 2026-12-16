@@ -27,6 +27,8 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
 | DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
+| DEC-056 | Named dishes from any cuisine are estimated from USDA's whole-dish recipes (FNDDS), so breading, sauce, cheese and oil count; portions are labelled GSG assumptions (below). |
+| DEC-055 | Asian noodle and fried-rice dishes use noodles or rice, not pasta; "Least fat" sort. |
 | DEC-054 | Cooler combos: every convenience store and gas station with a shop gets combos of usually stocked packaged products, with label nutrition from USDA, clearly not confirmed for the store (below). |
 | DEC-053 | Calories published without protein: calories kept, protein estimated, rankable; a chain menu never hides a store menu with more meals; Friendly's and Bolla official sites (below). |
 | DEC-052 | Every chain registered; food class per establishment; chain research inside the customer wait; document reader; five-stage admin view; 42-chain pilot (below). |
@@ -119,6 +121,19 @@ Owner: "we should be able to have a general idea of what's in most 7-Elevens ...
 - **Honesty.** Availability is not confirmed for any store; the section says "Usually stocked at convenience stores, not confirmed for this store: check the cooler." Cooler combos never count toward a store's "meals qualify" ranking. This is an owner-approved, labelled exception to the confirmed-items-only rule (OC-6 #2), limited to this section.
 - **Combos** (`cooler.ts`): 2 or 3 products of different kinds, at most one drink, protein at least the customer's minimum or 35 g (Lunch) / 25 g (Quick stop), within the calorie limit, richest protein per calorie first; varied (two with a drink, two food only, one around a sandwich), each product in one combo only. In the list, a packaged store with no qualifying meal reads "Cooler combos, up to N g protein".
 
+### DEC-055 (2026-12-16). Noodles are not pasta; "Least fat" sort
+
+Owner report: a Thai place's lo mein and pad thai were estimated as cooked pasta with a full plate of chicken (66 g protein). Noodle and fried-rice dishes now use USDA egg or rice noodles (or rice), cooking oil, sauce, egg and peanuts where the dish has them, and a smaller meat share. Dishes in the DEC-056 catalogue now use USDA's recipe instead. The place menu gains a "Least fat" sort beside Best ratio, More protein, Fewer carbs and More fiber.
+
+### DEC-056 (2026-12-16). Whole-dish recipes for named dishes, every cuisine
+
+Owner: "no matter what food we're displaying ... American, Chinese, French, German, Polish, Colombian, Spanish, Dominican ... we want to make sure we're accurate."
+
+- **Audit.** 94 common dishes across 14 cuisines were run through the estimator. Most counted only the meat: General Tso's and orange chicken as grilled breast (1:7 instead of USDA's 1:20-24), curries, enchiladas, nachos and pierogi without their sauce, cheese or dough. Calories were low, so ratios looked better than they are. Reference points were rough; the audit is a probe, not a benchmark (`unverified` against restaurant lab data).
+- **Fix** (`estimate.ts` `namedDish`, `scripts/dish-catalog/`). 69 named dishes (Chinese-American, Thai, Indian, Korean, Japanese rolls, Mexican, Salvadoran, Italian-American, American, French, German, Polish, Spanish, Puerto Rican and Dominican stews, Middle Eastern) map to 146 USDA FNDDS 2024 mixed-dish foods, by the protein the menu names (chicken, beef, pork, lamb, shrimp, fish, vegetarian). The recipe fixes the protein-to-calorie ratio; the serving size is a GSG restaurant-portion range, widened where unknown, with pieces counted when stated (8 pierogi). A version USDA does not describe (tofu General Tso's) falls back to the ingredient rules, never another protein's recipe. Sandwich, omelette and pizza forms keep their own rules.
+- **Ingredient rules, all dishes.** Ribeye is its own cut; fried chicken uses USDA's restaurant breaded tenders; chicharrón, lemon and honey chicken are breaded; burger patties are restaurant size; dressing and unnamed sandwich spreads and sides count in the high end only; curry meat share 30-40 %; "frites" are fries; piccata and scampi butter counted. Burgers without a stated weight stay unranked (RM-EST-10).
+- **Ranking is unchanged:** a dish qualifies on its low protein and high calories, so wide portions are judged cautiously; the ratio shown is the middle.
+
 ## 2. Tests
 
 Run before every commit and record the real output:
@@ -146,13 +161,13 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
-| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only); DEC-053: RM-EST-16 (published calories kept, protein estimated, combos not scaled), RM-NAME-04 (ingredient statements are not dish names); DEC-054: TST-COOL-01 (label-sourced items, target, one drink, limits, variety) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only); DEC-053: RM-EST-16 (published calories kept, protein estimated, combos not scaled), RM-NAME-04 (ingredient statements are not dish names); DEC-055: RM-EST-17 (noodles); DEC-056: RM-EST-18 (USDA whole-dish recipes), RM-EST-14 updated (stew recipe); DEC-054: TST-COOL-01 (label-sourced items, target, one drink, limits, variety) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
 ### Latest results (2026-12-11, DEC-050)
 
-- `npm test`: 220 pass, 0 fail, template suite 6 pass (after DEC-054). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+- `npm test`: 222 pass, 0 fail, template suite 6 pass (after DEC-056). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
 
 ### Earlier results (2026-12-11, milestone "real meals")
 

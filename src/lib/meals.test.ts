@@ -7,9 +7,10 @@ test("a named plate uses the meal library and a portion range", () => {
   const meal = estimateDish("Chicken souvlaki platter");
   assert.equal(matchTemplate("Chicken souvlaki platter")?.cuisine, "Greek");
   assert.ok(meal);
-  assert.ok(meal.p >= 45 && meal.p <= 80);
+  assert.ok(meal.p >= 40 && meal.p <= 80, `${meal.p} g`);
   assert.ok(meal.lowProtein < meal.p && meal.p < meal.highProtein);
-  assert.ok(meal.parts.some((part) => part.id === "chicken-grilled"));
+  // DEC-056: skewers are USDA's chicken shish kabob recipe (meat and vegetables), not bare breast.
+  assert.ok(meal.parts.some((part) => /shish kabob/.test(part.label)), meal.summary);
 });
 
 test("a template does not invent a meal that was not named", () => {

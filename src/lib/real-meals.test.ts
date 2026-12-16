@@ -309,9 +309,12 @@ test("RM-EST-13 a chicken biscuit is a breakfast filet, not a lunch portion", ()
   assert.ok(estimateDish("Chicken & Cheese Biscuit")!.lowProtein < 25);
 });
 
-test("RM-EST-14 a stew has a smaller meat share than a curry", () => {
+test("RM-EST-14 a stew is USDA's stew recipe, not a plate of meat (DEC-056)", () => {
   const stew = estimateDish("Beef Stew")!;
-  assert.ok(stew.lowProtein < 20, `${stew.lowProtein} g`);
+  assert.ok(/stew, beef/.test(stew.summary), stew.summary);
+  assert.ok(stew.lowProtein < 35 && stew.ratio >= 11, `${stew.lowProtein} g, 1:${stew.ratio}`);
+  // A stew the catalogue does not know keeps the smaller meat share of the ingredient rules.
+  assert.ok(estimateDish("Chicken Chili")!.lowProtein < 25);
 });
 
 test("RM-NAME-03 descriptions and ingredient lists read from real PDFs are not dishes; real dish names stay", () => {
@@ -405,16 +408,55 @@ test("RM-NAME-04 an ingredient statement is not a dish name (DEC-053)", async ()
 });
 
 test("RM-EST-17 noodle and fried-rice dishes: their own noodles, a mixed-dish meat share, oil counted (DEC-055)", () => {
+  // Lo mein and pad thai now use USDA's own recipes (DEC-056); other noodle dishes keep the noodle rules.
   const loMein = estimateDish("Chicken Lo Mein", "");
-  assert.ok(loMein && /egg noodles/.test(loMein.summary) && !/pasta/.test(loMein.summary));
+  assert.ok(loMein && /lo mein, with chicken/.test(loMein.summary) && !/pasta/.test(loMein.summary));
   assert.ok(loMein.lowProtein <= 40 && loMein.highProtein <= 65, "a takeout lo mein is not an entrée of chicken");
   const padThai = estimateDish("Shrimp Pad Thai", "");
-  assert.ok(padThai && /rice noodles/.test(padThai.summary) && /peanuts/.test(padThai.summary) && /oil/.test(padThai.summary));
-  assert.ok(padThai.highKcal >= 900, "oil, egg and peanuts are counted");
+  assert.ok(padThai && /pad thai with seafood/.test(padThai.summary));
+  assert.ok(padThai.highKcal >= 800 && padThai.ratio >= 18, "oil, egg, sugar and peanuts are in the recipe");
+  const drunken = estimateDish("Drunken Noodles with Beef", "");
+  assert.ok(drunken && /rice noodles/.test(drunken.summary) && /oil/.test(drunken.summary));
   const seeEw = estimateDish("Pad See Ew with Chicken", "");
   assert.ok(seeEw && /rice noodles/.test(seeEw.summary), "pad see ew has noodles");
   const friedRice = estimateDish("Chicken Fried Rice", "");
   assert.ok(friedRice && !/breaded/.test(friedRice.summary), "fried rice does not make the chicken breaded");
   const spaghetti = estimateDish("Spaghetti and Meatballs", "");
   assert.ok(spaghetti && /pasta/.test(spaghetti.summary), "Italian pasta is unchanged");
+});
+
+test("RM-EST-18 named dishes from every cuisine use USDA's whole-dish recipe: breading, sauce and cheese counted (DEC-056)", () => {
+  // Owner report 2026-12-16: estimates must hold for any cuisine, not only noodles.
+  const tso = estimateDish("General Tso's Chicken", "")!;
+  assert.ok(/general tso chicken/.test(tso.summary) && !/grilled chicken/.test(tso.summary), "breaded and sauced, not grilled breast");
+  assert.ok(tso.ratio >= 20, `1:${tso.ratio}`);
+  assert.ok(tso.highKcal >= 1200, "a takeout quart with rice is a big meal");
+  for (const [name, recipe] of [
+    ["Chicken Enchiladas", /enchilada, chicken/],
+    ["Potato and Cheese Pierogi", /pierogi/],
+    ["Pollo Guisado", /chicken fricassee/],
+    ["Chicken Pot Pie", /pot pie, chicken/],
+    ["Beef Empanadas", /empanada, beef/],
+    ["Chicken Biryani", /biryani with chicken/],
+    ["Stuffed Cabbage", /stuffed cabbage/],
+    ["Shrimp Paella", /paella with seafood/],
+    ["Chicken Quesadilla", /quesadilla, chicken/],
+  ] as const) {
+    const e = estimateDish(name, "");
+    assert.ok(e && recipe.test(e.summary), `${name}: ${e?.summary}`);
+  }
+  // A stated count of pieces is honoured.
+  assert.ok(/360-480 g pierogi/.test(estimateDish("8 Pierogi", "")!.summary));
+  // A version the recipe does not describe falls back to the ingredient rules, never another protein's recipe.
+  assert.ok(!/chicken/.test(estimateDish("Tofu General Tso", "")!.summary));
+  assert.ok(/omelet|egg/.test(estimateDish("Chicken Fajita Omelette", "")!.summary) && !/fajita/.test(estimateDish("Chicken Fajita Omelette", "")!.summary));
+  // The dish's own vegetables and cheese are not added again; named starch sides are.
+  assert.ok(!/broccoli/.test(estimateDish("Spinach Lasagna", "")!.summary));
+  assert.ok(/fries/.test(estimateDish("Steak Frites", "")!.summary));
+  assert.equal((estimateDish("Mac and Cheese", "")!.summary.match(/macaroni/g) ?? []).length, 1);
+  // Entrees named only by their protein count an unnamed side in the high end only.
+  const ribeye = estimateDish("Ribeye Steak", "")!;
+  assert.ok(/ribeye/.test(ribeye.summary) && ribeye.highKcal > 900);
+  // Burgers stay unranked without a stated weight (RM-EST-10) but use USDA's burger recipe.
+  assert.ok(/cheeseburger/.test(estimateDish("Bacon Cheeseburger", "")!.summary));
 });
