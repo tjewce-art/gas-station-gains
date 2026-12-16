@@ -7,7 +7,7 @@ import { findNearby, findTown, loadPlaceMenu, savedNearby, type NearbyPlace } fr
 import { prefetchOrder } from "@/lib/prefetch";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
-import { FUEL_GOALS, goalMatch, meetsGoals, type GoalId } from "@/lib/goals";
+import { FUEL_GOALS, goalMatch, meetsGoals, rankPlacesByGoal, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import {
   EMPTY_PROFILE,
@@ -18,10 +18,8 @@ import {
 } from "@/lib/profile";
 import {
   TOP_PLACES,
-  topPlaces,
   gsgScore,
   judgedMacros,
-  placeRank,
   qualifies,
   scoreBreakdown,
   topRecommendations,
@@ -136,18 +134,14 @@ function Home() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [goal, setGoal] = useState<GoalId>("overall");
   const [extras, setExtras] = useState<GoalId[]>([]);
-  const [strictGoals, setStrictGoals] = useState(false);
+  // One goal at a time (owner 2026-12-16: two layers of filters were confusing).
+  const strictGoals = false;
   const [profile, setProfile] = useState<FuelProfile>(EMPTY_PROFILE);
   const [savedMeals, setSavedMeals] = useState<string[]>([]);
   const [booted, setBooted] = useState(false);
   const [placeQuery, setPlaceQuery] = useState("");
   const [locLabel, setLocLabel] = useState("");
-  const [prefsOpen, setPrefsOpen] = useState(false);
-  const prefsRef = useRef<HTMLDivElement>(null);
-  const openPrefs = () => {
-    setPrefsOpen(true);
-    prefsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+
   const [working, setWorking] = useState<string[]>([]);
   const [menuTick, setMenuTick] = useState(0);
   const listScroll = useRef(0);
@@ -730,6 +724,25 @@ function Home() {
   }, [nearby]);
 
   const goals = [goal, ...extras.filter((id) => id !== goal)];
+  const activeMode = MODES.find(
+    (mode) => mode.goal === goal && mode.minProtein === profile.minProtein && mode.maxCalories === profile.maxCalories,
+  );
+  function chooseGoal(next: GoalId) {
+    setGoal(next);
+    setExtras([]);
+    localStorage.setItem("gsg-goal", next);
+  }
+  function chooseMin(grams: number | null) {
+    const next = { ...profile, minProtein: grams };
+    setProfile(next);
+    localStorage.setItem("gsg-profile", JSON.stringify(next));
+  }
+  function applyMode(mode: Mode) {
+    chooseGoal(mode.goal);
+    const next = { ...profile, minProtein: mode.minProtein, maxCalories: mode.maxCalories };
+    setProfile(next);
+    localStorage.setItem("gsg-profile", JSON.stringify(next));
+  }
 
   function toggleSave(id: string) {
     setSavedMeals((current) => {
@@ -759,6 +772,7 @@ function Home() {
           profile={profile}
           savedMeals={savedMeals}
           onSave={toggleSave}
+          onGoal={chooseGoal}
           packaged={sellsPackagedFood(near)}
         />
       ) : near ? (
@@ -803,26 +817,16 @@ function Home() {
         </section>
       ) : (
         <>
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#303b34] via-[#1c231e] to-[#101411] p-4 shadow-[0_16px_40px_rgba(0,0,0,0.28)] ring-1 ring-[#53685a]">
-            <div
-              className="pointer-events-none absolute inset-0 opacity-70"
-              style={{
-                background:
-                  "repeating-linear-gradient(-18deg, transparent 0 16px, rgba(182,242,61,0.07) 16px 17px), radial-gradient(420px 120px at 100% 0%, rgba(255,181,71,0.22), transparent 60%)",
-              }}
-            />
-            <div className="relative flex items-center gap-3">
-              <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#b6f23d] text-[#101411] shadow-md">
-                <span className="font-display text-2xl leading-none font-bold italic">GSG</span>
-              </div>
-              <div className="min-w-0">
-                <h1 className="font-display text-3xl leading-none font-bold tracking-wide text-[#f4f6f0] italic">
-                  GAS STATION GAINS
-                </h1>
-                <p className="font-display mt-1 text-sm font-bold tracking-[0.16em] text-[#b6f23d]">
-                  GAINS ON THE MOVE
-                </p>
-              </div>
+          <header className="flex items-center gap-3">
+            <GsgLogo className="size-14 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="font-display text-[1.7rem] leading-none font-extrabold tracking-wide text-fg uppercase italic">
+                Gas Station Gains
+              </h1>
+              <p className="font-display mt-1 text-xs font-bold tracking-[0.3em] text-accent uppercase">
+                Gains on the move
+              </p>
+            </div>
               <button
                 type="button"
                 onClick={() => {
@@ -830,153 +834,47 @@ function Home() {
                   setTheme(next);
                   localStorage.setItem("gsg-theme", next);
                 }}
-                className="ml-auto min-h-11 rounded-xl bg-[#101411]/70 px-3 text-sm font-semibold text-[#d7e5d1]"
+                className="ml-auto min-h-11 rounded-xl bg-surface px-3 text-sm font-semibold text-muted ring-1 ring-line"
               >
                 {theme === "dark" ? "Light" : "Dark"}
               </button>
-            </div>
-            <div className="relative mt-4 grid grid-cols-3 gap-2" data-testid="my-picks">
-              <Mark label="Goal" value={GOAL_INFO[goal]?.short ?? "Overall"} tone="text-[#b6f23d]" onClick={openPrefs} />
-              <Mark
-                label="Min protein"
-                value={profile.minProtein ? `${profile.minProtein}g+` : "Any"}
-                tone="text-[#ffb547]"
-                onClick={openPrefs}
-              />
-              {extras[0] ? (
-                <Mark
-                  label={strictGoals ? "Must also" : "Also"}
-                  value={GOAL_INFO[extras[0]]?.short ?? "—"}
-                  tone="text-[#38bdf8]"
-                  onClick={openPrefs}
-                />
-              ) : (
-                <Mark label="Mode" value={lane === "lunch" ? "Lunch" : "Quick"} tone="text-[#38bdf8]" onClick={openPrefs} />
-              )}
-            </div>
-          </section>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            Real food near you. Protein first. Then you get back on the road.
-          </p>
+          </header>
+          <div className="checker mt-3 h-2 rounded-full opacity-80" aria-hidden />
 
-          <div className="mt-4 flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line" ref={prefsRef}>
-            <div className="flex items-center justify-between border-b border-line pb-2">
-              <p className="font-display text-lg font-bold tracking-[0.14em] text-fg uppercase italic">
-                Find your fuel
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setGoal("overall");
-                  setExtras([]);
-                  setStrictGoals(false);
-                  setProfile(EMPTY_PROFILE);
-                  localStorage.setItem("gsg-goal", "overall");
-                  localStorage.setItem("gsg-profile", JSON.stringify(EMPTY_PROFILE));
-                }}
-                className="text-xs font-semibold text-muted"
-              >
-                Reset
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Nutrition goal">
-              {FUEL_GOALS.map((item, index) => {
-                const on = goal === item.id;
+          <section className="mt-4" aria-label="Modes">
+            <p className="font-display text-sm font-bold tracking-[0.2em] text-muted uppercase">Pick your mode</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {MODES.map((mode) => {
+                const on = activeMode?.id === mode.id;
                 return (
                   <button
-                    key={item.id}
+                    key={mode.id}
                     type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => {
-                      setGoal(item.id);
-                      setExtras((list) => list.filter((id) => id !== item.id));
-                      localStorage.setItem("gsg-goal", item.id);
-                    }}
+                    aria-pressed={on}
+                    onClick={() => applyMode(mode)}
                     className={
-                      (index === 0 ? "col-span-2 " : "") +
-                      "relative min-h-16 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition " +
-                      (on
-                        ? "bg-[#b6f23d] text-[#101411] shadow-[0_8px_24px_rgba(182,242,61,0.25)]"
-                        : "bg-surface-2 text-fg ring-1 ring-line")
+                      "relative min-h-24 overflow-hidden rounded-2xl p-3 text-left transition active:scale-[0.98] " +
+                      (on ? "mode-on text-[#140f0c] shadow-[0_10px_30px_rgba(255,106,19,0.35)]" : "bg-surface text-fg ring-1 ring-line")
                     }
+                    data-testid={`mode-${mode.id}`}
                   >
-                    <span className="font-display block text-xl leading-none font-bold tracking-wide uppercase italic">
-                      {item.label}
+                    <span className="text-2xl leading-none" aria-hidden>
+                      {mode.icon}
                     </span>
-                    <span className={"mt-1 block text-xs " + (on ? "text-[#101411]/80" : "text-muted")}>
-                      {GOAL_INFO[item.id]?.hint}
+                    <span className="font-display mt-1 block text-[1.35rem] leading-none font-extrabold tracking-wide uppercase italic">
+                      {mode.label}
+                    </span>
+                    <span className={"mt-1 block text-xs font-semibold " + (on ? "text-[#140f0c]/80" : "text-muted")}>
+                      {mode.hint}
                     </span>
                   </button>
                 );
               })}
             </div>
-            <details
-              className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line"
-              open={prefsOpen}
-              onToggle={(event) => setPrefsOpen((event.target as HTMLDetailsElement).open)}
-              data-testid="advanced-prefs"
-            >
-              <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-fg">
-                Advanced preferences
-              </summary>
-              <p className="mt-2 text-xs font-semibold tracking-[0.14em] text-muted uppercase">Minimum protein</p>
-              <div className="mt-2 grid grid-cols-6 gap-1.5">
-                {[null, 20, 30, 40, 50, 60].map((grams) => {
-                  const on = (profile.minProtein ?? null) === grams;
-                  return (
-                    <button
-                      key={grams ?? "any"}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => {
-                        const next = { ...profile, minProtein: grams };
-                        setProfile(next);
-                        localStorage.setItem("gsg-profile", JSON.stringify(next));
-                      }}
-                      className={
-                        "min-h-11 rounded-xl text-sm font-bold tabular-nums transition " +
-                        (on ? "bg-[#ffb547] text-[#101411]" : "bg-surface text-fg ring-1 ring-line")
-                      }
-                    >
-                      {grams == null ? "Any" : `${grams}g`}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-4 text-xs font-semibold tracking-[0.14em] text-muted uppercase">Also consider</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {[{ id: "", label: "Nothing else" }, ...FUEL_GOALS.filter((item) => item.id !== goal)].map((item) => {
-                  const on = (extras[0] ?? "") === item.id;
-                  return (
-                    <button
-                      key={item.id || "none"}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setExtras(item.id ? [item.id as GoalId] : [])}
-                      className={
-                        "min-h-11 rounded-full px-3 text-sm font-semibold transition " +
-                        (on ? "bg-[#38bdf8] text-[#101411]" : "bg-surface text-fg ring-1 ring-line")
-                      }
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                aria-pressed={strictGoals}
-                onClick={() => setStrictGoals((value) => !value)}
-                className={
-                  "mt-4 min-h-11 rounded-full px-4 text-sm font-semibold " +
-                  (strictGoals ? "bg-[#ffb547] text-[#101411]" : "border border-line text-muted")
-                }
-              >
-                {strictGoals ? "Only meals that hit every goal" : "Prioritize my goals"}
-              </button>
-            </details>
-          </div>
+            {!activeMode ? (
+              <p className="mt-2 text-xs text-muted">Custom: your own goal and minimum below.</p>
+            ) : null}
+          </section>
 
           <div className="mt-4 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line">
             <p className="font-display mb-3 border-b border-line pb-2 text-lg font-bold tracking-[0.14em] text-fg uppercase italic">
@@ -1005,7 +903,7 @@ function Home() {
                     ? `Places within 6 miles of ${locLabel}.`
                     : COPY.nearby}
               {locStatus === "ready" && locNote ? (
-                <span className="mt-1 block text-[#ffb547]" data-testid="discovery-note">
+                <span className="mt-1 block text-[#ffb000]" data-testid="discovery-note">
                   {locNote}
                 </span>
               ) : null}
@@ -1057,10 +955,10 @@ function Home() {
             <div className="mt-8 flex flex-col items-center gap-4" role="status" aria-live="polite">
               <div className="relative grid size-16 place-items-center">
                 <span
-                  className="absolute inset-0 animate-spin rounded-full border-4 border-[#303b34] border-t-[#b6f23d]"
+                  className="absolute inset-0 animate-spin rounded-full border-4 border-[#3a322d] border-t-[#ff7a1a]"
                   style={{ animationDuration: "0.9s" }}
                 />
-                <span className="font-display text-lg font-bold italic text-[#b6f23d]">GSG</span>
+                <span className="font-display text-lg font-bold italic text-[#ff7a1a]">GSG</span>
               </div>
               <p className="text-base font-semibold text-fg">Finding your best fuel.</p>
             </div>
@@ -1077,7 +975,9 @@ function Home() {
               {locStatus === "loading" || locStatus === "asking" ? (
                 <p className="mt-4 text-sm text-muted">Finding your best fuel.</p>
               ) : null}
+              <FilterBar goal={goal} onGoal={chooseGoal} minProtein={profile.minProtein} onMinProtein={chooseMin} />
               <NearList
+                goal={goal}
                 places={nearby.filter((place) => place.lane === lane)}
                 lane={lane}
                 profile={profile}
@@ -1179,6 +1079,7 @@ function placeStatus(
 }
 
 function NearList({
+  goal,
   places,
   lane,
   profile,
@@ -1189,6 +1090,7 @@ function NearList({
   empty,
   onPick,
 }: {
+  goal: GoalId;
   places: NearbyPlace[];
   lane: "quick" | "lunch";
   profile: FuelProfile;
@@ -1202,12 +1104,15 @@ function NearList({
   void revision;
   const limited = profile.minProtein != null || profile.maxCalories != null;
   // One rule (rank.ts `qualifies`) for the counts, the ranking and the restaurant screen.
-  const rows = places.map((place) => ({
-    place,
-    miles: place.miles,
-    rank: placeRank(menus[place.id]?.orders ?? [], lane, profile),
-  }));
-  const top = topPlaces(rows);
+  // With a goal other than "best overall" the list re-ranks by each place's best meal for that
+  // goal (owner 2026-12-16: "every time you click it, it changes the whole list"; DEC-059).
+  const { rows, top } = rankPlacesByGoal(
+    places,
+    Object.fromEntries(places.map((place) => [place.id, menus[place.id]?.orders])),
+    lane,
+    goal,
+    profile,
+  );
   const topIds = new Set(top.map((row) => row.place.id));
   // Every other listed place, nearest first, so a place without a readable menu (for example a
   // chain whose website refuses automated readers) is still visible with what GSG found (DEC-050).
@@ -1225,7 +1130,7 @@ function NearList({
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
           : top.length > 0
-            ? `The ${top.length === 1 ? "place" : `${top.length} places`} with the most meals close to 1 g protein per 10 calories, shown closest first.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
+            ? `The ${top.length === 1 ? "place" : `${top.length} places`} with ${goal === "overall" ? "the most meals close to 1 g protein per 10 calories" : `the best meals for "${GOAL_INFO[goal]?.short ?? goal}"`}, shown closest first.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
             : checking
               ? `No qualifying meal saved yet. ${checking} ${checking === 1 ? "menu is" : "menus are"} being read now.`
               : "No qualifying meal found yet within 6 miles."}
@@ -1296,32 +1201,117 @@ function NearList({
   );
 }
 
-/** One of the three header boxes: what the customer picked. Tapping opens the preferences. */
-function Mark({ label, value, tone, onClick }: { label: string; value: string; tone?: string; onClick?: () => void }) {
+/** What each goal does, in a few words, for the goal tiles and the header boxes. */
+const GOAL_INFO: Partial<Record<GoalId, { short: string; hint: string }>> = {
+  overall: { short: "Best overall", hint: "The GSG score: protein, ratio and fiber together" },
+  efficiency: { short: "Best ratio", hint: "Most protein per calorie" },
+  protein: { short: "Most protein", hint: "Most grams" },
+  carb: { short: "Low carb", hint: "Fewest carbs" },
+  fat: { short: "Low fat", hint: "Least fat" },
+  fiber: { short: "High fiber", hint: "Most fiber" },
+  calorie: { short: "Fewer cal", hint: "Fewer calories, still protein" },
+};
+
+/** Modes are presets of the goal and limits (owner 2026-12-16: "beast mode ... presets to the preferences"). */
+type Mode = { id: string; icon: string; label: string; hint: string; goal: GoalId; minProtein: number | null; maxCalories: number | null };
+const MODES: Mode[] = [
+  { id: "beast", icon: "🔥", label: "Beast mode", hint: "Gain: most protein, 50 g+", goal: "protein", minProtein: 50, maxCalories: null },
+  { id: "shred", icon: "⚡", label: "Shred mode", hint: "Cut: best ratio, 35 g+, under 700 cal", goal: "efficiency", minProtein: 35, maxCalories: 700 },
+  { id: "cruise", icon: "🛣️", label: "Cruise mode", hint: "Maintain: best overall, 30 g+", goal: "overall", minProtein: 30, maxCalories: null },
+  { id: "lowcarb", icon: "🥩", label: "Low-carb mode", hint: "Fewest carbs, 30 g+", goal: "carb", minProtein: 30, maxCalories: null },
+];
+
+/** The one set of filters: goal (re-ranks the whole list) and minimum protein. */
+function FilterBar({
+  goal,
+  onGoal,
+  minProtein,
+  onMinProtein,
+  compact = false,
+}: {
+  goal: GoalId;
+  onGoal: (goal: GoalId) => void;
+  minProtein?: number | null;
+  onMinProtein?: (grams: number | null) => void;
+  compact?: boolean;
+}) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-h-16 rounded-2xl bg-[#101411]/80 px-2 py-3 text-center shadow-sm ring-1 ring-[#53685a] transition active:scale-95"
-    >
-      <span key={value} className={"gsg-pop font-display block text-xl leading-none font-bold uppercase italic " + (tone ?? "text-protein")}>
-        {value}
-      </span>
-      <span className="mt-2 block text-xs text-[#d7e5d1]">{label}</span>
-    </button>
+    <div className={(compact ? "" : "mt-4 ") + "rounded-2xl bg-surface p-3 ring-1 ring-line"} data-testid="filter-bar">
+      <p className="font-display text-xs font-bold tracking-[0.2em] text-muted uppercase">Rank by</p>
+      <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-1" role="radiogroup" aria-label="Rank by">
+        {FUEL_GOALS.map((item) => {
+          const on = goal === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onGoal(item.id)}
+              className={
+                "min-h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold transition " +
+                (on ? "bg-accent text-accent-ink" : "bg-surface-2 text-fg ring-1 ring-line")
+              }
+            >
+              {GOAL_INFO[item.id]?.short ?? item.label}
+            </button>
+          );
+        })}
+      </div>
+      {onMinProtein ? (
+        <>
+          <p className="font-display mt-3 text-xs font-bold tracking-[0.2em] text-muted uppercase">Minimum protein</p>
+          <div className="mt-2 grid grid-cols-6 gap-1.5">
+            {[null, 20, 30, 40, 50, 60].map((grams) => {
+              const on = (minProtein ?? null) === grams;
+              return (
+                <button
+                  key={grams ?? "any"}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onMinProtein(grams)}
+                  className={
+                    "min-h-10 rounded-xl text-sm font-bold tabular-nums transition " +
+                    (on ? "bg-[#ffb000] text-[#140f0c]" : "bg-surface-2 text-fg ring-1 ring-line")
+                  }
+                >
+                  {grams == null ? "Any" : `${grams}g`}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
 
-/** What each goal does, in a few words, for the goal tiles and the header boxes. */
-const GOAL_INFO: Partial<Record<GoalId, { short: string; hint: string }>> = {
-  overall: { short: "Overall", hint: "The GSG score: protein, ratio and fiber together" },
-  protein: { short: "Protein", hint: "Most grams" },
-  efficiency: { short: "Ratio", hint: "Most protein per calorie" },
-  carb: { short: "Low carb", hint: "Fewest carbs" },
-  fat: { short: "Low fat", hint: "Least fat" },
-  fiber: { short: "Fiber", hint: "Most fiber" },
-  calorie: { short: "Lean", hint: "Fewer calories, still protein" },
-};
+/** GSG mark: the G is an open mouth, a fuel nozzle fills it. Two colours. */
+// GSG mark (DEC-059): the G is a mouth being fuelled by a pump nozzle. Two colours only.
+function GsgLogo({ className }: { className?: string }) {
+  const ink = "#140f0c";
+  return (
+    <svg viewBox="0 0 64 64" className={className} role="img" aria-label="GSG">
+      <defs>
+        <clipPath id="gsg-logo-tile">
+          <rect width="64" height="64" rx="16" />
+        </clipPath>
+      </defs>
+      <rect width="64" height="64" rx="16" fill="var(--color-accent)" />
+      <g clipPath="url(#gsg-logo-tile)">
+        <path d="M44 42A16.5 16.5 0 1 1 43 20.5" fill="none" stroke={ink} strokeWidth="7" strokeLinecap="round" />
+        <path d="M30 35h14v7" fill="none" stroke={ink} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <g transform="rotate(-28 50 22)">
+          <path d="M60 14Q66 10 66 4" fill="none" stroke={ink} strokeWidth="4" strokeLinecap="round" />
+          <rect x="45" y="13" width="16" height="8" rx="3" fill={ink} />
+          <path d="M49 21v5c0 2 2 3 4 3h4" fill="none" stroke={ink} strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M46 16.5H33" stroke={ink} strokeWidth="3.5" strokeLinecap="round" />
+        </g>
+        <path d="M32.5 30.5c0 1.8-1.3 3-2.8 3s-2.8-1.2-2.8-3c0-1.6 2.8-5 2.8-5s2.8 3.4 2.8 5z" fill="#fff4e6" />
+      </g>
+    </svg>
+  );
+}
 
 function LaneButton({
   selected,
@@ -1338,8 +1328,8 @@ function LaneButton({
 }) {
   const on =
     tone === "quick"
-      ? "bg-gradient-to-br from-[#b6f23d] to-[#32b768] text-[#101411]"
-      : "bg-gradient-to-br from-[#ffb547] to-[#facc15] text-[#101411]";
+      ? "bg-gradient-to-br from-[#ff6a13] to-[#ffb000] text-[#140f0c]"
+      : "bg-gradient-to-br from-[#3b9cff] to-[#7cc4ff] text-[#140f0c]";
   const Icon = tone === "quick" ? Zap : Utensils;
   return (
     <button
@@ -1545,6 +1535,7 @@ function PlaceView({
   profile,
   savedMeals,
   onSave,
+  onGoal,
   packaged = false,
 }: {
   packaged?: boolean;
@@ -1564,24 +1555,10 @@ function PlaceView({
   profile: FuelProfile;
   savedMeals: string[];
   onSave: (id: string) => void;
+  onGoal: (goal: GoalId) => void;
 }) {
-  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fat" | "fiber">("ratio");
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
-    const protein = (order: Order) => sum(order.lines).p;
-    // Unknown values sort last instead of counting as zero (NUT-03).
-    const carbs = (order: Order) => {
-      const plate = sum(order.lines);
-      return plate.known.c ? plate.c : Number.POSITIVE_INFINITY;
-    };
-    const fat = (order: Order) => {
-      const plate = sum(order.lines);
-      return plate.known.f ? plate.f : Number.POSITIVE_INFINITY;
-    };
-    const fiber = (order: Order) => {
-      const plate = sum(order.lines);
-      return plate.known.fiber ? plate.fiber : -1;
-    };
     // Eligibility and the customer's filters first, then ranking, then the display cap (15).
     return topRecommendations(
       orders,
@@ -1592,10 +1569,6 @@ function PlaceView({
       (a, b) => {
         if (goals[0] !== "overall" || goals.length > 1)
           return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
-        if (focus === "lean") return protein(b) - protein(a);
-        if (focus === "carb") return carbs(a) - carbs(b);
-        if (focus === "fat") return fat(a) - fat(b);
-        if (focus === "fiber") return fiber(b) - fiber(a);
         // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
         const ar = ratioOf(a);
         const br = ratioOf(b);
@@ -1608,7 +1581,7 @@ function PlaceView({
         return ar - br;
       },
     );
-  }, [orders, intent, focus, goals, lane, strictGoals, profile]);
+  }, [orders, intent, goals, lane, strictGoals, profile]);
   // Items read from the menu without known protein and calories: listed by name only, never scored (NUT-03).
   const unscored = orders.filter((order) => {
     if (!isAvailableNow(order) || order.intent !== intent) return false;
@@ -1700,45 +1673,21 @@ function PlaceView({
         })}
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto">
-        {[
-          ["ratio", "Best ratio"],
-          ["lean", "More protein"],
-          ["carb", "Fewer carbs"],
-          ["fat", "Least fat"],
-          ["fiber", "More fiber"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              changedAt.current = performance.now();
-              setFocus(id as typeof focus);
-            }}
-            className={
-              "shrink-0 rounded-full border px-3 py-2 text-sm font-semibold " +
-              (focus === id
-                ? id === "carb"
-                  ? "border-[#a78bfa] bg-[#a78bfa] text-[#101411]"
-                  : id === "fat"
-                    ? "border-[#fb923c] bg-[#fb923c] text-[#101411]"
-                  : id === "fiber"
-                    ? "border-[#facc15] bg-[#facc15] text-[#101411]"
-                    : id === "lean"
-                      ? "border-[#b6f23d] bg-[#b6f23d] text-[#101411]"
-                      : "border-[#38bdf8] bg-[#38bdf8] text-[#101411]"
-                : "border-line bg-surface text-muted")
-            }
-          >
-            {label}
-          </button>
-        ))}
+      <div className="mt-4">
+        <FilterBar
+          compact
+          goal={goals[0] ?? "overall"}
+          onGoal={(next) => {
+            changedAt.current = performance.now();
+            onGoal(next);
+          }}
+        />
       </div>
 
       <div className="mt-5 flex flex-col gap-4">
         {combos.length ? (
-          <section className="rounded-2xl bg-[#1c231e] p-4 ring-1 ring-[#53685a]">
-            <h3 className="font-display text-xl font-bold text-[#b6f23d]">Cooler combo</h3>
+          <section className="rounded-2xl bg-[#1e1a17] p-4 ring-1 ring-[#4a3f37]">
+            <h3 className="font-display text-xl font-bold text-[#ff7a1a]">Cooler combo</h3>
             <p className="mt-1 text-xs text-muted">
               Built only from items already on this stop's menu.
             </p>
@@ -1746,7 +1695,7 @@ function PlaceView({
               {combos.map((combo) => (
                 <li key={combo.titles.join("|")} className="text-sm text-fg">
                   <span className="font-semibold">{combo.titles.join(" + ")}</span>
-                  <span className="mt-1 block text-[#b6f23d]">
+                  <span className="mt-1 block text-[#ff7a1a]">
                     {combo.protein}g protein · {combo.calories} cal
                   </span>
                 </li>
@@ -1888,7 +1837,7 @@ function ReportProblem({
     );
   return (
     <details
-      className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line"
+      className="rounded-2xl bg-[#140f0c]/80 p-3 ring-1 ring-line"
       data-testid="report-problem"
     >
       <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
@@ -1898,7 +1847,7 @@ function ReportProblem({
         <label className="text-xs text-muted">
           What is wrong?
           <select
-            className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg"
+            className="mt-1 block min-h-11 w-full rounded-xl bg-[#1e1a17] px-3 text-sm text-fg"
             value={kind}
             onChange={(e) => setKind(e.target.value)}
           >
@@ -1915,7 +1864,7 @@ function ReportProblem({
           <label className="text-xs text-muted">
             Item (optional)
             <select
-              className="mt-1 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg"
+              className="mt-1 block min-h-11 w-full rounded-xl bg-[#1e1a17] px-3 text-sm text-fg"
               value={item}
               onChange={(e) => setItem(e.target.value)}
             >
@@ -1931,7 +1880,7 @@ function ReportProblem({
         <label className="text-xs text-muted">
           Details (optional)
           <textarea
-            className="mt-1 block w-full rounded-xl bg-[#1c231e] p-3 text-sm text-fg"
+            className="mt-1 block w-full rounded-xl bg-[#1e1a17] p-3 text-sm text-fg"
             rows={3}
             maxLength={1000}
             value={message}
@@ -1947,7 +1896,7 @@ function ReportProblem({
           {state === "sending" ? "Sending…" : "Send report"}
         </button>
         {state === "failed" ? (
-          <p className="text-xs text-[#ffb547]">
+          <p className="text-xs text-[#ffb000]">
             The report could not be sent. Try again in a minute.
           </p>
         ) : null}
@@ -2022,7 +1971,7 @@ function OtherTimesMenu({ orders }: { orders: Order[] }) {
   const items = orders.filter((order) => isLocationConfirmed(order) && order.servedNow === false);
   if (items.length === 0) return null;
   return (
-    <details className="rounded-2xl bg-[#101411]/80 p-3 ring-1 ring-line" data-testid="other-times">
+    <details className="rounded-2xl bg-[#140f0c]/80 p-3 ring-1 ring-line" data-testid="other-times">
       <summary className="min-h-11 cursor-pointer text-sm font-semibold text-muted">
         Served at other times ({items.length})
       </summary>
@@ -2057,13 +2006,13 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
   const total = pk + ck + fk || 1;
   return (
     <div className="mt-3" aria-hidden="true">
-      <div className="flex h-2 overflow-hidden rounded-full bg-[#101411]">
-        <span style={{ width: `${(pk / total) * 100}%`, background: "#b6f23d" }} />
+      <div className="flex h-2 overflow-hidden rounded-full bg-[#140f0c]">
+        <span style={{ width: `${(pk / total) * 100}%`, background: "#ffb000" }} />
         <span style={{ width: `${(ck / total) * 100}%`, background: "#a78bfa" }} />
         <span style={{ width: `${(fk / total) * 100}%`, background: "#38bdf8" }} />
       </div>
       <p className="mt-1 flex justify-between text-[10px] font-semibold tracking-wide uppercase">
-        <span className="text-[#b6f23d]">Protein</span>
+        <span className="text-[#ffb000]">Protein</span>
         <span className="text-[#a78bfa]">Carb</span>
         <span className="text-[#38bdf8]">Fat</span>
       </p>
@@ -2119,7 +2068,7 @@ function OrderCard({
         <div className="min-w-0">
           <h3 className="font-display text-2xl leading-none font-bold text-fg">{order.title}</h3>
           {card ? (
-            <p className="mt-2 text-sm font-semibold text-[#b6f23d]">
+            <p className="mt-2 text-sm font-semibold text-[#ff7a1a]">
               {card.rating} · {Math.round(card.total)} GSG
             </p>
           ) : null}
@@ -2129,7 +2078,7 @@ function OrderCard({
             </p>
           ) : null}
           {estimated ? (
-            <p className="mt-1 text-xs font-semibold text-[#ffb547]">{COPY.estimatedMatch}</p>
+            <p className="mt-1 text-xs font-semibold text-[#ffb000]">{COPY.estimatedMatch}</p>
           ) : null}
         </div>
         {card ? (
@@ -2185,7 +2134,7 @@ function OrderCard({
             onClick={onSave}
             className={
               "rounded-full px-3 py-2 text-xs font-semibold " +
-              (saved ? "bg-[#fb7185] text-[#101411]" : "border border-line text-muted")
+              (saved ? "bg-[#fb7185] text-[#140f0c]" : "border border-line text-muted")
             }
           >
             {saved ? "Saved" : "Save"}
@@ -2194,15 +2143,15 @@ function OrderCard({
             <button
               type="button"
               onClick={() => navigator.clipboard?.writeText(ask.say)}
-              className="rounded-full bg-[#32b768] px-3 py-2 text-xs font-semibold text-[#101411]"
+              className="rounded-full bg-[#ffb000] px-3 py-2 text-xs font-semibold text-[#140f0c]"
             >
               Copy my order
             </button>
           ) : null}
         </div>
         {ask ? (
-          <div className="mt-3 rounded-2xl bg-[#101411] p-3 ring-1 ring-[#32b768]">
-            <p className="text-xs font-semibold tracking-wide text-[#32b768] uppercase">
+          <div className="mt-3 rounded-2xl bg-[#140f0c] p-3 ring-1 ring-[#ffb000]">
+            <p className="text-xs font-semibold tracking-wide text-[#ffb000] uppercase">
               Say this at the counter
             </p>
             <p className="mt-1 text-sm text-fg">{ask.say}</p>
@@ -2237,9 +2186,9 @@ function OrderCard({
                     <span>{part.label}</span>
                     <span>{part.earned == null ? "Not listed" : `${part.earned}/${part.max}`}</span>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#101411]">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#140f0c]">
                     <div
-                      className="h-full bg-[#b6f23d]"
+                      className="h-full bg-[#ffb000]"
                       style={{
                         width: part.earned == null ? "0%" : `${(part.earned / part.max) * 100}%`,
                       }}
@@ -2312,7 +2261,7 @@ function OrderCard({
 
 /** Calories per gram of protein, GSG's headline number: lower is better (1:10 is the target). */
 function ratioTone(ratio: number) {
-  return ratio <= 10 ? "#b6f23d" : ratio <= 13 ? "#32b768" : ratio <= 17 ? "#2dd4bf" : ratio <= 22 ? "#ffb547" : "#fb7185";
+  return ratio <= 10 ? "#ffd23f" : ratio <= 13 ? "#ffb000" : ratio <= 17 ? "#ff8a1f" : ratio <= 22 ? "#f2542d" : "#9b8b7e";
 }
 
 function RatioBadge({ ratio, size = "lg" }: { ratio: number; size?: "lg" | "sm" }) {
@@ -2340,20 +2289,20 @@ function ScoreRing({ score }: { score: number }) {
   const turn = Math.max(0, Math.min(100, score));
   const color =
     score >= 90
-      ? "#b6f23d"
+      ? "#ffd23f"
       : score >= 80
-        ? "#32b768"
+        ? "#ffb000"
         : score >= 70
-          ? "#2dd4bf"
+          ? "#ff8a1f"
           : score >= 60
-            ? "#38bdf8"
+            ? "#ff6a13"
             : score >= 50
-              ? "#ffb547"
-              : "#fb7185";
+              ? "#f2542d"
+              : "#9b8b7e";
   return (
     <div
       className="grid size-16 shrink-0 place-items-center rounded-full"
-      style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #303b34 0deg)` }}
+      style={{ background: `conic-gradient(${color} ${turn * 3.6}deg, #3a322d 0deg)` }}
       aria-label={`GSG score ${Math.round(score)}`}
     >
       <div className="grid size-12 place-items-center rounded-full bg-surface">

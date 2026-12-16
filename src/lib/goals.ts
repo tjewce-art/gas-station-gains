@@ -1,5 +1,5 @@
 import { plateTotals, strictPlate, type Order } from "./order.ts";
-import { gsgScore } from "./rank.ts";
+import { gsgScore, placeRank, qualifies, topPlaces, TOP_PLACES, type MealLimits, type PlaceRank } from "./rank.ts";
 
 /** Every goal GSG has defined. Some cannot be evaluated with the data GSG has yet (see FUEL_GOALS). */
 export const ALL_GOALS = [
@@ -107,4 +107,43 @@ export function placeMatch(orders: Order[], goals: GoalId[], lane: "lunch" | "qu
   const breadth = Math.min(100, (Math.log2(1 + qualifying) / Math.log2(9)) * 100);
   const performance = top.reduce((sum, row) => sum + row.gsg, 0) / top.length;
   return quality * 0.65 + breadth * 0.2 + performance * 0.15;
+}
+
+/**
+ * The near-me list for one goal (DEC-059). "Best overall" keeps the standard place ranking. Any
+ * other goal judges each place by its best qualifying meal for that goal, shows that meal, and
+ * re-ranks the whole list, so picking a mode changes which places and meals appear.
+ */
+export function rankPlacesByGoal<T extends { id: string; miles: number }>(
+  places: T[],
+  menus: Record<string, Order[] | undefined>,
+  lane: "lunch" | "quick",
+  goal: GoalId,
+  limits?: MealLimits,
+): { rows: { place: T; miles: number; rank: PlaceRank; score: number }[]; top: { place: T; miles: number; rank: PlaceRank; score: number }[] } {
+  const rows = places.map((place) => {
+    const orders = menus[place.id] ?? [];
+    const rank = placeRank(orders, lane, limits);
+    if (goal === "overall" || rank.qualifying === 0) return { place, miles: place.miles, rank, score: 0 };
+    let best = rank.best;
+    let score = -1;
+    for (const order of orders) {
+      if (!qualifies(order, lane, limits)) continue;
+      const match = goalMatch(order, [goal], lane) ?? -1;
+      if (match > score) {
+        score = match;
+        best = order;
+      }
+    }
+    return { place, miles: place.miles, rank: { ...rank, best }, score };
+  });
+  const top =
+    goal === "overall"
+      ? topPlaces(rows)
+      : rows
+          .filter((row) => row.rank.qualifying > 0)
+          .sort((a, b) => b.score - a.score || b.rank.qualifying - a.rank.qualifying || a.miles - b.miles)
+          .slice(0, TOP_PLACES)
+          .sort((a, b) => a.miles - b.miles);
+  return { rows, top };
 }

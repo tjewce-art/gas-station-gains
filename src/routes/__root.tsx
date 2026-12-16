@@ -13,7 +13,7 @@ export const Route = createRootRoute({
         name: "description",
         content: "What to grab at a gas station or drive-through when you want protein, not a food diary.",
       },
-      { name: "theme-color", content: "#101411" },
+      { name: "theme-color", content: "#140f0c" },
       { name: "apple-mobile-web-app-title", content: "GSG" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black" },
       { property: "og:title", content: APP_NAME },

@@ -28,6 +28,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
 | DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
 | DEC-058 | Printed calories below the estimate shrink protein (never above what the calories allow); a chicken sandwich, hero or wrap is breaded unless it says grilled or roasted (owner: "unless it's grilled, I would just treat it as fried"); a cutlet is breaded, sliced or oven-roasted deli chicken is a cold cut (USDA FNDDS 2706208); branded gas stations (BP, Shell, Valero ...) get cooler combos. Test RM-EST-19. |
+| DEC-059 | One filter layer and modes (owner 2026-12-16): the "Find your fuel" section, goal tiles, "Also consider" and the restaurant-screen sort chips are replaced by four mode presets at the top (Beast: most protein, 50 g+; Shred: best ratio, 35 g+, under 700 cal; Cruise: best overall, 30 g+; Low-carb: fewest carbs, 30 g+) and one "Rank by" plus minimum-protein bar above the list, shared by the restaurant screen. A goal other than best overall re-ranks the whole list by each place's best qualifying meal for that goal and shows that meal (`goals.ts` `rankPlacesByGoal`). New palette: asphalt dark, flame orange, amber, blue accent, checkered strip (no lime green; not a copy of any brand's trade dress). New two-colour logo: the G as a mouth fuelled by a pump nozzle. Test RM-GOAL-01. |
 | DEC-057 | Screen: the protein ratio is a colour-coded badge beside the GSG score and on each cooler combo; goals are tiles, preferences are chips; the header boxes show the customer's picks; hours and "open now" removed (owner 2026-12-16: "we don't need to know their hours"); sectioned cards over a faint GSG backdrop. |
 | DEC-056 | Named dishes from any cuisine are estimated from USDA's whole-dish recipes (FNDDS), so breading, sauce, cheese and oil count; portions are labelled GSG assumptions (below). |
 | DEC-055 | Asian noodle and fried-rice dishes use noodles or rice, not pasta; "Least fat" sort. |
@@ -169,7 +170,7 @@ New tests take the next free ID in their area and are listed here when they intr
 
 ### Latest results (2026-12-11, DEC-050)
 
-- `npm test`: 223 pass, 0 fail, template suite 6 pass (after DEC-058). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+- `npm test`: 224 pass, 0 fail, template suite 6 pass (after DEC-059). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
 
 ### Earlier results (2026-12-11, milestone "real meals")
 

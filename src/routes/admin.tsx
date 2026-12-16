@@ -34,9 +34,9 @@ type RunDetail = {
 type Feedback = { id: number; kind: string; place_name: string | null; item_title: string | null; message: string | null; build: string; status: string; created_at: string };
 type Review = { id: number; kind: string; chain_slug?: string | null; item_key?: string | null; detail?: string | null; created_at?: string };
 
-const CARD = "rounded-2xl bg-[#101411]/80 p-4 ring-1 ring-line";
+const CARD = "rounded-2xl bg-[#140f0c]/80 p-4 ring-1 ring-line";
 const BUTTON = "min-h-11 rounded-xl bg-accent px-4 text-sm font-bold text-accent-ink disabled:opacity-60";
-const QUIET = "min-h-11 rounded-xl bg-[#1c231e] px-4 text-sm font-semibold text-fg disabled:opacity-60";
+const QUIET = "min-h-11 rounded-xl bg-[#1e1a17] px-4 text-sm font-semibold text-fg disabled:opacity-60";
 const ICON: Record<Check["state"], string> = { pass: "✅", warn: "⚠️", fail: "❌" };
 const VERDICT: Record<string, string> = {
   readable_with_nutrition: "Menu and nutrition readable",
@@ -123,7 +123,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <h2 className="font-bold">Sign in</h2>
       <p className="mt-1 text-sm text-muted">Enter the beta admin password. You stay signed in on this device for 12 hours.</p>
       <input
-        className="mt-3 block min-h-11 w-full rounded-xl bg-[#1c231e] px-3 text-sm text-fg"
+        className="mt-3 block min-h-11 w-full rounded-xl bg-[#1e1a17] px-3 text-sm text-fg"
         type="password"
         autoComplete="current-password"
         value={token}
@@ -133,7 +133,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <button type="submit" className={`${BUTTON} mt-3`} disabled={busy || token.length < 24}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
-      {error ? <p className="mt-2 text-sm text-[#ffb547]">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[#ffb000]">{error}</p> : null}
     </form>
   );
 }
@@ -245,12 +245,12 @@ function BenchmarkCard({ onChange }: { onChange: () => void }) {
             {progress.label}: {progress.measured}
             {progress.total ? ` of ${progress.total}` : ""} done…
           </p>
-          <div className="mt-1 h-2 w-full rounded bg-[#1c231e]">
+          <div className="mt-1 h-2 w-full rounded bg-[#1e1a17]">
             <div className="h-2 rounded bg-accent" style={{ width: `${progress.total ? Math.round((progress.measured / progress.total) * 100) : 5}%` }} />
           </div>
         </div>
       ) : null}
-      {error ? <p className="mt-2 text-sm text-[#ffb547]">{error}</p> : null}
+      {error ? <p className="mt-2 text-sm text-[#ffb000]">{error}</p> : null}
       {runs.length ? (
         <ul className="mt-4 flex flex-col gap-1 text-sm">
           {runs.map((run) => {

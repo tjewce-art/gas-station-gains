@@ -30,16 +30,16 @@ const ICONS = {
 
 
 const TONE: Record<string, string> = {
-  protein: "border-[#b6f23d]/50 bg-[#243018] text-[#b6f23d]",
-  lean: "border-[#32b768]/50 bg-[#14301f] text-[#32b768]",
+  protein: "border-[#ff7a1a]/50 bg-[#33200f] text-[#ff7a1a]",
+  lean: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
   omega: "border-[#2dd4bf]/50 bg-[#102824] text-[#2dd4bf]",
   fiber: "border-[#facc15]/50 bg-[#3a3010] text-[#facc15]",
   "low-carb": "border-[#a78bfa]/50 bg-[#2a2040] text-[#a78bfa]",
   "low-fat": "border-[#38bdf8]/50 bg-[#102830] text-[#38bdf8]",
-  quick: "border-[#ffb547]/50 bg-[#3a2208] text-[#ffb547]",
-  value: "border-[#32b768]/50 bg-[#14301f] text-[#32b768]",
-  published: "border-[#32b768]/50 bg-[#14301f] text-[#32b768]",
-  estimated: "border-[#53685a] bg-[#1c231e] text-[#d7e5d1]",
+  quick: "border-[#ffb000]/50 bg-[#3a2208] text-[#ffb000]",
+  value: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
+  published: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
+  estimated: "border-[#4a3f37] bg-[#1e1a17] text-[#e9dccb]",
   pick: "border-[#fb7185]/50 bg-[#3a1520] text-[#fb7185]",
 };
 
