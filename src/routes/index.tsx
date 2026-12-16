@@ -1,3 +1,4 @@
+import { COOLER_NOTE, bestCoolerProtein, coolerCombos } from "../lib/cooler";
 import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -756,6 +757,7 @@ function Home() {
           profile={profile}
           savedMeals={savedMeals}
           onSave={toggleSave}
+          packaged={near.foodService === "packaged"}
         />
       ) : near ? (
         <section>
@@ -781,6 +783,11 @@ function Home() {
           ) : (
             <p className="mt-4 text-base text-fg">{menuNote || COPY.unavailable}</p>
           )}
+          {near.foodService === "packaged" ? (
+            <div className="mt-5">
+              <CoolerCombos lane={near.lane === "quick" ? "quick" : "lunch"} profile={profile} />
+            </div>
+          ) : null}
           {near.mapsUrl ? (
             <a
               className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent"
@@ -1141,6 +1148,8 @@ function placeStatus(
   }
   if (searching) return queued ? "Queued for research" : "Reading this menu now";
   if (place.foodService === "none") return "Fuel stop, no food service listed";
+  // Convenience stores and gas stations with a shop: combos of usually stocked products (DEC-054).
+  if (place.foodService === "packaged") return `Cooler combos, up to ${bestCoolerProtein(lane)} g protein`;
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
   if (!place.chainSlug && !place.website) return "No website listed, so no menu to read yet";
@@ -1498,7 +1507,9 @@ function PlaceView({
   profile,
   savedMeals,
   onSave,
+  packaged = false,
 }: {
+  packaged?: boolean;
   placeId: string;
   name: string;
   reality: string;
@@ -1696,6 +1707,7 @@ function PlaceView({
             </ul>
           </section>
         ) : null}
+        {packaged ? <CoolerCombos lane={lane} profile={profile} /> : null}
         {shown.length > 1 ? (
           <p className="text-sm leading-relaxed text-muted">
             Best match first. Estimates are judged at the low-protein, high-calorie end of their
@@ -1901,6 +1913,34 @@ function ReportProblem({
  * Confirmed items whose daypart is not being served now (e.g. breakfast after
  * breakfast hours; DEC-029). Shown with their hours, never counted or matched.
  */
+/** Combos of products usually stocked at convenience stores, never confirmed for the store (DEC-054). */
+function CoolerCombos({
+  lane,
+  profile,
+}: {
+  lane: "quick" | "lunch";
+  profile: { minProtein: number | null; maxCalories: number | null };
+}) {
+  const combos = coolerCombos(lane, { minProtein: profile.minProtein, maxCalories: profile.maxCalories });
+  if (!combos.length) return null;
+  return (
+    <section className="rounded-2xl bg-[#1c231e] p-4 ring-1 ring-[#53685a]" data-testid="cooler-combos">
+      <h3 className="font-display text-xl font-bold text-[#b6f23d]">Cooler combos</h3>
+      <p className="mt-1 text-xs text-muted">{COOLER_NOTE}</p>
+      <ul className="mt-3 flex flex-col gap-3">
+        {combos.map((combo) => (
+          <li key={combo.items.map((i) => i.id).join("|")} className="text-sm text-fg">
+            <span className="font-semibold">{combo.items.map((i) => i.name).join(" + ")}</span>
+            <span className="mt-1 block text-[#b6f23d]">
+              {combo.protein} g protein · {combo.calories} cal
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function OtherTimesMenu({ orders }: { orders: Order[] }) {
   const items = orders.filter((order) => isLocationConfirmed(order) && order.servedNow === false);
   if (items.length === 0) return null;

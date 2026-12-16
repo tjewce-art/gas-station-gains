@@ -27,6 +27,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
 | DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
+| DEC-054 | Cooler combos: every convenience store and gas station with a shop gets combos of usually stocked packaged products, with label nutrition from USDA, clearly not confirmed for the store (below). |
 | DEC-053 | Calories published without protein: calories kept, protein estimated, rankable; a chain menu never hides a store menu with more meals; Friendly's and Bolla official sites (below). |
 | DEC-052 | Every chain registered; food class per establishment; chain research inside the customer wait; document reader; five-stage admin view; 42-chain pilot (below). |
 
@@ -109,6 +110,15 @@ Owner approved the five-point proposal with refinements; stop after the pilot an
 - **Chain menu vs store menu** (`food-store.ts` `preferMeals`). A chain location shows the chain menu unless its own saved menu has more qualifying meals (Speedway and QuickChek stores lost their 5-meal menus to chain menus read from headings).
 - **Official sites.** Friendly's points to friendlysrestaurants.com (its listed friendlys.com sells packaged ice cream); Bolla Market to bollamarket.com (hand-listed without a site, so never researched).
 
+### DEC-054 (2026-12-16). Cooler combos for convenience stores and gas stations
+
+Owner: "we should be able to have a general idea of what's in most 7-Elevens ... across the board ... that doesn't mean we should do that for restaurants."
+
+- **Rule.** Every establishment whose food class is "packaged" (convenience stores, gas stations with a shop, supermarkets), chain or independent, shows a "Cooler combos" section; restaurants never do. Items a store's own source confirms are still shown first, as before.
+- **Products and nutrition.** 32 high-protein packaged products widely sold in convenience stores (shakes, protein milk, bars, string cheese, Babybel, hard-boiled eggs, packaged sandwiches including egg salad, jerky, meat sticks, P3 and Lunchables packs, Greek and protein yogurt, cottage cheese, tuna pouches, hummus, nuts, protein chips). Nutrition is each product's label as submitted to USDA FoodData Central (branded foods release 2026-10-29), rounded as labels print it; each item keeps its USDA record id. Built offline by `scripts/cooler-catalog/` (candidates, hand-picked single-serve records in `picks.json`, `build.py`) into `src/lib/cooler-catalog.ts`; the customer path never calls USDA.
+- **Honesty.** Availability is not confirmed for any store; the section says "Usually stocked at convenience stores, not confirmed for this store: check the cooler." Cooler combos never count toward a store's "meals qualify" ranking. This is an owner-approved, labelled exception to the confirmed-items-only rule (OC-6 #2), limited to this section.
+- **Combos** (`cooler.ts`): 2 or 3 products of different kinds, at most one drink, protein at least the customer's minimum or 35 g (Lunch) / 25 g (Quick stop), within the calorie limit, richest protein per calorie first; varied (two with a drink, two food only, one around a sandwich), each product in one combo only. In the list, a packaged store with no qualifying meal reads "Cooler combos, up to N g protein".
+
 ## 2. Tests
 
 Run before every commit and record the real output:
@@ -136,13 +146,13 @@ Hosted acceptance (beta, browser): `scripts/beta/bench.mjs` (status, discovery, 
 | Research engine | TST-ENG-*, TST-IND-* | `src/lib/research/` |
 | Discovery | TST-DISC-* | `discovery.test.ts` |
 | Cycle 3A: research priority, other-state pages, non-food names, soups, fused prices | (named "Cycle 3A") | `prefetch.test.ts`, `source-state.test.ts`, `classify.test.ts`, `research/engine/engine.test.ts` |
-| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only); DEC-053: RM-EST-16 (published calories kept, protein estimated, combos not scaled), RM-NAME-04 (ingredient statements are not dish names) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
+| Real meals milestone: kitchen fix on real directory records, research eligibility, dish evidence (junk priced heading rejected, unpriced dish kept, item cards), saved meals, estimator (portions, named ingredients, vague items, curry, counts, breakfast, kids/appetizers/pies, soups, sushi), place ranking, no prices, PDF menu reader and the full PDF-to-meal path | RM-KIT-01/02, RM-EVD-01/02/03, RM-SAVE-01, RM-EST-01 to 15, RM-RANK-01, RM-PRICE-01/02, RM-NAME-01 to 03, RM-PDF-01/02; DEC-050: RM-RANK-01 (top 15 by quality, shown nearest first), RM-LIST-01 and TST-DIR-05 (nearest chain locations), RM-SITE-01 (website-check statuses); DEC-051: TST-DIR-06 (chain detection, shared platforms, thresholds, hand-list override, coverage stages, location sample, never deleted); DEC-052: TST-DISC-10 (food classes), TST-ENG-22 (documents in scripts and escaped data, same site only); DEC-053: RM-EST-16 (published calories kept, protein estimated, combos not scaled), RM-NAME-04 (ingredient statements are not dish names); DEC-054: TST-COOL-01 (label-sourced items, target, one drink, limits, variety) | `src/lib/real-meals.test.ts`, `profile.test.ts` |
 
 New tests take the next free ID in their area and are listed here when they introduce a new area.
 
 ### Latest results (2026-12-11, DEC-050)
 
-- `npm test`: 219 pass, 0 fail, template suite 6 pass (after DEC-053). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
+- `npm test`: 220 pass, 0 fail, template suite 6 pass (after DEC-054). `tsc` clean; `eslint` 0 errors (warnings only). `npm run build` passes.
 
 ### Earlier results (2026-12-11, milestone "real meals")
 
