@@ -84,3 +84,17 @@ export function coolerCombos(
 export function bestCoolerProtein(lane: "lunch" | "quick") {
   return Math.max(0, ...coolerCombos(lane).map((c) => c.protein));
 }
+
+/**
+ * Major fuel brands whose stations almost always have a shop with a cooler (owner 2026-12-16:
+ * "BP has got stuff"). Their map records often list only the pumps. Used for the cooler combos
+ * only (DEC-054, labelled not confirmed); it never queues menu research.
+ */
+const SHOP_FUEL_BRANDS =
+  /\b(bp|shell|exxon|mobil|sunoco|valero|citgo|gulf|conoco|phillips 66|76|chevron|texaco|marathon|speedway|hess|getty|lukoil|delta|sinclair|circle k|wawa|sheetz|quickchek|quick chek|cumberland farms|stewart'?s|kwik|casey'?s|pilot|love'?s|ta travel|petro|irving|mirabito|kwik fill|fastrac|byrne)\b/i;
+
+/** A place that sells packaged food: a convenience store, supermarket, or a branded gas station's shop. */
+export function sellsPackagedFood(place: { name: string; kinds?: string[]; foodService?: string }): boolean {
+  if (place.foodService === "packaged") return true;
+  return place.foodService === "none" && (place.kinds ?? []).includes("fuel") && SHOP_FUEL_BRANDS.test(place.name);
+}

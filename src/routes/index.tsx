@@ -1,4 +1,4 @@
-import { COOLER_NOTE, bestCoolerProtein, coolerCombos } from "../lib/cooler";
+import { COOLER_NOTE, bestCoolerProtein, coolerCombos, sellsPackagedFood } from "../lib/cooler";
 import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -759,7 +759,7 @@ function Home() {
           profile={profile}
           savedMeals={savedMeals}
           onSave={toggleSave}
-          packaged={near.foodService === "packaged"}
+          packaged={sellsPackagedFood(near)}
         />
       ) : near ? (
         <section>
@@ -785,7 +785,7 @@ function Home() {
           ) : (
             <p className="mt-4 text-base text-fg">{menuNote || COPY.unavailable}</p>
           )}
-          {near.foodService === "packaged" ? (
+          {sellsPackagedFood(near) ? (
             <div className="mt-5">
               <CoolerCombos lane={near.lane === "quick" ? "quick" : "lunch"} profile={profile} />
             </div>
@@ -1169,9 +1169,9 @@ function placeStatus(
       : "Menu found, nothing reaches 12 g protein";
   }
   if (searching) return queued ? "Queued for research" : "Reading this menu now";
-  if (place.foodService === "none") return "Fuel stop, no food service listed";
   // Convenience stores and gas stations with a shop: combos of usually stocked products (DEC-054).
-  if (place.foodService === "packaged") return `Cooler combos, up to ${bestCoolerProtein(lane)} g protein`;
+  if (sellsPackagedFood(place)) return `Cooler combos, up to ${bestCoolerProtein(lane)} g protein`;
+  if (place.foodService === "none") return "Fuel stop, no food service listed";
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
   if (!place.chainSlug && !place.website) return "No website listed, so no menu to read yet";

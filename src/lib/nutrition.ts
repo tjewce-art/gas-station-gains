@@ -107,9 +107,19 @@ export function withNutrition(order: Order): Order {
       : null;
   if (printedCal) {
     const combo = /\b(meal|combo|value meal|platter|box|bundle|family)\b/i.test(order.title);
-    const scale = combo ? 1 : Math.min(2, Math.max(1, printedCal / estimate.highKcal));
-    const low = Math.round(estimate.lowProtein * scale);
-    const high = Math.round(estimate.highProtein * scale);
+    // Printed smaller than the estimate's middle: the restaurant's portion is smaller, so protein
+    // shrinks with it (at most halved). Before, protein only ever grew: Five Guys' 540-calorie Little
+    // Hamburger showed 35-55 g (DEC-058).
+    const scale =
+      printedCal < estimate.kcal
+        ? Math.max(0.5, printedCal / estimate.kcal)
+        : combo
+          ? 1
+          : Math.min(2, Math.max(1, printedCal / estimate.highKcal));
+    // Protein can never supply more energy than the printed calories allow (4 kcal per gram, at most 90 %).
+    const cap = (grams: number) => Math.min(grams, Math.floor((printedCal * 0.9) / 4));
+    const low = cap(Math.round(estimate.lowProtein * scale));
+    const high = cap(Math.round(estimate.highProtein * scale));
     return {
       ...order,
       nutritionStatus: "estimated",
@@ -128,9 +138,9 @@ export function withNutrition(order: Order): Order {
           ...line,
           cal: printedCal,
           p: Math.round((low + high) / 2),
-          c: estimate.c,
-          f: estimate.f,
-          fiber: estimate.fiber,
+          c: Math.round(estimate.c * Math.min(scale, 1)),
+          f: Math.round(estimate.f * Math.min(scale, 1)),
+          fiber: Math.round(estimate.fiber * Math.min(scale, 1)),
           basis: "estimate",
           detail: prior,
           unknown: undefined,

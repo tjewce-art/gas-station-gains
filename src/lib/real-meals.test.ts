@@ -460,3 +460,27 @@ test("RM-EST-18 named dishes from every cuisine use USDA's whole-dish recipe: br
   // Burgers stay unranked without a stated weight (RM-EST-10) but use USDA's burger recipe.
   assert.ok(/cheeseburger/.test(estimateDish("Bacon Cheeseburger", "")!.summary));
 });
+
+test("RM-EST-19 printed calories below the estimate shrink protein; an unspecified chicken sandwich is breaded; branded gas stations get cooler combos (DEC-058)", async () => {
+  const { sellsPackagedFood } = await import("./cooler.ts");
+  const item = (title: string, cal: number): Order =>
+    ({
+      id: title, intent: "hungry", title, minutes: "", price: null,
+      lines: [{ name: title, cal, p: 0, c: 0, f: 0, fiber: 0, basis: "estimate", unknown: ["p", "c", "f", "fiber"] }],
+      nutritionStatus: "unavailable", evidence: "OFFICIAL_CHAIN_APPLICABLE", sourceUrl: "https://www.fiveguys.com/menu/",
+    }) as Order;
+  // Owner report 2026-12-16: Five Guys' 540-calorie Little Hamburger showed 35-55 g protein (label: 23 g).
+  const little = withNutrition(item("Little Hamburger", 540));
+  assert.ok((little.estimate?.highProtein ?? 99) <= 45 && (little.estimate?.lowProtein ?? 99) < 30, JSON.stringify(little.estimate));
+  // Protein can never exceed what the printed calories allow.
+  const tiny = withNutrition(item("Chicken Enchilada Burrito", 370));
+  assert.ok((tiny.estimate?.highProtein ?? 99) * 4 <= 370 * 0.9);
+  // Wendy's Spicy Chicken Sandwich publishes 500 cal and 28 g protein.
+  assert.ok(/breaded/.test(estimateDish("Spicy Chicken Sandwich", "")!.summary));
+  assert.ok(/grilled/.test(estimateDish("Grilled Chicken Sandwich", "")!.summary));
+  // BP, Shell, Valero records often list only pumps, but the stations have a shop.
+  assert.equal(sellsPackagedFood({ name: "BP", kinds: ["fuel"], foodService: "none" }), true);
+  assert.equal(sellsPackagedFood({ name: "LINDENHURST CITGO", kinds: ["fuel"], foodService: "none" }), true);
+  assert.equal(sellsPackagedFood({ name: "Brake Shop", kinds: ["fuel"], foodService: "none" }), false);
+  assert.equal(sellsPackagedFood({ name: "Joe's Pizza", kinds: ["restaurant"], foodService: "kitchen" }), false);
+});

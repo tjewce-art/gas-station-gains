@@ -239,12 +239,17 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     ((/\begg\b/.test(head) && /\b(croissant|biscuit|english muffin|bagel|breakfast|egg (&|and) cheese|roll)\b/.test(t)) ||
       (/\b(biscuit|croissant|english muffin|muffin)\b/.test(head) && /\b(sausage|bacon|ham|chicken)\b/.test(head))) &&
     !/\b(salad|platter|plate|omelet|omelette)\b/.test(head);
-  const fried =
+  const friedNamed =
     (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn|chicharr[oó]n(es)?|lemon chicken|honey chicken|coconut shrimp)\b/.test(head) ||
       /\b(fried|crispy|breaded|battered|hand-breaded) (chicken|fish|shrimp|cod|haddock|tenders?|cutlet)|\b(chopped )?(tenders|nuggets)\b/.test(t)) &&
     !/\bgrilled\b/.test(head) &&
     // "Fried rice" fries the rice, not the meat in it.
     !/\bfried rice\b/.test(head.replace(/\b(crispy|breaded|battered)\b.*$/, ""));
+  // A chicken sandwich that does not say grilled, roasted or blackened is breaded at almost every
+  // American counter (Wendy's Spicy Chicken Sandwich publishes 28 g, not a grilled breast's 40+).
+  const fried =
+    friedNamed ||
+    (/\bchicken\b/.test(head) && /\b(sandwich|sando|slider|biscuit)\b/.test(head) && !/\b(grilled|roasted|roast|blackened|rotisserie|salad|pulled|smoked|baked)\b/.test(t));
   const parts: Component[] = [];
   let statedPortion: string | null = null;
 
