@@ -1527,7 +1527,7 @@ function PlaceView({
   savedMeals: string[];
   onSave: (id: string) => void;
 }) {
-  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fiber">("ratio");
+  const [focus, setFocus] = useState<"ratio" | "lean" | "carb" | "fat" | "fiber">("ratio");
   const changedAt = useRef<number | null>(null);
   const shown = useMemo(() => {
     const protein = (order: Order) => sum(order.lines).p;
@@ -1535,6 +1535,10 @@ function PlaceView({
     const carbs = (order: Order) => {
       const plate = sum(order.lines);
       return plate.known.c ? plate.c : Number.POSITIVE_INFINITY;
+    };
+    const fat = (order: Order) => {
+      const plate = sum(order.lines);
+      return plate.known.f ? plate.f : Number.POSITIVE_INFINITY;
     };
     const fiber = (order: Order) => {
       const plate = sum(order.lines);
@@ -1552,6 +1556,7 @@ function PlaceView({
           return (goalMatch(b, goals, lane) ?? -1) - (goalMatch(a, goals, lane) ?? -1);
         if (focus === "lean") return protein(b) - protein(a);
         if (focus === "carb") return carbs(a) - carbs(b);
+        if (focus === "fat") return fat(a) - fat(b);
         if (focus === "fiber") return fiber(b) - fiber(a);
         // Unknown ratios last; a consistent comparator (both unknown → GSG score) keeps the sort stable.
         const ar = ratioOf(a);
@@ -1662,6 +1667,7 @@ function PlaceView({
           ["ratio", "Best ratio"],
           ["lean", "More protein"],
           ["carb", "Fewer carbs"],
+          ["fat", "Least fat"],
           ["fiber", "More fiber"],
         ].map(([id, label]) => (
           <button
@@ -1676,6 +1682,8 @@ function PlaceView({
               (focus === id
                 ? id === "carb"
                   ? "border-[#a78bfa] bg-[#a78bfa] text-[#101411]"
+                  : id === "fat"
+                    ? "border-[#fb923c] bg-[#fb923c] text-[#101411]"
                   : id === "fiber"
                     ? "border-[#facc15] bg-[#facc15] text-[#101411]"
                     : id === "lean"

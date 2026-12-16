@@ -403,3 +403,18 @@ test("RM-NAME-04 an ingredient statement is not a dish name (DEC-053)", async ()
   assert.equal(servableName("Sausage, Egg and Queso Burrito", false), true);
   assert.equal(servableName("Chicken Bacon Ranch (Footlong)", false), true);
 });
+
+test("RM-EST-17 noodle and fried-rice dishes: their own noodles, a mixed-dish meat share, oil counted (DEC-055)", () => {
+  const loMein = estimateDish("Chicken Lo Mein", "");
+  assert.ok(loMein && /egg noodles/.test(loMein.summary) && !/pasta/.test(loMein.summary));
+  assert.ok(loMein.lowProtein <= 40 && loMein.highProtein <= 65, "a takeout lo mein is not an entrée of chicken");
+  const padThai = estimateDish("Shrimp Pad Thai", "");
+  assert.ok(padThai && /rice noodles/.test(padThai.summary) && /peanuts/.test(padThai.summary) && /oil/.test(padThai.summary));
+  assert.ok(padThai.highKcal >= 900, "oil, egg and peanuts are counted");
+  const seeEw = estimateDish("Pad See Ew with Chicken", "");
+  assert.ok(seeEw && /rice noodles/.test(seeEw.summary), "pad see ew has noodles");
+  const friedRice = estimateDish("Chicken Fried Rice", "");
+  assert.ok(friedRice && !/breaded/.test(friedRice.summary), "fried rice does not make the chicken breaded");
+  const spaghetti = estimateDish("Spaghetti and Meatballs", "");
+  assert.ok(spaghetti && /pasta/.test(spaghetti.summary), "Italian pasta is unchanged");
+});

@@ -102,9 +102,15 @@ const PROTEINS: ProteinRule[] = [
   { test: /\b(tofu)\b/, id: "tofu", label: "tofu", portion: { sandwich: [80, 140], plate: [120, 200], salad: [80, 140] } },
 ];
 
-type Form = "calzone" | "sushi" | "sandwich" | "hero" | "wrap" | "burger" | "bagel" | "pita" | "taco" | "burrito" | "quesadilla" | "salad" | "bowl" | "plate" | "pasta" | "pizza" | "omelet" | "curry" | "pieces" | "unknown";
+type Form = "noodles" | "friedrice" | "calzone" | "sushi" | "sandwich" | "hero" | "wrap" | "burger" | "bagel" | "pita" | "taco" | "burrito" | "quesadilla" | "salad" | "bowl" | "plate" | "pasta" | "pizza" | "omelet" | "curry" | "pieces" | "unknown";
+
+/** Asian noodle dishes: rice noodles or wheat/egg noodles, by the dish's name. */
+const RICE_NOODLE = /\b(pad thai|pad see ew|pad se ew|see ew|kee mao|drunken noodles?|chow fun|mei fun|rice noodles?|pho|kway teow|laksa)\b/;
+const WHEAT_NOODLE = /\b(lo mein|chow mein|ramen|udon|yakisoba|soba|dan dan|egg noodles?|singapore noodles?|hakka noodles?|noodle soup|stir[- ]fried noodles?)\b/;
 
 function formOf(t: string): Form {
+  if (RICE_NOODLE.test(t) || WHEAT_NOODLE.test(t)) return "noodles";
+  if (/\bfried rice\b/.test(t)) return "friedrice";
   if (/\b(tikka|masala|korma|vindaloo|curry|saag|stew|goulash|chili)\b/.test(t)) return "curry";
   if (/\b(omelet|omelette|frittata|scramble)\b/.test(t)) return "omelet";
   if (/\b(burger|cheeseburger|hamburger)\b/.test(t)) return "burger";
@@ -166,7 +172,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   const fried =
     (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn)\b/.test(head) ||
       /\b(fried|crispy|breaded|battered|hand-breaded) (chicken|fish|shrimp|cod|haddock|tenders?|cutlet)|\b(chopped )?(tenders|nuggets)\b/.test(t)) &&
-    !/\bgrilled\b/.test(head);
+    !/\bgrilled\b/.test(head) &&
+    // "Fried rice" fries the rice, not the meat in it.
+    !/\bfried rice\b/.test(head.replace(/\b(crispy|breaded|battered)\b.*$/, ""));
   const parts: Component[] = [];
   let statedPortion: string | null = null;
 
@@ -195,6 +203,8 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     // Cafe flatbreads are small and vary widely (Smoothie King's chicken flatbreads publish 15-20 g).
     if (/\bflatbread\b/.test(head)) [lo, hi] = [40, 95];
     if (form === "sushi") [lo, hi] = [40, 75];
+    // Noodle and fried-rice dishes mix a smaller share of meat through the starch (DEC-055).
+    if (form === "noodles" || form === "friedrice") [lo, hi] = rule.id === "shrimp" ? [60, 110] : [70, 130];
     if (form === "calzone") [lo, hi] = [70, 150];
     // An omelette's filling is a handful, not a plate portion.
     if (form === "omelet") [lo, hi] = [50, 110];
@@ -285,6 +295,19 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     case "pasta":
       parts.push(c("pasta", 200, 320, "pasta"));
       break;
+    case "noodles": {
+      // Takeout noodle dishes: a large noodle portion, cooking oil, and a sweet, salty sauce.
+      const rice = RICE_NOODLE.test(t);
+      const soup = /\b(pho|ramen|udon|laksa|noodle soup)\b/.test(t);
+      parts.push(c(rice ? "rice-noodles" : "egg-noodles", soup ? 180 : 240, soup ? 260 : 360, rice ? "rice noodles" : "egg/wheat noodles"));
+      if (!soup) parts.push(c("oil", 12, 30, "cooking oil"), c("stir-fry-sauce", 40, 90, "sauce"));
+      if (/\bpad thai\b/.test(t)) parts.push(c("egg", 30, 55, "egg"), c("peanuts", 8, 20, "peanuts"));
+      if (/\b(see ew|se ew)\b/.test(t)) parts.push(c("egg", 30, 55, "egg"));
+      break;
+    }
+    case "friedrice":
+      parts.push(c("rice", 280, 420, "fried rice"), c("oil", 12, 30, "cooking oil"), c("egg", 25, 55, "egg"));
+      break;
     case "pizza": {
       const slices = countOf(t, /slices?\b/) ?? 1;
       parts.push(c("pizza-cheese", slices * 100, slices * 130, `${slices} slice${slices > 1 ? "s" : ""}`));
@@ -320,7 +343,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     [/\b(waffle)\b/, "waffle", 75, 100, "waffle"],
   ];
   for (const [re, id, lo, hi, why] of sides) {
-    if (form === "pasta" && id === "rice") continue;
+    if ((form === "pasta" || form === "noodles" || form === "friedrice") && id === "rice") continue;
     if (named(t, re) && !parts.some((p) => p.id === id)) parts.push(c(id, lo, hi, why));
   }
   const extras: [RegExp, string, number, number, string][] = [
@@ -341,14 +364,14 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     if (id === "egg" && eggCount != null) continue;
     if (named(t, re)) parts.push(c(id, lo, hi, why));
   }
-  const hasBase = parts.some((p) => ["fries", "rice", "potato", "pasta", "mac-cheese"].includes(p.id));
+  const hasBase = parts.some((p) => ["fries", "rice", "potato", "pasta", "mac-cheese", "egg-noodles", "rice-noodles"].includes(p.id));
   if (form === "plate" && !hasBase && !parts.some((p) => p.id === "broccoli"))
     parts.push(c("rice", 0, 250, "side not stated"));
   // A bowl sits on a base (rice unless greens are named).
   if (form === "bowl" && !hasBase && !/\b(greens|lettuce|salad|cauliflower|zoodles)\b/.test(t))
     parts.push(c("rice", 150, 250, "base not stated (rice assumed)"));
   // Stir-fries and teriyaki carry a sweet, salty sauce and cooking oil the menu rarely lists.
-  if (/\b(teriyaki|general tso|sesame|orange chicken|szechuan|kung pao|hunan|garlic sauce|brown sauce|lo mein|chow mein|fried rice|delight|sweet (and|&) sour|stir[- ]fry|hibachi)\b/.test(t))
+  if (form !== "noodles" && form !== "friedrice" && /\b(teriyaki|general tso|sesame|orange chicken|szechuan|kung pao|hunan|garlic sauce|brown sauce|delight|sweet (and|&) sour|stir[- ]fry|hibachi)\b/.test(t))
     parts.push(c("stir-fry-sauce", 30, 80, "sauce"), c("oil", 8, 20, "cooking oil"));
   if (fried && rule && !rule.fried) parts.push(c("oil", 5, 15, "frying"));
 
