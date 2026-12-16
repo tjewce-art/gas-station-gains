@@ -1,0 +1,44 @@
+{
+ "mcdonalds": {
+  "file": "/logos/mcdonalds.png",
+  "commonsTitle": "File:McDonald's logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:McDonald%27s_logo.svg",
+  "licence": "Public domain",
+  "author": "McDonald's"
+ },
+ "sheetz": {
+  "file": "/logos/sheetz.svg",
+  "commonsTitle": "File:Sheetz logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Sheetz_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "wendys": {
+  "file": "/logos/wendys.svg",
+  "commonsTitle": "File:Wendy's logo 2012.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Wendy's_logo_2012.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "seven": {
+  "file": "/logos/seven.svg",
+  "commonsTitle": "File:7-eleven logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:7-eleven_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "subway": {
+  "file": "/logos/subway.svg",
+  "commonsTitle": "File:Subway 2016 logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Subway_2016_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "jersey-mikes": {
+  "file": "/logos/jersey-mikes.svg",
+  "commonsTitle": "File:Jersey Mike's logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Jersey_Mike's_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ }
+}
