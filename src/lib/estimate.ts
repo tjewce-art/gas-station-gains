@@ -213,15 +213,41 @@ function namedDish(head: string, t: string, form: Form, rule: ProteinRule | unde
   return null;
 }
 
+/**
+ * A whole pie named by size, in regular-slice equivalents (a NY slice is about 1/8 of an 18" pie):
+ * personal 2, small 4, medium 6, large 8, extra-large or family 10. Null for a slice or no size.
+ */
+export function pieSlices(t: string): number | null {
+  if (!/\bpizza|\bpie\b/.test(t) || /\bslices?\b/.test(t)) return null;
+  if (/\b(personal|individual|mini)\b/.test(t)) return 2;
+  if (/\b(x-?large|extra[- ]large|xl|family|party|sheet)\b/.test(t)) return 10;
+  if (/\blarge\b/.test(t)) return 8;
+  if (/\bmedium\b/.test(t)) return 6;
+  if (/\bsmall\b/.test(t)) return 4;
+  if (/\b(whole|full) (pizza|pie)\b|\bpie\b/.test(t)) return 8;
+  return null;
+}
+
 export function estimateMeal(title: string, description = ""): MealEstimate | null {
   const name = title.trim();
   if (!name || isDrink(name)) return null;
   const t = `${name} ${description}`.toLowerCase().replace(/[®™*†]/g, "");
   const head = name.toLowerCase();
   // Not a meal: desserts, sides alone, soups (combos keep their estimate), kids' menus, catering.
-  if (!/\bpot pie\b/.test(head) && /\b(cake|cookie|brownie|pie|pudding|sundae|ice cream|gelato|cannoli|donut|doughnut|muffin|cupcake|cheesecake|churro)\b/.test(head)) return null;
+  if (!/\b(pot|pizza) pie\b/.test(head) && /\b(cake|cookie|brownie|pie|pudding|sundae|ice cream|gelato|cannoli|donut|doughnut|muffin|cupcake|cheesecake|churro)\b/.test(head)) return null;
   if (/\b(soup|bisque|chowder|broth)\b/.test(head) && !/\b(sandwich|wrap|combo|half|pho|ramen|platter)\b/.test(head)) return null;
   if (/^(side|small|extra|add)\b|\b(side of|a la carte side|dipping sauce|dressing|sauce)$/.test(head)) return null;
+  // A breakfast sandwich that names no filling is egg and cheese at almost every counter
+  // ("Sourdough Breakfast Sandwich"): estimated that way, never above limited confidence (DEC-064).
+  if (
+    /\bbreakfast (sandwich|sando|wrap|burrito|biscuit|croissant|bagel|melt|roll)\b/.test(head) &&
+    !/\b(eggs?|bacon|sausage|ham|turkey|chicken|steak|pork|beef|tofu|veggie|vegan|plant)\b/.test(t)
+  ) {
+    const assumed = estimateMeal(`${name} with egg and cheese`, description);
+    return assumed
+      ? { ...assumed, confidence: "limited", basis: `egg and cheese assumed (filling not named); ${assumed.basis}` }
+      : null;
+  }
   // Appetizers and children's portions are not an adult meal (regression RM-EST-07).
   if (/\b(egg ?rolls?|spring rolls?|dumplings?|wontons?|potstickers?|gyoza|mushroom caps|stuffed mushrooms?|mozzarella sticks|poppers|appetizers?|sampler|shrimp toast|crab rangoon|rangoon)\b/.test(head)) return null;
   // Soups named without the word "soup" (regression RM-EST-08).
@@ -257,7 +283,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   const rule = PROTEINS.find((r) => r.test.test(head)) ?? PROTEINS.find((r) => named(t, r.test));
   const eggCount = breakfast && /\begg/.test(head) ? (countOf(t, /eggs?\b/) ?? 1.5) : breakfast ? null : countOf(t, /eggs?\b/) ?? (/\b(omelet|omelette|frittata|scramble)\b/.test(t) ? 3 : /\begg\b/.test(head) ? 2 : null);
   const named_ = namedDish(head, t, form, rule);
-  if (!named_ && !rule && eggCount == null && form !== "pizza" && !/\b(cheese|beans|lentils?)\b/.test(t)) return null;
+  if (!named_ && !rule && eggCount == null && form !== "pizza" && !/\b(cheese|beans|lentils?|avocado toast)\b/.test(t)) return null;
   if (named_) parts.push(...named_.parts);
 
   if (rule && !named_) {
@@ -289,7 +315,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     if (form === "omelet") [lo, hi] = [50, 110];
     // A pizza topping per slice is small; a whole pie of unknown size is left vague below.
     if (form === "pizza") {
-      const slices = countOf(t, /slices?\b/) ?? 1;
+      const slices = countOf(t, /slices?\b/) ?? pieSlices(t) ?? 1;
       [lo, hi] = [slices * 15, slices * 35];
     }
     // A hero holds more filling than a sandwich on bread.
@@ -388,8 +414,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
       parts.push(c("rice", 280, 420, "fried rice"), c("oil", 12, 30, "cooking oil"), c("egg", 25, 55, "egg"));
       break;
     case "pizza": {
-      const slices = countOf(t, /slices?\b/) ?? 1;
-      parts.push(c("pizza-cheese", slices * 100, slices * 130, `${slices} slice${slices > 1 ? "s" : ""}`));
+      const pie = countOf(t, /slices?\b/) == null ? pieSlices(t) : null;
+      const slices = countOf(t, /slices?\b/) ?? pie ?? 1;
+      parts.push(c("pizza-cheese", slices * 100, slices * 130, pie ? `whole pie, about ${slices} regular slices` : `${slices} slice${slices > 1 ? "s" : ""}`));
       break;
     }
     case "curry": {
@@ -491,7 +518,8 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   const mid = total((p) => p.grams);
   const low = total((p) => p.low);
   const high = total((p) => p.high);
-  if (!(mid.p > 0) || mid.kcal < 80 || mid.kcal > 2200) return null;
+  // A whole pie named by size is a real 2,000+ calorie order, not an implausible reading.
+  if (!(mid.p > 0) || mid.kcal < 80 || mid.kcal > (pieSlices(t) ? 4000 : 2200)) return null;
   // Uncertainty of the dish itself: sides counted only in the high end do not widen it.
   const core = total((p) => (p.low > 0 ? p.high : 0));
   const spread = core.p / Math.max(low.p, 1);
@@ -501,7 +529,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   // A name that names no protein and no dish ("#6 Combo", "C 2. Triple Delight") is vague, even
   // when its description lists ingredients.
   const vagueName = !named_ && !PROTEINS.some((r) => r.test.test(head)) && !/\begg/.test(head) && ["unknown", "plate"].includes(formOf(head));
-  const wholePie = form === "pizza" && countOf(t, /slices?\b/) == null && !/\b(slice|personal|individual)\b/.test(t);
+  const wholePie = form === "pizza" && countOf(t, /slices?\b/) == null && !/\b(slice|personal|individual)\b/.test(t) && pieSlices(t) == null;
   const confidence: MealEstimate["confidence"] =
     (named_ ? !named_.dish.portionVaries : (rule || eggCount != null)) && (named_ || ((rule || eggCount != null) && (form !== "unknown" || statedPortion))) && spread <= 1.9 && !wholePie && !unstatedCombo && !vagueName ? "estimated" : "limited";
   const basis = parts

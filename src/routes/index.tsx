@@ -11,6 +11,7 @@ import { FUEL_GOALS, goalMatch, meetsGoals, rankPlacesByGoal, type GoalId } from
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { tidyMenu } from "@/lib/menu-tidy";
 import { coolerIcon, placeIcon } from "@/lib/place-icon";
+import { placeType, typicalLabel, typicalMenu } from "@/lib/typical-menu";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
@@ -807,6 +808,15 @@ function Home() {
               <CoolerCombos lane={near.lane === "quick" ? "quick" : "lunch"} profile={profile} />
             </div>
           ) : null}
+          {!sellsPackagedFood(near) && !near.chainSlug ? (
+            <div className="mt-5">
+              <TypicalMenu
+                place={near}
+                lane={near.lane === "quick" ? "quick" : "lunch"}
+                profile={profile}
+              />
+            </div>
+          ) : null}
           {near.mapsUrl ? (
             <a
               className="mt-4 inline-flex min-h-11 items-center font-semibold text-accent"
@@ -1064,8 +1074,14 @@ function placeStatus(
   if (sellsPackagedFood(place)) return `Cooler combos, up to ${bestCoolerProtein(lane)} g protein`;
   if (place.foodService === "none") return "Fuel stop, no food service listed";
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
+  // No menu of its own: a typical menu for its type, clearly not confirmed (DEC-064).
+  const type = place.chainSlug ? null : placeType(place.name, place.board, place.kinds);
+  if (empty && type) return `No menu found · typical ${type.label} menu shown`;
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
-  if (!place.chainSlug && !place.website) return "No website listed, so no menu to read yet";
+  if (!place.chainSlug && !place.website)
+    return type
+      ? `No website · typical ${type.label} menu shown`
+      : "No website listed, so no menu to read yet";
   return "Not checked yet. Tap to check the menu";
 }
 
@@ -1960,6 +1976,64 @@ function CoolerCombos({
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+/**
+ * What places of this type almost always serve, estimated from USDA data, for a place whose own
+ * menu GSG could not read (DEC-064). Labelled every time; never counted, ranked or merged.
+ */
+function TypicalMenu({
+  place,
+  lane,
+  profile,
+}: {
+  place: NearbyPlace;
+  lane: "quick" | "lunch";
+  profile: { minProtein: number | null; maxCalories: number | null };
+}) {
+  const type = placeType(place.name, place.board, place.kinds);
+  if (!type) return null;
+  const dishes = typicalMenu(type, lane, profile);
+  if (!dishes.length) return null;
+  const icon = placeIcon(place.name, place.board, place.kinds);
+  return (
+    <section className="rounded-3xl bg-surface p-4 ring-1 ring-line" data-testid="typical-menu">
+      <h3 className="font-display text-2xl font-bold tracking-wide text-protein uppercase italic">
+        Typical menu
+      </h3>
+      <p className="mt-1 rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-fg ring-1 ring-line">
+        {typicalLabel(type)}. Ask before you order. Estimated from USDA data, low-protein end shown.
+      </p>
+      <ul className="mt-3 flex flex-col gap-2">
+        {dishes.map((dish) => (
+          <li
+            key={dish.name}
+            className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2 ring-1 ring-line"
+            data-testid="typical-dish"
+          >
+            <span
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-2xl ring-1 ring-line"
+              aria-hidden
+            >
+              {icon}
+            </span>
+            <span className="min-w-0 flex-1 text-sm leading-snug font-semibold text-fg">
+              {dish.name}
+              <span className="block text-xs font-normal text-muted tabular-nums">
+                {dish.cal} cal · {dish.c}g carb · {dish.f}g fat
+              </span>
+            </span>
+            <span className="shrink-0 text-right tabular-nums">
+              <span className="block text-sm font-bold text-protein">
+                {dish.lowP}–{dish.highP}g
+              </span>
+              <RatioBadge ratio={dish.ratio} size="sm" />
+            </span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
