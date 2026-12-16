@@ -1585,8 +1585,9 @@ function PlaceView({
     changedAt.current = null;
     window.requestAnimationFrame(() => mark("filter_ms", performance.now() - at));
   }, [shown]);
+  // Convenience stores get Cooler combos instead (DEC-054).
   const combos =
-    lane === "quick"
+    lane === "quick" && !packaged
       ? fuelCombos(
           orders.filter((order) => order.intent === intent),
           profile,
