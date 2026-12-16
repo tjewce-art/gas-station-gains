@@ -109,6 +109,9 @@ export function placeMatch(orders: Order[], goals: GoalId[], lane: "lunch" | "qu
   return quality * 0.65 + breadth * 0.2 + performance * 0.15;
 }
 
+/** Least goal match (0-100) for a place to be listed under a goal: about 49 g carbs or less, 24 g fat or less, 4 g fiber, 1:13 ratio, 570 cal. */
+export const GOAL_FLOOR = 35;
+
 /**
  * The near-me list for one goal (DEC-059). "Best overall" keeps the standard place ranking. Any
  * other goal judges each place by its best qualifying meal for that goal, shows that meal, and
@@ -141,7 +144,9 @@ export function rankPlacesByGoal<T extends { id: string; miles: number }>(
     goal === "overall"
       ? topPlaces(rows)
       : rows
-          .filter((row) => row.rank.qualifying > 0)
+          // A place makes the goal's list only if its best meal is actually good at the goal
+          // (a 51 g carb bagel is not "low carb"; DEC-060).
+          .filter((row) => row.rank.qualifying > 0 && row.score >= GOAL_FLOOR)
           .sort((a, b) => b.score - a.score || b.rank.qualifying - a.rank.qualifying || a.miles - b.miles)
           .slice(0, TOP_PLACES)
           .sort((a, b) => a.miles - b.miles);

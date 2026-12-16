@@ -46,6 +46,10 @@ test("RM-GOAL-01 a goal re-ranks the place list and picks that goal's best meal"
   // A minimum-protein limit drops places with no qualifying meal.
   const strict = rankPlacesByGoal(places, menus, "lunch", "protein", { minProtein: 60, maxCalories: null });
   assert.deepEqual(strict.top.map((row) => row.place.id), ["b"]);
+  // A place whose best meal is poor at the goal is not listed under it (DEC-060).
+  const bagel = full("Steak egg and cheese bagel", 620, 41, 52);
+  const carbOnly = rankPlacesByGoal([{ id: "m", miles: 1 }], { m: [bagel] }, "lunch", "carb");
+  assert.equal(carbOnly.top.length, 0);
   // The meal shown for a place is its best for the goal.
   const both = rankPlacesByGoal([{ id: "x", miles: 1 }], { x: [lean, huge] }, "lunch", "protein");
   assert.equal(both.top[0].rank.best?.title, "Triple steak burrito bowl");
