@@ -379,7 +379,7 @@ export const catalog = {
   },
   {
    "id": "fdc-2737256",
-   "name": ":ratio protein yogurt cup",
+   "name": "Ratio-brand protein yogurt cup",
    "kind": "yogurt",
    "serving": "1 container (150.0 GRM)",
    "cal": 170,

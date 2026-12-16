@@ -10,6 +10,7 @@ import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, rankPlacesByGoal, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
 import { tidyMenu } from "@/lib/menu-tidy";
+import { coolerIcon, placeIcon } from "@/lib/place-icon";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
@@ -1140,6 +1141,7 @@ function NearList({
                 shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                 logo={logoFor(row.place.name) != null}
                 mark={false}
+                icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
                 tags={["Fits"]}
                 onClick={() => onPick(row.place.id)}
               />
@@ -1176,6 +1178,7 @@ function NearList({
                     shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
                     logo={logoFor(row.place.name) != null}
                     mark={false}
+                    icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
                     tags={
                       searching && !(menus[row.place.id]?.orders.length ?? 0) ? ["Searching"] : []
                     }
@@ -1436,6 +1439,7 @@ function PickRow({
   mark,
   tags,
   sub,
+  icon,
   onClick,
 }: {
   title: string;
@@ -1445,6 +1449,7 @@ function PickRow({
   logo: boolean;
   mark: boolean;
   tags?: string[];
+  icon?: string;
   onClick: () => void;
 }) {
   return (
@@ -1460,8 +1465,11 @@ function PickRow({
           className="size-11 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-line"
         />
       ) : (
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-base font-bold text-accent">
-          {title.trim().charAt(0).toUpperCase()}
+        <span
+          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl ring-1 ring-accent/30"
+          aria-hidden
+        >
+          {icon ?? title.trim().charAt(0).toUpperCase()}
         </span>
       )}
       <span className="min-w-0 flex-1">
@@ -1900,43 +1908,58 @@ function CoolerCombos({
         <span className="text-xs font-semibold text-muted">{combos.length} combos</span>
       </div>
       <p className="mt-2 text-xs text-muted">{COOLER_NOTE}</p>
-      <ul className="mt-3 flex flex-col gap-3">
-        {combos.map((combo) => {
+      {/* Each combo is its own clearly separated card (owner 2026-12-16: "I can't even tell
+          that they're different combos"; DEC-062). */}
+      <ol className="mt-3 flex flex-col gap-4">
+        {combos.map((combo, index) => {
           const ratio = Math.round(combo.calories / Math.max(combo.protein, 1));
           const carbs = combo.items.reduce((total, item) => total + item.c, 0);
           const fat = combo.items.reduce((total, item) => total + item.f, 0);
           return (
             <li
               key={combo.items.map((i) => i.id).join("|")}
-              className="rounded-2xl bg-surface-2 p-3 ring-1 ring-line"
+              className="overflow-hidden rounded-2xl bg-surface-2 ring-2 ring-accent/60"
               data-testid="cooler-combo"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-display text-3xl leading-none font-extrabold text-protein tabular-nums">
-                    {combo.protein}
-                    <span className="text-base">g protein</span>
-                  </p>
-                  <p className="mt-1 text-xs font-semibold text-muted tabular-nums">
-                    {combo.calories} cal · {carbs}g carb · {fat}g fat
-                  </p>
-                </div>
-                <RatioBadge ratio={ratio} size="sm" />
+              <div className="flex items-center justify-between gap-2 bg-accent px-3 py-2 text-accent-ink">
+                <p className="font-display text-xl leading-none font-extrabold tracking-wide uppercase italic">
+                  Combo {index + 1}
+                  <span className="ml-2 text-lg not-italic" aria-hidden>
+                    {combo.items.map((item) => coolerIcon(item.name)).join(" + ")}
+                  </span>
+                </p>
+                <p className="font-display text-2xl leading-none font-extrabold tabular-nums">
+                  {combo.protein}
+                  <span className="text-sm">g protein</span>
+                </p>
               </div>
-              <ul className="mt-2 divide-y divide-line border-t border-line text-sm">
+              <ul className="flex flex-col gap-2 px-3 pt-3">
                 {combo.items.map((item) => (
-                  <li key={item.id} className="flex items-baseline justify-between gap-2 py-1.5">
-                    <span className="min-w-0 text-fg">{item.name}</span>
-                    <span className="shrink-0 text-xs text-muted tabular-nums">
-                      <span className="font-semibold text-protein">{item.p}g</span> · {item.cal} cal
+                  <li key={item.id} className="flex items-center gap-3">
+                    <span
+                      className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-2xl ring-1 ring-line"
+                      aria-hidden
+                    >
+                      {coolerIcon(item.name)}
+                    </span>
+                    <span className="min-w-0 flex-1 text-sm leading-snug font-semibold text-fg">{item.name}</span>
+                    <span className="shrink-0 text-right text-xs text-muted tabular-nums">
+                      <span className="block text-sm font-bold text-protein">{item.p}g</span>
+                      {item.cal} cal
                     </span>
                   </li>
                 ))}
               </ul>
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-line px-3 py-2">
+                <p className="text-xs font-semibold text-muted tabular-nums">
+                  Total: {combo.calories} cal · {carbs}g carb · {fat}g fat
+                </p>
+                <RatioBadge ratio={ratio} size="sm" />
+              </div>
             </li>
           );
         })}
-      </ul>
+      </ol>
     </section>
   );
 }
