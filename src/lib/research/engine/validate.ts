@@ -180,6 +180,9 @@ export function descriptionLikeName(name: string) {
 }
 
 export function servableName(name: string, published: boolean) {
+  // An ingredient statement read as a name ("Water, White Chicken Meat, Carrots, Noodles (Semolina"):
+  // three or more commas, or a bracket left open, is never a dish name (DEC-053).
+  if ((name.match(/,/g) ?? []).length >= 3 || /\([^)]*$/.test(name)) return false;
   if (!published && descriptionLikeName(name)) return false;
   // A chart's check-mark column read into the name ("X Philly Cheesesteak").
   if (/^[xX✓•]\s+[A-Z]/.test(name)) return false;

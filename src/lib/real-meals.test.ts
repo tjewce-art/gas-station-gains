@@ -395,3 +395,11 @@ test("RM-EST-16 published calories without protein: calories kept, protein estim
   const unknownCal = withNutrition({ ...item("Food Page Hero", 0), lines: [{ name: "Food Page Hero", cal: 0, p: 0, c: 0, f: 0, fiber: 0, basis: "estimate", unknown: ["cal", "p", "c", "f", "fiber"] }] } as Order);
   assert.notEqual(unknownCal.nutritionLabel, "Estimated nutrition");
 });
+
+test("RM-NAME-04 an ingredient statement is not a dish name (DEC-053)", async () => {
+  const { servableName } = await import("./research/engine/validate.ts");
+  assert.equal(servableName("Water, White Chicken Meat, Carrots, Noodles (Semolina", true), false);
+  assert.equal(servableName("Enriched Flour (Wheat Flour", false), false);
+  assert.equal(servableName("Sausage, Egg and Queso Burrito", false), true);
+  assert.equal(servableName("Chicken Bacon Ranch (Footlong)", false), true);
+});
