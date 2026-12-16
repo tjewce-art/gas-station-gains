@@ -799,14 +799,18 @@ test("a price fused onto an item name is rejected (Cycle 3A)", () => {
     assert.equal(plausibleName(name), true, name);
 });
 
-test("TST-ENG-22 nutrition documents named in scripts and escaped data are found; other sites are not (DEC-052)", () => {
+test("TST-ENG-22 nutrition documents named in scripts and escaped data are found; other sites only for nutrition PDFs (DEC-052, DEC-063)", () => {
   const html = `<html><script>window.__C={"guide":"https:\\/\\/www.burgers.com\\/assets\\/Nutrition-Guide.pdf","x":"\\u002Fnutrition\\u002Fwhopper"}</script>
-    <div data-src="/files/allergen-info.pdf"></div><script>var a="https://cdn.other.com/nutrition.pdf";var b="/careers/nutrition-jobs"</script></html>`;
+    <div data-src="/files/allergen-info.pdf"></div><script>var a="https://cdn.other.com/nutrition.pdf";var b="/careers/nutrition-jobs";var c="https://cdn.other.com/coupons.pdf";var d="https://cdn.other.com/nutrition-page"</script></html>`;
   const found = documentCandidates(html, "https://www.burgers.com/");
   const urls = found.map((c) => c.url).sort();
+  // DEC-063: a nutrition PDF on a content host, named on the official page, is followed (Dunkin's
+  // guide lives on assets.ctfassets.net); other off-site files and pages are not.
   assert.deepEqual(urls, [
+    "https://cdn.other.com/nutrition.pdf",
     "https://www.burgers.com/assets/Nutrition-Guide.pdf",
     "https://www.burgers.com/files/allergen-info.pdf",
     "https://www.burgers.com/nutrition/whopper",
   ]);
+  assert.equal(found.find((c) => c.url.startsWith("https://cdn.other.com"))?.from, "document");
 });

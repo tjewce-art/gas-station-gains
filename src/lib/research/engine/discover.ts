@@ -12,7 +12,8 @@ export type Candidate = {
   url: string;
   kind: SourceKind;
   score: number;
-  from: "intel" | "link" | "sitemap" | "fallback" | "home";
+  /** "document": a nutrition PDF the site links to on another host (its CDN; DEC-063). */
+  from: "intel" | "link" | "sitemap" | "fallback" | "home" | "document";
   text?: string;
 };
 
@@ -146,12 +147,28 @@ export function documentCandidates(text: string, pageUrl: string): Candidate[] {
     const raw = m[0];
     if (!/\.pdf(\?|$)|nutrition|allergen|calorie/i.test(raw)) continue;
     const url = absolute(raw, pageUrl);
-    if (!url || out.has(url) || !sameSite(url, pageUrl)) continue;
+    if (!url || out.has(url)) continue;
+    if (!sameSite(url, pageUrl)) {
+      if (linkedNutritionDocument(url)) out.set(url, { url, kind: "pdf", score: 0.9, from: "document" });
+      continue;
+    }
     const c = classify(url);
     if (c && (c.kind === "pdf" || c.kind === "nutrition"))
       out.set(url, { url, kind: c.kind, score: c.score - 0.05, from: "link" });
   }
   return [...out.values()].slice(0, 20);
+}
+
+/** A nutrition, allergen or calorie PDF on another host (only ever followed from an official page). */
+export function linkedNutritionDocument(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return false;
+    const file = decodeURIComponent(u.pathname).toLowerCase();
+    return /\.pdf$/.test(file) && /nutrition|nutritional|allergen|calorie/.test(file.split("/").pop() ?? "");
+  } catch {
+    return false;
+  }
 }
 
 /** `Sitemap:` lines from robots.txt. */
@@ -171,6 +188,8 @@ export function sitemapLocs(xml: string): { urls: string[]; sitemaps: string[] }
   return isIndex ? { urls: [], sitemaps: locs } : { urls: locs, sitemaps: [] };
 }
 
+const ITEM_LEAF = /(sandwich|burger|egg|chicken|wrap|bowl|burrito|taco|sub|melt|biscuit|bagel|steak|turkey|ham|bacon|sausage|salad|pizza)/i;
+
 /** Candidates from sitemap URLs (menu, nutrition and PDF entries only; capped). */
 export function sitemapCandidates(urls: string[], site: string): Candidate[] {
   const out: Candidate[] = [];
@@ -182,7 +201,18 @@ export function sitemapCandidates(urls: string[], site: string): Candidate[] {
   }
   // Prefer short menu roots over thousands of item pages.
   out.sort((a, b) => b.score - a.score || a.url.length - b.url.length);
-  return rankCandidates(out, new Map(), 25);
+  const ranked = rankCandidates(out, new Map(), 25);
+  // Plus two food item pages: chains put per-item nutrition and the link to their nutrition guide
+  // on item pages (Dunkin', DEC-063), which category pages do not carry.
+  const depth = (u: string) => new URL(u).pathname.split("/").filter(Boolean).length;
+  const menuPages = out.filter((c) => c.kind === "menu");
+  const deepest = Math.max(0, ...menuPages.map((c) => depth(c.url)));
+  const leaves = menuPages
+    .filter((c) => deepest >= 3 && depth(c.url) === deepest)
+    .filter((c) => ITEM_LEAF.test(new URL(c.url).pathname.split("/").filter(Boolean).pop() ?? ""))
+    .slice(0, 2)
+    .map((c) => ({ ...c, score: 0.82 }));
+  return [...leaves, ...ranked.filter((c) => !leaves.some((l) => l.url === c.url))];
 }
 
 /** Last-resort guesses, scored below anything the site itself points to. */

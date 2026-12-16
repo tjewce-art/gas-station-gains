@@ -8,11 +8,14 @@
  * every page → validation → nutrition merged by item name. Robots.txt and bot
  * checks are obeyed; nothing is bypassed and nothing is invented.
  */
+import { layoutNutritionRows } from "./pdf-layout.ts";
 import { extractDishes, FOOD, pageText } from "../../menu-extract.ts";
+import { isDrink } from "../../classify.ts";
 import { pathAllowed, robotsRules } from "../../robots.ts";
 import {
   type Candidate,
   documentCandidates,
+  linkedNutritionDocument,
   fallbackCandidates,
   linkCandidates,
   rankCandidates,
@@ -99,6 +102,8 @@ export type SiteResearch = {
   };
   items: EngineItem[];
   menuSources: string[];
+  /** Nutrition documents on another host, each named on one of the site's own pages (DEC-063). */
+  linkedDocuments?: string[];
   nutritionSources: string[];
   bestMethod: ExtractMethod | null;
   failure: Failure;
@@ -137,9 +142,12 @@ export function extractPage(
   const isPdf = /pdf/i.test(contentType) || /\.pdf(\?|$)/i.test(url) || text.startsWith("%PDF");
   if (isPdf) {
     const lines = pdfLines(text);
-    // A nutrition table (published values) first; otherwise an ordinary menu's dish rows.
+    // A nutrition table (published values) first, read line by line or, for designed tables
+    // (sideways headings, wrapped names), by position (DEC-063); otherwise a menu's dish rows.
     const table = nutritionRows(lines);
-    const rows = table.length >= 3 ? table : menuRows(lines);
+    const layout = table.length >= 20 ? [] : layoutNutritionRows(text);
+    const best = layout.length > table.length ? layout : table;
+    const rows = best.length >= 3 ? best : menuRows(lines);
     methods.pdf = rows.length;
     return { items: rows, methods, shape: { pdfLines: lines.length, sample: lines.slice(0, 12) } };
   }
@@ -408,6 +416,7 @@ export async function researchSite(
   /** Pages on which a name appeared only as a link to its own page. */
   const linkPages = new Map<string, number>();
   const menuSources = new Set<string>();
+  const linkedDocuments = new Set<string>();
   const nutritionSources = new Set<string>();
   const nutritionByName = new Map<string, EngineItem>();
   let sawEmbedded = false;
@@ -435,7 +444,8 @@ export async function researchSite(
   };
 
   const consider = (cand: Candidate, fetched: NonNullable<Fetched>, attempt: Attempt) => {
-    if (!sameSite(fetched.url, origin)) {
+    // A linked nutrition document may live on another host (DEC-063); everything else must stay on the site.
+    if (!sameSite(fetched.url, origin) && !(cand.from === "document" && linkedNutritionDocument(fetched.url))) {
       attempt.outcome = "off_site";
       attempt.reason = `redirected to ${new URL(fetched.url).hostname}`;
       return;
@@ -489,6 +499,7 @@ export async function researchSite(
           : item,
       );
       menuSources.add(fetched.url);
+      if (cand.from === "document") linkedDocuments.add(fetched.url);
     }
     if (options.keepText && kept.length < 6)
       kept.push({ url: fetched.url, text: fetched.text.slice(0, 400_000) });
@@ -520,10 +531,15 @@ export async function researchSite(
     attempts.push(attempt);
   }
 
-  const enough = () =>
-    collected.size >= 12 &&
-    [...collected.values()].filter((i) => i.nutrition || nutritionByName.has(key(i.name))).length >=
-      6;
+  // Enough means enough food: a page of coffees with calories (Dunkin's first sitemap hit) is not a
+  // menu to stop at (DEC-063).
+  const enough = () => {
+    const food = [...collected.values()].filter((i) => !isDrink(i.name) && FOOD.test(i.name));
+    // Calorie-only pages (common on chain sites) leave the search open for the full nutrition guide.
+    const withProtein = (i: EngineItem) =>
+      (i.nutrition?.p ?? null) != null || (nutritionByName.get(key(i.name))?.nutrition?.p ?? null) != null;
+    return food.length >= 12 && food.filter(withProtein).length >= 6;
+  };
   for (;;) {
     while (queue.length && fetches < maxFetches && now() - started < budget && !enough()) {
       queue.sort((a, b) => b.score - a.score);
@@ -639,6 +655,7 @@ export async function researchSite(
     ...(options.keepText ? { pages: kept } : {}),
     items: validated ? items : [],
     menuSources: [...menuSources],
+    linkedDocuments: [...linkedDocuments],
     nutritionSources: [...nutritionSources],
     bestMethod: dominant(items),
     failure,

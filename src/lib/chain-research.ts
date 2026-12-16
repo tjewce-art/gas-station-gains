@@ -309,13 +309,18 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   const research = await researchSite(`https://www.${domains[0]}/`, { fetcher: engineFetcher, intel, keepText: true, now: () => Date.now(), documents: options.documents });
   research.ms = Date.now() - started;
   await recordResearch(scope, research, options.now).catch(() => undefined);
-  const sources = research.menuSources.filter((url) => onOfficialDomain(slug, url));
+  // Official pages, and nutrition documents those pages link to on a content host (DEC-063).
+  const linked = new Set(research.linkedDocuments ?? []);
+  const sources = research.menuSources.filter((url) => onOfficialDomain(slug, url) || linked.has(url));
   if (!research.stages.validated || sources.length === 0) {
     await recordSourceCheck(`chain:${slug}`, research.site, null, "failed", `engine: ${research.failure ?? "no official menu found"}`).catch(() => undefined);
     await retireIfInvalid(slug, options.now);
     return { status: "no_menu_found", research };
   }
-  const { raws, sourceOf } = rawsFromEngine(research);
+  const engine = rawsFromEngine(research);
+  // Items sold only at kosher-certified locations are not part of an ordinary store's menu (DEC-063).
+  const raws = engine.raws.filter((raw) => !/^kosher\b/i.test(raw.name));
+  const sourceOf = engine.sourceOf;
   const listing = new Map((options.listing ?? []).map((o) => [o.title.toLowerCase(), o]));
   const sourceUrl = sources[0];
   const sourceName = new URL(sourceUrl).hostname.replace(/^www\./, "");
