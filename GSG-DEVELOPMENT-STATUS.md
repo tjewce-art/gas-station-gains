@@ -10,7 +10,17 @@ Active document 3 of 4. Updated 2026-12-16.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
-## Latest change (2026-12-16, DEC-058 to DEC-061)
+## Latest change (2026-12-16, DEC-062 to DEC-065)
+
+Owner approved parts 1 to 3 (chain menus, typical menus, estimator gaps) plus logos and food photos.
+
+- DEC-062: food icons for places without a logo; each cooler combo is its own card.
+- DEC-063: Dunkin' solved by general rules (linked nutrition PDF on a content host, item-page sampling, position-based PDF tables, food-with-protein stop rule). Live: 878 official items.
+- Ten-chain live run from this session (some hosts are blocked here, so failures may be the session network: **unverified** for production): 7-Eleven 47 items with nutrition; Speedway 8 items, no nutrition; Sheetz's nutrition page now reads (DEC-064) but it lists drinks only, its food is on the ordering site; Domino's, Popeyes, Pizza Hut and Starbucks build their menus in the browser from private APIs, so a page reader sees no items (needs a browser-based reader or a published guide; open); Wawa's food is on order.wawa.com; Little Caesars did not respond; Jersey Mike's disallows automated readers and GSG respects that.
+- DEC-064: typical menus by place type, labelled "not confirmed for this place" (beta `b137aa5`: 36 places near the West Babylon / Lindenhurst line now show one; Lindy's Deli checked at 390 px, 9 dishes, no overflow). Whole pies and unnamed breakfast sandwiches are estimated.
+- DEC-065: logo and dish-photo libraries from Wikimedia Commons with credits. Downloads are slow because Wikimedia throttles this session's shared address; the fetchers resume where they stopped.
+
+## Earlier change (2026-12-16, DEC-058 to DEC-061)
 
 DEC-061: the owner's logo and its black/orange/cream colours are in the header, icon and theme.
 

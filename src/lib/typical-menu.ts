@@ -13,6 +13,8 @@ export type PlaceType = {
   id: string;
   /** Plural, as in "Typical for diners". */
   label: string;
+  /** Before "menu", as in "typical diner menu". */
+  one: string;
   test: RegExp;
   dishes: string[];
 };
@@ -21,6 +23,7 @@ export type PlaceType = {
 export const PLACE_TYPES: PlaceType[] = [
   {
     id: "bagel",
+    one: "bagel shop",
     label: "bagel shops",
     test: /bagel/,
     dishes: [
@@ -36,6 +39,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "pizzeria",
+    one: "pizzeria",
     label: "pizzerias",
     test: /pizz/,
     dishes: [
@@ -52,6 +56,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "halal",
+    one: "halal",
     label: "halal spots",
     test: /halal|gyro|shawarma|kebab|falafel|middle.?eastern|afghan|turkish|lebanese|mediterranean/,
     dishes: [
@@ -67,6 +72,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "diner",
+    one: "diner",
     label: "diners",
     test: /diner|pancake|breakfast|luncheonette|coffee shop/,
     dishes: [
@@ -84,6 +90,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "deli",
+    one: "deli",
     label: "delis",
     test: /\bdeli\b|delicatessen|sandwich|\bsubs?\b|hero|hoagie|salumeria|bodega/,
     dishes: [
@@ -101,6 +108,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "chinese",
+    one: "Chinese takeout",
     label: "Chinese takeouts",
     test: /chinese|szechuan|sichuan|hunan|cantonese|\bwok\b/,
     dishes: [
@@ -114,6 +122,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "mexican",
+    one: "Mexican",
     label: "Mexican spots",
     test: /mexican|taqueria|tex.?mex|\btacos?\b|burrito/,
     dishes: [
@@ -127,6 +136,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "greek",
+    one: "Greek",
     label: "Greek spots",
     test: /greek|souvlaki/,
     dishes: [
@@ -139,6 +149,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "burger",
+    one: "burger spot",
     label: "burger spots",
     test: /burger/,
     dishes: [
@@ -152,6 +163,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "chicken",
+    one: "chicken spot",
     label: "chicken spots",
     test: /chicken|wings?\b|rotisserie|peruvian/,
     dishes: [
@@ -165,6 +177,7 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "italian",
+    one: "Italian",
     label: "Italian restaurants",
     test: /italian|trattoria|ristorante|pasta/,
     dishes: [
@@ -177,36 +190,42 @@ export const PLACE_TYPES: PlaceType[] = [
   },
   {
     id: "japanese",
+    one: "Japanese",
     label: "Japanese spots",
     test: /japanese|sushi|hibachi|teriyaki|ramen/,
     dishes: ["Chicken Teriyaki", "Salmon Teriyaki", "California Roll"],
   },
   {
     id: "thai",
+    one: "Thai and Vietnamese",
     label: "Thai and Vietnamese spots",
     test: /thai|vietnamese|\bpho\b/,
     dishes: ["Pad Thai with Chicken", "Chicken Pho", "Chicken Fried Rice"],
   },
   {
     id: "indian",
+    one: "Indian",
     label: "Indian restaurants",
     test: /indian|tandoor|biryani|curry|pakistani/,
     dishes: ["Tandoori Chicken", "Chicken Tikka Masala", "Chicken Biryani"],
   },
   {
     id: "bbq",
+    one: "barbecue",
     label: "barbecue spots",
     test: /barbecue|bbq|smokehouse/,
     dishes: ["Brisket Platter", "Pulled Pork Sandwich", "Grilled Chicken Platter"],
   },
   {
     id: "seafood",
+    one: "seafood",
     label: "seafood spots",
     test: /seafood|fish|lobster|clam|crab|oyster/,
     dishes: ["Grilled Salmon", "Fried Shrimp Platter", "Fish and Chips"],
   },
   {
     id: "steakhouse",
+    one: "steakhouse",
     label: "steakhouses",
     test: /steakhouse|chophouse/,
     dishes: ["Sirloin Steak", "Grilled Salmon", "Grilled Chicken Breast"],

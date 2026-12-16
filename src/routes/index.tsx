@@ -1078,11 +1078,11 @@ function placeStatus(
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
   // No menu of its own: a typical menu for its type, clearly not confirmed (DEC-064).
   const type = place.chainSlug ? null : placeType(place.name, place.board, place.kinds);
-  if (empty && type) return `No menu found · typical ${type.label} menu shown`;
+  if (empty && type) return `No menu found · typical ${type.one} menu shown`;
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
   if (!place.chainSlug && !place.website)
     return type
-      ? `No website · typical ${type.label} menu shown`
+      ? `No website · typical ${type.one} menu shown`
       : "No website listed, so no menu to read yet";
   return "Not checked yet. Tap to check the menu";
 }
