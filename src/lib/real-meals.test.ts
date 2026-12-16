@@ -478,6 +478,10 @@ test("RM-EST-19 printed calories below the estimate shrink protein; an unspecifi
   // Wendy's Spicy Chicken Sandwich publishes 500 cal and 28 g protein.
   assert.ok(/breaded/.test(estimateDish("Spicy Chicken Sandwich", "")!.summary));
   assert.ok(/grilled/.test(estimateDish("Grilled Chicken Sandwich", "")!.summary));
+  // Deli rules (owner): a cutlet is breaded; sliced or oven-roasted chicken is a cold cut.
+  assert.ok(/breaded/.test(estimateDish("Chicken Cutlet Hero", "")!.summary));
+  assert.ok(/deli sliced chicken/.test(estimateDish("Sliced Chicken Sandwich", "")!.summary));
+  assert.ok(/deli sliced chicken/.test(estimateDish("Oven Roasted Chicken Breast Sub", "")!.summary));
   // BP, Shell, Valero records often list only pumps, but the stations have a shop.
   assert.equal(sellsPackagedFood({ name: "BP", kinds: ["fuel"], foodService: "none" }), true);
   assert.equal(sellsPackagedFood({ name: "LINDENHURST CITGO", kinds: ["fuel"], foodService: "none" }), true);

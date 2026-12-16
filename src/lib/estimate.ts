@@ -249,7 +249,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   // American counter (Wendy's Spicy Chicken Sandwich publishes 28 g, not a grilled breast's 40+).
   const fried =
     friedNamed ||
-    (/\bchicken\b/.test(head) && /\b(sandwich|sando|slider|biscuit)\b/.test(head) && !/\b(grilled|roasted|roast|blackened|rotisserie|salad|pulled|smoked|baked)\b/.test(t));
+    (/\bchicken\b/.test(head) && /\b(sandwich|sando|slider|biscuit|hero|sub|hoagie|grinder|wrap|roll)\b/.test(head) && !/\b(grilled|roasted|roast|blackened|rotisserie|salad|pulled|smoked|baked|sliced|deli|cold ?cuts?|teriyaki|tikka|shawarma|gyro|souvlaki|caesar)\b/.test(t));
   const parts: Component[] = [];
   let statedPortion: string | null = null;
 
@@ -266,6 +266,8 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
         ? "tuna-salad"
         : rule.id === "chicken-grilled" && /\bchicken salad\b/.test(head) && !/\b(grilled|crispy|fried|caesar|cobb|buffalo)\b/.test(head)
           ? "chicken-salad"
+        : rule.id === "chicken-grilled" && /\b(sliced chicken|deli chicken|chicken cold ?cuts?|oven[- ]roasted chicken|chicken breast (lunch ?meat|cold ?cut))\b/.test(t) && !/\b(grilled|cutlet|crispy|fried|breaded)\b/.test(t)
+          ? "chicken-deli"
         : fried && rule.fried
           ? rule.fried
           : rule.id;
