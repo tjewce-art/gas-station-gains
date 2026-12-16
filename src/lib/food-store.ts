@@ -35,6 +35,7 @@ import { foodServiceOf, type DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
 import { recordMetric } from "./perf";
+import { qualifies } from "./rank";
 import { servedMeals } from "./serve-meals";
 import {
   claim,
@@ -517,6 +518,22 @@ async function honestAnswer(key: string): Promise<MenuAnswer> {
  * The chain's official menu as served at this location (DEC-029, DEC-040), or null when the chain
  * has no menu yet. Reads only; `revalidate` queues the customer-requested store re-check.
  */
+function mealCount(place: DiscoveredPlace, orders: MenuAnswer["orders"]) {
+  const lane = place.lane === "quick" ? "quick" : "lunch";
+  return orders.filter((order) => qualifies(order, lane)).length;
+}
+
+/**
+ * The chain's menu answers for a chain location, unless the location's own saved menu offers more
+ * meals that qualify: a chain menu read from headings or packaged products must not hide a store
+ * menu with real meals (pilot finding, DEC-053).
+ */
+function preferMeals(place: DiscoveredPlace, chain: MenuAnswer, own: MenuResearch | null | undefined) {
+  if (!own?.orders.length) return chain;
+  const ownAnswer = answer(own, false, "done");
+  return mealCount(place, ownAnswer.orders) > mealCount(place, chain.orders) ? ownAnswer : chain;
+}
+
 async function servedChainAnswer(
   place: DiscoveredPlace,
   chainSlug: string,
@@ -588,7 +605,7 @@ export async function peekMenu(place: DiscoveredPlace): Promise<MenuAnswer | nul
   const chainSlug = franchiseKey(place.name);
   if (chainSlug && officialDomains(chainSlug).length > 0) {
     const served = await servedChainAnswer(place, chainSlug, false);
-    if (served) return served;
+    if (served) return preferMeals(place, served, (await savedMenuFor(place, key)).fresh);
   }
   const { fresh } = await savedMenuFor(place, key);
   if (fresh) return answer(fresh, false, "done");
@@ -626,7 +643,7 @@ export async function kickResearch(
     const served = await servedChainAnswer(place, chainSlug, true);
     if (served) {
       recordMetric("menu_chain_served_ms", Date.now() - started, { chain: true });
-      return served;
+      return preferMeals(place, served, (await savedMenuFor(place, key)).fresh);
     }
     // A customer opened a chain store whose official menu was never read: read it now, within
     // the same inline wait as any other place (DEC-052). Queued chain jobs otherwise waited for

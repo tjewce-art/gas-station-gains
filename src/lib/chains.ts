@@ -19,7 +19,9 @@ export type ChainKind = "restaurant" | "convenience";
  * re-checked on the beta (CHN-01).
  */
 const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind }[] = [
-  { slug: "bolla", test: /\bbolla\b/, kind: "convenience" },
+  { slug: "bolla", test: /\bbolla\b/, domains: ["bollamarket.com"], kind: "convenience" },
+  // The listed website friendlys.com sells packaged ice cream; the restaurants' menu is elsewhere.
+  { slug: "friendlys", test: /\bfriendly['’]?s\b/, domains: ["friendlysrestaurants.com"], kind: "restaurant" },
   { slug: "quickchek", test: /quick\s*chek/, domains: ["quickchek.com"], kind: "convenience" },
   {
     slug: "seven",

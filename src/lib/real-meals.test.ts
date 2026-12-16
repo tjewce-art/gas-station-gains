@@ -8,7 +8,7 @@ import { menuRows, pdfLines } from "./research/engine/pdf.ts";
 import { extractPage } from "./research/engine/pipeline.ts";
 import { CHAIN_EXTRAS, directoryPlace, foodServiceOf, withNearestChains, type DiscoveredPlace } from "./discovery.ts";
 import { extractDishes } from "./menu-extract.ts";
-import { estimateDish } from "./nutrition.ts";
+import { estimateDish, withNutrition } from "./nutrition.ts";
 import type { Order } from "./order.ts";
 import { researchPriority } from "./prefetch.ts";
 import { comparePlaces, placeRank, qualifies, TOP_PLACES, topPlaces } from "./rank.ts";
@@ -373,4 +373,25 @@ test("RM-LIST-01 a lane list adds the nearest location of each chain beyond its 
   // A chain already among the nearest places is not added twice; the extras are capped.
   const many = Array.from({ length: 40 }, (_, i) => place(`c${i}`, 2 + i * 0.1, `chain-${i}`));
   assert.equal(withNearestChains(near, [...near, ...many]).length, 24 + CHAIN_EXTRAS);
+});
+
+test("RM-EST-16 published calories without protein: calories kept, protein estimated, rankable; combos not scaled up (DEC-053)", async () => {
+  const { judgedMacros, qualifies } = await import("./rank.ts");
+  const item = (title: string, cal: number): Order =>
+    ({
+      id: title, intent: "hungry", title, minutes: "", price: null,
+      lines: [{ name: title, cal, p: 0, c: 0, f: 0, fiber: 0, basis: "estimate", unknown: ["p", "c", "f", "fiber"] }],
+      nutritionStatus: "unavailable", evidence: "OFFICIAL_CHAIN_APPLICABLE", sourceUrl: "https://www.fiveguys.com/menu/burgers/",
+    }) as Order;
+  const burger = withNutrition(item("Bacon Cheeseburger", 1060));
+  assert.equal(burger.lines[0].cal, 1060, "printed calories are kept");
+  assert.equal(burger.estimate?.highKcal, 1060);
+  assert.ok(burger.estimate?.rankable);
+  assert.equal(judgedMacros(burger)?.cal, 1060);
+  assert.ok(qualifies(burger, "lunch"), "a 1,060-calorie bacon cheeseburger is a lunch");
+  const meal = withNutrition(item("Angus Cheesesteak Meal", 1290));
+  const plain = estimateDish("Angus Cheesesteak Meal", "");
+  assert.equal(meal.estimate?.lowProtein, plain?.lowProtein, "a combo's calories include sides: protein not scaled");
+  const unknownCal = withNutrition({ ...item("Food Page Hero", 0), lines: [{ name: "Food Page Hero", cal: 0, p: 0, c: 0, f: 0, fiber: 0, basis: "estimate", unknown: ["cal", "p", "c", "f", "fiber"] }] } as Order);
+  assert.notEqual(unknownCal.nutritionLabel, "Estimated nutrition");
 });

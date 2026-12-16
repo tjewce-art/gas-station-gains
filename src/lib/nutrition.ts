@@ -96,6 +96,49 @@ export function withNutrition(order: Order): Order {
       lines: [{ ...line, cal: 0, p: 0, c: 0, f: 0, fiber: 0, basis: "estimate", detail: prior, unknown: ["cal", "p", "c", "f", "fiber"] }, ...order.lines.slice(1)],
     };
   }
+  // Calories printed by the source, protein not (US chains must post calories): the printed
+  // calories are kept and only the rest is estimated. A dish printed larger than the estimate's
+  // portion carries proportionally more protein, at most double, never for combo meals whose
+  // calories include sides and a drink. With the calorie side fixed, the cautious protein end
+  // is rankable whatever the estimate's confidence (DEC-053).
+  const printedCal =
+    line.cal > 0 && !(line.unknown ?? []).includes("cal") && (line.unknown ?? []).includes("p")
+      ? line.cal
+      : null;
+  if (printedCal) {
+    const combo = /\b(meal|combo|value meal|platter|box|bundle|family)\b/i.test(order.title);
+    const scale = combo ? 1 : Math.min(2, Math.max(1, printedCal / estimate.highKcal));
+    const low = Math.round(estimate.lowProtein * scale);
+    const high = Math.round(estimate.highProtein * scale);
+    return {
+      ...order,
+      nutritionStatus: "estimated",
+      nutritionLabel: "Estimated nutrition",
+      estimate: {
+        lowProtein: low,
+        highProtein: high,
+        lowKcal: printedCal,
+        highKcal: printedCal,
+        basis: `calories as published; protein estimated from ${estimate.summary}`,
+        statedPortion: estimate.statedPortion,
+        rankable: true,
+      },
+      lines: [
+        {
+          ...line,
+          cal: printedCal,
+          p: Math.round((low + high) / 2),
+          c: estimate.c,
+          f: estimate.f,
+          fiber: estimate.fiber,
+          basis: "estimate",
+          detail: prior,
+          unknown: undefined,
+        },
+        ...order.lines.slice(1),
+      ],
+    };
+  }
   return {
     ...order,
     nutritionStatus: "estimated",
