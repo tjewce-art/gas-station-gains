@@ -10,7 +10,10 @@ Active document 3 of 4. Updated 2026-12-16.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
-## Latest change (2026-12-16, DEC-058 and DEC-059)
+## Latest change (2026-12-16, DEC-058 to DEC-060)
+
+DEC-060: tighter top of screen (modes in one row, goals as a small 4-column grid, one-row location) and repeated dishes removed (menu codes, sizes, identical meat variants merged). Open owner decision: food pictures. Eight representative photos exist in `public/meals/` with undocumented origin; more need a source with recorded rights (owner-supplied, or free-licence stock with the host allowed).
+
 
 Owner feedback: two layers of filters were confusing, the green looked wrong, and the list should change when a goal is picked. Done on the branch: mode presets at the top (Beast, Shred, Cruise, Low-carb), then where you are, the Quick stop / Lunch tabs, one "Rank by" and minimum-protein bar, then the list, which re-ranks by the chosen goal; the restaurant screen uses the same bar. New orange/amber/blue palette with a checkered strip and a new two-colour logo. DEC-058: chicken sandwiches, heroes and wraps are breaded unless grilled or roasted; sliced deli chicken is a cold cut; branded gas stations (BP, Shell, Valero ...) get cooler combos. Still open: Burger King, Popeyes and Qdoba menus are not readable (known chain gap); chain brand logos not started.
 

@@ -9,6 +9,7 @@ import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
 import { FUEL_GOALS, goalMatch, meetsGoals, rankPlacesByGoal, type GoalId } from "@/lib/goals";
 import { mealPhoto, nutritionBadges } from "@/lib/meal-visual";
+import { tidyMenu } from "@/lib/menu-tidy";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
@@ -38,8 +39,9 @@ import {
 
 /** Only meals with servable evidence and a recorded source reach the screen (INT-12). */
 function sourceOrders(orders: Order[] | undefined) {
-  return (orders ?? []).filter(
-    (order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl),
+  // Repeated dishes and identical meat variants shown once (DEC-060, menu-tidy.ts).
+  return tidyMenu(
+    (orders ?? []).filter((order) => isServableEvidence(order.evidence) && Boolean(order.sourceUrl)),
   );
 }
 
@@ -818,12 +820,12 @@ function Home() {
       ) : (
         <>
           <header className="flex items-center gap-3">
-            <GsgLogo className="size-14 shrink-0" />
+            <GsgLogo className="size-11 shrink-0" />
             <div className="min-w-0">
-              <h1 className="font-display text-[1.7rem] leading-none font-extrabold tracking-wide text-fg uppercase italic">
+              <h1 className="font-display text-[1.45rem] leading-none font-extrabold tracking-wide text-fg uppercase italic">
                 Gas Station Gains
               </h1>
-              <p className="font-display mt-1 text-xs font-bold tracking-[0.3em] text-accent uppercase">
+              <p className="font-display mt-0.5 text-[11px] font-bold tracking-[0.3em] text-accent uppercase">
                 Gains on the move
               </p>
             </div>
@@ -834,16 +836,15 @@ function Home() {
                   setTheme(next);
                   localStorage.setItem("gsg-theme", next);
                 }}
-                className="ml-auto min-h-11 rounded-xl bg-surface px-3 text-sm font-semibold text-muted ring-1 ring-line"
+                className="ml-auto min-h-9 shrink-0 rounded-full bg-surface px-3 text-xs font-semibold text-muted ring-1 ring-line"
               >
                 {theme === "dark" ? "Light" : "Dark"}
               </button>
           </header>
-          <div className="checker mt-3 h-2 rounded-full opacity-80" aria-hidden />
+          <div className="checker mt-2 h-1.5 rounded-full opacity-80" aria-hidden />
 
-          <section className="mt-4" aria-label="Modes">
-            <p className="font-display text-sm font-bold tracking-[0.2em] text-muted uppercase">Pick your mode</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+          <section className="mt-3" aria-label="Modes">
+            <div className="grid grid-cols-4 gap-1.5">
               {MODES.map((mode) => {
                 const on = activeMode?.id === mode.id;
                 return (
@@ -853,68 +854,44 @@ function Home() {
                     aria-pressed={on}
                     onClick={() => applyMode(mode)}
                     className={
-                      "relative min-h-16 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition active:scale-[0.98] " +
-                      (on ? "mode-on text-[#140f0c] shadow-[0_10px_30px_rgba(255,106,19,0.35)]" : "bg-surface text-fg ring-1 ring-line")
+                      "flex min-h-11 flex-col items-center justify-center rounded-xl px-1 py-1 transition active:scale-[0.97] " +
+                      (on ? "mode-on" : "bg-surface text-fg ring-1 ring-line")
                     }
                     data-testid={`mode-${mode.id}`}
                   >
-                    <span className="font-display flex items-center gap-1.5 text-[1.35rem] leading-none font-extrabold tracking-wide uppercase italic">
-                      <span className="text-lg not-italic" aria-hidden>
-                        {mode.icon}
-                      </span>
-                      {mode.label}
+                    <span className="text-base leading-none" aria-hidden>
+                      {mode.icon}
                     </span>
-                    <span className={"mt-1 block text-[0.7rem] leading-tight font-semibold " + (on ? "text-[#140f0c]/80" : "text-muted")}>
-                      {mode.hint}
+                    <span className="font-display mt-0.5 text-[0.95rem] leading-none font-extrabold tracking-wide uppercase italic">
+                      {mode.label}
                     </span>
                   </button>
                 );
               })}
             </div>
-            {!activeMode ? (
-              <p className="mt-2 text-xs text-muted">Custom: your own goal and minimum below.</p>
-            ) : null}
+            <p className="mt-1.5 text-center text-xs text-muted" data-testid="mode-hint">
+              {activeMode ? `${activeMode.icon} ${activeMode.label} mode: ${activeMode.hint}` : "Pick a mode, or set your own below."}
+            </p>
           </section>
 
-          <div className="mt-4 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line">
-            <p className="font-display mb-3 border-b border-line pb-2 text-lg font-bold tracking-[0.14em] text-fg uppercase italic">
-              Where you are
-            </p>
-            <button
-              type="button"
-              onClick={shareLocation}
-              disabled={locStatus === "asking" || locStatus === "loading"}
-              className="min-h-12 w-full rounded-xl bg-accent px-5 py-3 text-center text-base font-semibold text-accent-ink disabled:opacity-70"
-            >
-              {locStatus === "asking"
-                ? "Finding places near you."
-                : locStatus === "loading"
-                  ? "Finding places near you."
-                  : nearby
-                    ? "Refresh location"
-                    : "Use my location"}
-            </button>
-            <p className="mt-2 text-sm leading-relaxed text-muted">
-              {locStatus === "denied"
-                ? "Location is off. Turn it on to see places near you."
-                : locStatus === "error"
-                  ? locError || COPY.failed
-                  : locLabel
-                    ? `Places within 6 miles of ${locLabel}.`
-                    : COPY.nearby}
-              {locStatus === "ready" && locNote ? (
-                <span className="mt-1 block text-[#ffb000]" data-testid="discovery-note">
-                  {locNote}
-                </span>
-              ) : null}
-            </p>
+          {/* Location in one compact row (owner 2026-12-16: less scrolling before the list; DEC-060). */}
+          <div className="mt-3 rounded-2xl bg-surface p-2 ring-1 ring-line" data-testid="where">
             <form
-              className="mt-3 flex gap-2"
+              className="flex gap-1.5"
               onSubmit={(event) => {
                 event.preventDefault();
                 searchTown();
               }}
             >
+              <button
+                type="button"
+                onClick={shareLocation}
+                disabled={locStatus === "asking" || locStatus === "loading"}
+                aria-label={nearby ? "Refresh location" : "Use my location"}
+                className="min-h-10 shrink-0 rounded-full bg-accent px-3 text-sm font-bold text-accent-ink disabled:opacity-70"
+              >
+                {locStatus === "asking" || locStatus === "loading" ? "Finding…" : nearby ? "↻ Near me" : "📍 Near me"}
+              </button>
               <label className="sr-only" htmlFor="town">
                 Town or ZIP
               </label>
@@ -923,18 +900,29 @@ function Home() {
                 value={placeQuery}
                 onChange={(event) => setPlaceQuery(event.target.value)}
                 placeholder="Town or ZIP"
-                className="min-h-12 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-4 text-base text-fg"
+                className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-surface-2 px-3 text-base text-fg"
               />
-              <button
-                type="submit"
-                className="min-h-12 rounded-xl border border-line px-4 text-sm font-semibold text-fg"
-              >
+              <button type="submit" className="min-h-10 shrink-0 rounded-full border border-line px-3 text-sm font-semibold text-fg">
                 Search
               </button>
             </form>
+            <p className="mt-1 px-1 text-xs leading-snug text-muted">
+              {locStatus === "denied"
+                ? "Location is off. Turn it on to see places near you."
+                : locStatus === "error"
+                  ? locError || COPY.failed
+                  : locLabel
+                    ? `Within 6 miles of ${locLabel}.`
+                    : COPY.nearby}
+              {locStatus === "ready" && locNote ? (
+                <span className="mt-0.5 block text-[#ffb000]" data-testid="discovery-note">
+                  {locNote}
+                </span>
+              ) : null}
+            </p>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 shadow-sm ring-1 ring-line">
+          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 shadow-sm ring-1 ring-line">
             <LaneButton
               selected={lane === "quick"}
               onClick={() => setLane("quick")}
@@ -1202,6 +1190,16 @@ function NearList({
 }
 
 /** What each goal does, in a few words, for the goal tiles and the header boxes. */
+const GOAL_CHIP: Partial<Record<GoalId, string>> = {
+  overall: "Overall",
+  efficiency: "Ratio",
+  protein: "Protein",
+  carb: "Low carb",
+  fat: "Low fat",
+  fiber: "Fiber",
+  calorie: "Low cal",
+};
+
 const GOAL_INFO: Partial<Record<GoalId, { short: string; hint: string }>> = {
   overall: { short: "Best overall", hint: "The GSG score: protein, ratio and fiber together" },
   efficiency: { short: "Best ratio", hint: "Most protein per calorie" },
@@ -1236,9 +1234,9 @@ function FilterBar({
   compact?: boolean;
 }) {
   return (
-    <div className={(compact ? "" : "mt-4 ") + "rounded-2xl bg-surface p-3 ring-1 ring-line"} data-testid="filter-bar">
-      <p className="font-display text-xs font-bold tracking-[0.2em] text-muted uppercase">Rank by</p>
-      <div className="-mx-3 mt-2 flex gap-1.5 overflow-x-auto px-3 pb-1" role="radiogroup" aria-label="Rank by">
+    <div className={(compact ? "" : "mt-3 ") + "rounded-2xl bg-surface p-2.5 ring-1 ring-line"} data-testid="filter-bar">
+      {/* One organised block, no sideways scrolling (owner 2026-12-16, DEC-060; UX-05). */}
+      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Rank by">
         {FUEL_GOALS.map((item) => {
           const on = goal === item.id;
           return (
@@ -1247,21 +1245,22 @@ function FilterBar({
               type="button"
               role="radio"
               aria-checked={on}
+              title={GOAL_INFO[item.id]?.hint}
               onClick={() => onGoal(item.id)}
               className={
-                "min-h-10 shrink-0 rounded-full px-3.5 text-sm font-semibold transition " +
+                "min-h-9 rounded-full px-1 text-[13px] leading-tight font-semibold whitespace-nowrap transition " +
                 (on ? "bg-accent text-accent-ink" : "bg-surface-2 text-fg ring-1 ring-line")
               }
             >
-              {GOAL_INFO[item.id]?.short ?? item.label}
+              {GOAL_CHIP[item.id] ?? item.label}
             </button>
           );
         })}
       </div>
       {onMinProtein ? (
-        <>
-          <p className="font-display mt-3 text-xs font-bold tracking-[0.2em] text-muted uppercase">Minimum protein</p>
-          <div className="mt-2 grid grid-cols-6 gap-1.5">
+        <div className="mt-2 flex items-center gap-1.5">
+          <span className="w-14 shrink-0 text-[11px] leading-tight font-bold tracking-wide text-muted uppercase">Min protein</span>
+          <div className="grid flex-1 grid-cols-6 gap-1">
             {[null, 20, 30, 40, 50, 60].map((grams) => {
               const on = (minProtein ?? null) === grams;
               return (
@@ -1271,7 +1270,7 @@ function FilterBar({
                   aria-pressed={on}
                   onClick={() => onMinProtein(grams)}
                   className={
-                    "min-h-10 rounded-xl text-sm font-bold tabular-nums transition " +
+                    "min-h-9 rounded-full text-[13px] font-bold tabular-nums transition " +
                     (on ? "bg-[#ffb000] text-[#140f0c]" : "bg-surface-2 text-fg ring-1 ring-line")
                   }
                 >
@@ -1280,7 +1279,7 @@ function FilterBar({
               );
             })}
           </div>
-        </>
+        </div>
       ) : null}
     </div>
   );
@@ -1337,7 +1336,7 @@ function LaneButton({
       aria-pressed={selected}
       onClick={onClick}
       className={
-        "min-h-14 rounded-xl px-3 py-2 text-center transition duration-200 " +
+        "min-h-11 rounded-lg px-2 py-1.5 text-center transition duration-200 " +
         (selected ? on : "text-fg")
       }
     >
@@ -1347,7 +1346,7 @@ function LaneButton({
       </span>
       <span
         className={
-          "mt-1 block text-xs leading-snug " + (selected ? "text-accent-ink" : "text-muted")
+          "mt-0.5 block text-[11px] leading-tight " + (selected ? "text-accent-ink" : "text-muted")
         }
       >
         {hint}
