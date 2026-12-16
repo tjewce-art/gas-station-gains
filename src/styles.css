@@ -69,6 +69,8 @@
       radial-gradient(900px 280px at 100% -10%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 55%),
       linear-gradient(165deg, var(--color-surface) 0%, var(--color-bg) 32%);
     background-attachment: fixed;
+    background-color: var(--color-bg);
+    min-height: 100%;
     color: var(--color-fg);
     font-family: var(--font-sans);
   }

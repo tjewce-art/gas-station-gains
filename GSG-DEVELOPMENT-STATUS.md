@@ -1,6 +1,6 @@
 # GSG Development Status
 
-Active document 3 of 4. Updated 2026-12-11.
+Active document 3 of 4. Updated 2026-12-16.
 
 | Field | Value |
 |---|---|
@@ -9,6 +9,10 @@ Active document 3 of 4. Updated 2026-12-11.
 | Accepted checkpoint | Cycle 1 = commit `c8f2c2d` (no tag). |
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
+
+## Latest change (2026-12-16, DEC-055 to DEC-057)
+
+Owner feedback after using the beta: estimates must be accurate for every cuisine; the protein ratio must stand out; hours are not wanted; preferences should look inviting and the header should reflect them. Done and on the beta (`93876b6`, verified at 360/390/430 px, no horizontal overflow): USDA whole-dish recipes for 69 named dishes across 14 cuisines; noodles not pasta; ratio badge beside the score and on cooler combos; goal tiles and preference chips; header boxes show the customer's picks; hours removed; "Least fat" sort. Next proposed (owner to choose): a weekly blind accuracy check against chains that publish nutrition plus a "looks wrong?" report on each meal; order tweaks that show the ratio change; a simpler meal card; route ("next 20 minutes") mode.
 
 ## Latest change (2026-12-11, DEC-050)
 

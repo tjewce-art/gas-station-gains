@@ -27,6 +27,7 @@ Active document 4 of 4. Decisions in force and how the code is tested. Full deci
 | DEC-049 | Milestone "real meals on my phone": pricing removed, one eligibility rule, kitchen fix, item-card evidence, new estimator, PDF menu reader, saved-library search, top 10 places per lane (below). Supersedes the price parts of DEC-044 and the per-place "top 15" list count of DEC-047. |
 | DEC-050 | Owner requests 2026-12-11: top 15 places by quality shown nearest first, nearest location of every chain fetched and listed, website-check statuses (below). Supersedes the list size and order of DEC-049. |
 | DEC-051 | Chains detected from the directory, not typed by hand; chain coverage report (below). |
+| DEC-057 | Screen: the protein ratio is a colour-coded badge beside the GSG score and on each cooler combo; goals are tiles, preferences are chips; the header boxes show the customer's picks; hours and "open now" removed (owner 2026-12-16: "we don't need to know their hours"); sectioned cards over a faint GSG backdrop. |
 | DEC-056 | Named dishes from any cuisine are estimated from USDA's whole-dish recipes (FNDDS), so breading, sauce, cheese and oil count; portions are labelled GSG assumptions (below). |
 | DEC-055 | Asian noodle and fried-rice dishes use noodles or rice, not pasta; "Least fat" sort. |
 | DEC-054 | Cooler combos: every convenience store and gas station with a shop gets combos of usually stocked packaged products, with label nutrition from USDA, clearly not confirmed for the store (below). |
