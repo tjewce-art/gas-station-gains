@@ -853,18 +853,18 @@ function Home() {
                     aria-pressed={on}
                     onClick={() => applyMode(mode)}
                     className={
-                      "relative min-h-24 overflow-hidden rounded-2xl p-3 text-left transition active:scale-[0.98] " +
+                      "relative min-h-16 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition active:scale-[0.98] " +
                       (on ? "mode-on text-[#140f0c] shadow-[0_10px_30px_rgba(255,106,19,0.35)]" : "bg-surface text-fg ring-1 ring-line")
                     }
                     data-testid={`mode-${mode.id}`}
                   >
-                    <span className="text-2xl leading-none" aria-hidden>
-                      {mode.icon}
-                    </span>
-                    <span className="font-display mt-1 block text-[1.35rem] leading-none font-extrabold tracking-wide uppercase italic">
+                    <span className="font-display flex items-center gap-1.5 text-[1.35rem] leading-none font-extrabold tracking-wide uppercase italic">
+                      <span className="text-lg not-italic" aria-hidden>
+                        {mode.icon}
+                      </span>
                       {mode.label}
                     </span>
-                    <span className={"mt-1 block text-xs font-semibold " + (on ? "text-[#140f0c]/80" : "text-muted")}>
+                    <span className={"mt-1 block text-[0.7rem] leading-tight font-semibold " + (on ? "text-[#140f0c]/80" : "text-muted")}>
                       {mode.hint}
                     </span>
                   </button>
@@ -1215,10 +1215,10 @@ const GOAL_INFO: Partial<Record<GoalId, { short: string; hint: string }>> = {
 /** Modes are presets of the goal and limits (owner 2026-12-16: "beast mode ... presets to the preferences"). */
 type Mode = { id: string; icon: string; label: string; hint: string; goal: GoalId; minProtein: number | null; maxCalories: number | null };
 const MODES: Mode[] = [
-  { id: "beast", icon: "🔥", label: "Beast mode", hint: "Gain: most protein, 50 g+", goal: "protein", minProtein: 50, maxCalories: null },
-  { id: "shred", icon: "⚡", label: "Shred mode", hint: "Cut: best ratio, 35 g+, under 700 cal", goal: "efficiency", minProtein: 35, maxCalories: 700 },
-  { id: "cruise", icon: "🛣️", label: "Cruise mode", hint: "Maintain: best overall, 30 g+", goal: "overall", minProtein: 30, maxCalories: null },
-  { id: "lowcarb", icon: "🥩", label: "Low-carb mode", hint: "Fewest carbs, 30 g+", goal: "carb", minProtein: 30, maxCalories: null },
+  { id: "beast", icon: "🔥", label: "Beast", hint: "Most protein · 40 g+", goal: "protein", minProtein: 40, maxCalories: null },
+  { id: "shred", icon: "⚡", label: "Shred", hint: "Best ratio · 30 g+ · <700 cal", goal: "efficiency", minProtein: 30, maxCalories: 700 },
+  { id: "cruise", icon: "🛣️", label: "Cruise", hint: "Best overall · 25 g+", goal: "overall", minProtein: 25, maxCalories: null },
+  { id: "lowcarb", icon: "🥩", label: "Low-carb", hint: "Fewest carbs · 25 g+", goal: "carb", minProtein: 25, maxCalories: null },
 ];
 
 /** The one set of filters: goal (re-ranks the whole list) and minimum protein. */
