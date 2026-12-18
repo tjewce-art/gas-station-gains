@@ -10,33 +10,192 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiTimingRouteImport } from './routes/api/timing'
+import { Route as ApiAdminBenchmarkRouteImport } from './routes/api/admin.benchmark'
+import { Route as ApiAdminCoverageRouteImport } from './routes/api/admin.coverage'
+import { Route as ApiAdminFeedbackRouteImport } from './routes/api/admin.feedback'
+import { Route as ApiAdminReviewRouteImport } from './routes/api/admin.review'
+import { Route as ApiAdminSessionRouteImport } from './routes/api/admin.session'
+import { Route as ApiAdminStatusRouteImport } from './routes/api/admin.status'
+import { Route as ApiResearchDrainRouteImport } from './routes/api/research/drain'
+import { Route as ApiTimingReportRouteImport } from './routes/api/timing.report'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFeedbackRoute = ApiFeedbackRouteImport.update({
+  id: '/api/feedback',
+  path: '/api/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTimingRoute = ApiTimingRouteImport.update({
+  id: '/api/timing',
+  path: '/api/timing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminBenchmarkRoute = ApiAdminBenchmarkRouteImport.update({
+  id: '/api/admin/benchmark',
+  path: '/api/admin/benchmark',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminCoverageRoute = ApiAdminCoverageRouteImport.update({
+  id: '/api/admin/coverage',
+  path: '/api/admin/coverage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminFeedbackRoute = ApiAdminFeedbackRouteImport.update({
+  id: '/api/admin/feedback',
+  path: '/api/admin/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminReviewRoute = ApiAdminReviewRouteImport.update({
+  id: '/api/admin/review',
+  path: '/api/admin/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminSessionRoute = ApiAdminSessionRouteImport.update({
+  id: '/api/admin/session',
+  path: '/api/admin/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminStatusRoute = ApiAdminStatusRouteImport.update({
+  id: '/api/admin/status',
+  path: '/api/admin/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiResearchDrainRoute = ApiResearchDrainRouteImport.update({
+  id: '/api/research/drain',
+  path: '/api/research/drain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTimingReportRoute = ApiTimingReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => ApiTimingRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/status': typeof ApiAdminStatusRoute
+  '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/status': typeof ApiAdminStatusRoute
+  '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/timing': typeof ApiTimingRouteWithChildren
+  '/api/admin/benchmark': typeof ApiAdminBenchmarkRoute
+  '/api/admin/coverage': typeof ApiAdminCoverageRoute
+  '/api/admin/feedback': typeof ApiAdminFeedbackRoute
+  '/api/admin/review': typeof ApiAdminReviewRoute
+  '/api/admin/session': typeof ApiAdminSessionRoute
+  '/api/admin/status': typeof ApiAdminStatusRoute
+  '/api/research/drain': typeof ApiResearchDrainRoute
+  '/api/timing/report': typeof ApiTimingReportRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/api/feedback'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/coverage'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
+    | '/api/admin/session'
+    | '/api/admin/status'
+    | '/api/research/drain'
+    | '/api/timing/report'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/admin'
+    | '/api/feedback'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/coverage'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
+    | '/api/admin/session'
+    | '/api/admin/status'
+    | '/api/research/drain'
+    | '/api/timing/report'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/api/feedback'
+    | '/api/health'
+    | '/api/timing'
+    | '/api/admin/benchmark'
+    | '/api/admin/coverage'
+    | '/api/admin/feedback'
+    | '/api/admin/review'
+    | '/api/admin/session'
+    | '/api/admin/status'
+    | '/api/research/drain'
+    | '/api/timing/report'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  ApiFeedbackRoute: typeof ApiFeedbackRoute
+  ApiHealthRoute: typeof ApiHealthRoute
+  ApiTimingRoute: typeof ApiTimingRouteWithChildren
+  ApiAdminBenchmarkRoute: typeof ApiAdminBenchmarkRoute
+  ApiAdminCoverageRoute: typeof ApiAdminCoverageRoute
+  ApiAdminFeedbackRoute: typeof ApiAdminFeedbackRoute
+  ApiAdminReviewRoute: typeof ApiAdminReviewRoute
+  ApiAdminSessionRoute: typeof ApiAdminSessionRoute
+  ApiAdminStatusRoute: typeof ApiAdminStatusRoute
+  ApiResearchDrainRoute: typeof ApiResearchDrainRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +207,118 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/feedback': {
+      id: '/api/feedback'
+      path: '/api/feedback'
+      fullPath: '/api/feedback'
+      preLoaderRoute: typeof ApiFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/timing': {
+      id: '/api/timing'
+      path: '/api/timing'
+      fullPath: '/api/timing'
+      preLoaderRoute: typeof ApiTimingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/benchmark': {
+      id: '/api/admin/benchmark'
+      path: '/api/admin/benchmark'
+      fullPath: '/api/admin/benchmark'
+      preLoaderRoute: typeof ApiAdminBenchmarkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/coverage': {
+      id: '/api/admin/coverage'
+      path: '/api/admin/coverage'
+      fullPath: '/api/admin/coverage'
+      preLoaderRoute: typeof ApiAdminCoverageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/feedback': {
+      id: '/api/admin/feedback'
+      path: '/api/admin/feedback'
+      fullPath: '/api/admin/feedback'
+      preLoaderRoute: typeof ApiAdminFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/review': {
+      id: '/api/admin/review'
+      path: '/api/admin/review'
+      fullPath: '/api/admin/review'
+      preLoaderRoute: typeof ApiAdminReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/session': {
+      id: '/api/admin/session'
+      path: '/api/admin/session'
+      fullPath: '/api/admin/session'
+      preLoaderRoute: typeof ApiAdminSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/status': {
+      id: '/api/admin/status'
+      path: '/api/admin/status'
+      fullPath: '/api/admin/status'
+      preLoaderRoute: typeof ApiAdminStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/research/drain': {
+      id: '/api/research/drain'
+      path: '/api/research/drain'
+      fullPath: '/api/research/drain'
+      preLoaderRoute: typeof ApiResearchDrainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/timing/report': {
+      id: '/api/timing/report'
+      path: '/report'
+      fullPath: '/api/timing/report'
+      preLoaderRoute: typeof ApiTimingReportRouteImport
+      parentRoute: typeof ApiTimingRoute
+    }
   }
 }
 
+interface ApiTimingRouteChildren {
+  ApiTimingReportRoute: typeof ApiTimingReportRoute
+}
+
+const ApiTimingRouteChildren: ApiTimingRouteChildren = {
+  ApiTimingReportRoute: ApiTimingReportRoute,
+}
+
+const ApiTimingRouteWithChildren = ApiTimingRoute._addFileChildren(
+  ApiTimingRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  ApiFeedbackRoute: ApiFeedbackRoute,
+  ApiHealthRoute: ApiHealthRoute,
+  ApiTimingRoute: ApiTimingRouteWithChildren,
+  ApiAdminBenchmarkRoute: ApiAdminBenchmarkRoute,
+  ApiAdminCoverageRoute: ApiAdminCoverageRoute,
+  ApiAdminFeedbackRoute: ApiAdminFeedbackRoute,
+  ApiAdminReviewRoute: ApiAdminReviewRoute,
+  ApiAdminSessionRoute: ApiAdminSessionRoute,
+  ApiAdminStatusRoute: ApiAdminStatusRoute,
+  ApiResearchDrainRoute: ApiResearchDrainRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -15,6 +15,8 @@ export default tseslint.config(
       ".nitro/**",
       "node_modules/**",
       "src/routeTree.gen.ts",
+      // Preserved historical code. Read-only reference, not part of the build (archive/README.md).
+      "archive/**",
     ],
   },
   js.configs.recommended,

@@ -1,0 +1,100 @@
+{
+ "mcdonalds": {
+  "file": "/logos/mcdonalds-commons.svg",
+  "commonsTitle": "File:McDonald's logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:McDonald%27s_logo.svg",
+  "licence": "Public domain",
+  "author": "McDonald's"
+ },
+ "sheetz": {
+  "file": "/logos/sheetz.svg",
+  "commonsTitle": "File:Sheetz logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Sheetz_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "wendys": {
+  "file": "/logos/wendys.svg",
+  "commonsTitle": "File:Wendy's logo 2012.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Wendy's_logo_2012.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "seven": {
+  "file": "/logos/seven.svg",
+  "commonsTitle": "File:7-eleven logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:7-eleven_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "subway": {
+  "file": "/logos/subway.svg",
+  "commonsTitle": "File:Subway 2016 logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Subway_2016_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "jersey-mikes": {
+  "file": "/logos/jersey-mikes.svg",
+  "commonsTitle": "File:Jersey Mike's logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Jersey_Mike's_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "five-guys": {
+  "file": "/logos/five-guys.svg",
+  "commonsTitle": "File:Five Guys logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Five_Guys_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "arbys": {
+  "file": "/logos/arbys.svg",
+  "commonsTitle": "File:Arby's logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Arby's_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "pizza-hut": {
+  "file": "/logos/pizza-hut.svg",
+  "commonsTitle": "File:Pizza Hut logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Pizza_Hut_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "whataburger": {
+  "file": "/logos/whataburger.svg",
+  "commonsTitle": "File:Whataburger logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Whataburger_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "in-n-out": {
+  "file": "/logos/in-n-out.svg",
+  "commonsTitle": "File:InNOut 2021 logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:InNOut_2021_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "jack-in-the-box": {
+  "file": "/logos/jack-in-the-box.svg",
+  "commonsTitle": "File:JackInTheBoxLogo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:JackInTheBoxLogo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "qdoba": {
+  "file": "/logos/qdoba.svg",
+  "commonsTitle": "File:Qdoba Logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Qdoba_Logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "quiktrip": {
+  "file": "/logos/quiktrip.svg",
+  "commonsTitle": "File:QuikTrip new logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:QuikTrip_new_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ }
+}
