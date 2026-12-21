@@ -2061,7 +2061,7 @@ function CoolerCombos({
   return (
     <section className="rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line" data-testid="cooler-combos">
       <div className="flex items-baseline justify-between border-b border-line pb-2">
-        <h3 className="font-display text-2xl font-bold tracking-wide text-protein uppercase italic">Cooler combos</h3>
+        <h3 className="font-display text-2xl font-bold tracking-wide text-fg uppercase italic">Cooler combos</h3>
         <span className="text-xs font-semibold text-muted">{combos.length} combos</span>
       </div>
       <p className="mt-2 text-xs text-muted">{COOLER_NOTE}</p>
@@ -2166,10 +2166,10 @@ function TypicalMenu({
   const icon = placeIcon(place.name, place.board, place.kinds);
   return (
     <section className="rounded-3xl bg-surface p-4 ring-1 ring-line" data-testid="typical-menu">
-      <h3 className="font-display text-2xl font-bold tracking-wide text-protein uppercase italic">
+      <h3 className="font-display text-2xl font-bold tracking-wide text-fg uppercase italic">
         Typical menu
       </h3>
-      <p className="mt-1 rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-fg ring-1 ring-line">
+      <p className="mt-1 rounded-lg bg-yellow-soft px-2 py-1 text-xs font-semibold text-fg ring-1 ring-yellow/60">
         {typicalLabel(type)}. Ask before you order. Estimated from USDA data; photos show the kind of dish.
       </p>
       <ul className="mt-3 flex flex-col gap-2">
@@ -2495,7 +2495,7 @@ function OrderCard({
 /** Calories per gram of protein, GSG's headline number: lower is better (1:10 is the target). */
 function ratioTone(ratio: number) {
   // Theme colours (DEC-078): blue for the best, then yellow, orange, and grey.
-  return ratio <= 12 ? "var(--color-accent)" : ratio <= 17 ? "var(--color-yellow-ink)" : ratio <= 22 ? "var(--color-protein)" : "var(--color-muted)";
+  return ratio <= 15 ? "var(--color-accent)" : ratio <= 20 ? "var(--color-yellow-ink)" : ratio <= 25 ? "var(--color-protein)" : "var(--color-muted)";
 }
 
 function RatioBadge({ ratio, size = "lg" }: { ratio: number; size?: "lg" | "sm" }) {

@@ -11,6 +11,11 @@ test("RM-PHOTO-01: menu items map to dish types, specific before generic", () =>
   assert.equal(dishType("Spicy Chicken Sandwich")?.id, "chicken-sandwich");
   assert.equal(dishType("Double Cheeseburger")?.id, "cheeseburger");
   assert.equal(dishType("Gift Card"), null);
+  // DEC-078: a plate with broccoli is a chicken plate; a panini with grilled chicken is a sandwich.
+  assert.equal(dishType("Grilled Chicken Platter with Rice and Broccoli")?.id, "grilled-chicken-plate");
+  assert.equal(dishType("Grilled Chicken Pesto Panini with Fresh Mozzarella")?.id, "chicken-sandwich");
+  assert.equal(dishType("Grilled Chicken Caesar Salad")?.id, "chicken-caesar");
+  assert.equal(dishType("Chicken with Broccoli")?.id, "stir-fry");
 });
 
 test("RM-PHOTO-02: every typical-menu dish has a dish type; missing photos are listed, not invented", () => {
