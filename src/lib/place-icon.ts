@@ -22,7 +22,7 @@ const RULES: [RegExp, string][] = [
   [/salad|juice|smoothie|bowl/, "🥗"],
   [/coffee|cafe|café|dunkin|starbucks|bakery/, "☕"],
   [/rite aid|cvs|walgreens|pharmacy/, "💊"],
-  [/fuel|gas|sunoco|shell|exxon|mobil|valero|citgo|gulf|\bbp\b|getty|conoco|phillips|speedway|petro/, "⛽"],
+  [/\bfuel\b|\bgas\b|sunoco|shell|exxon|mobil|valero|citgo|gulf|\bbp\b|getty|conoco|phillips|speedway|petro/, "⛽"],
   [/convenience|7-eleven|7 eleven|wawa|sheetz|quickchek|market|deli mart|grocery|stop & shop/, "🏪"],
 ];
 

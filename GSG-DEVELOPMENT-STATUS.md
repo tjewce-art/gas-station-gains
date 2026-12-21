@@ -1,6 +1,6 @@
 # GSG Development Status
 
-Active document 3 of 4. Updated 2026-12-16.
+Active document 3 of 4. Updated 2026-12-21.
 
 | Field | Value |
 |---|---|
@@ -10,7 +10,16 @@ Active document 3 of 4. Updated 2026-12-16.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
-## Latest change (2026-12-16, DEC-062 to DEC-065)
+## Latest change (2026-12-21, DEC-066)
+
+Owner asked for real chain menus, a mixed list that is not overrun by typical menus, a Nutritious label, a Latin deli menu and a design cleanup. All methods are national (AGENTS.md "National by default").
+
+- Done: chain matching inside host stores (Dunkin' in Stop & Shop, Popeyes Louisiana Kitchen); Checkers and Nathan's added; outdated chain menus re-read; mixed list (1 in 3 typical, "Confirmed menus only" switch); Nutritious badge; Latin deli. Beta `60feded` checked at 390 px: typical rows mixed in, tags shown, no overflow.
+- Browser-based chain reader built and dry-run here: Popeyes 31 items with calories and protein. Burger King needs a store selected before its menu loads (open). Checkers and Nathan's moved to new sites this session cannot reach (**unverified**). Starbucks and Domino's not yet tried.
+- To run it for real the owner adds the beta database address as the GitHub secret `GSG_BETA_DATABASE_URL`; the monthly job then saves menus. Uses GitHub Actions minutes (free tier on a private repository is limited; about 20-60 minutes a month expected, **unverified**).
+- Next: Shah's Halal and small chains (official menu names, estimated nutrition); design cleanup pass with before/after screenshots (fewer colours, one card style, protein as the hero, filters folded away); remaining logos and dish photos.
+
+## Earlier change (2026-12-16, DEC-062 to DEC-065)
 
 Owner approved parts 1 to 3 (chain menus, typical menus, estimator gaps) plus logos and food photos.
 

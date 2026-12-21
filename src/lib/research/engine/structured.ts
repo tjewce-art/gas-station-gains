@@ -174,7 +174,7 @@ function nameOf(row: Record<string, unknown>): string | null {
     } else if (v && typeof v === "object" && !Array.isArray(v)) {
       // Localized names: { en: "...", "en-US": "..." } or { value: "..." }.
       const inner = v as Record<string, unknown>;
-      const text = [inner["en-US"], inner.en, inner.value, inner.text, inner.default].find(
+      const text = [inner["en-US"], inner.en, inner.locale, inner.value, inner.text, inner.default].find(
         (x) => typeof x === "string",
       );
       if (typeof text === "string" && text.trim().length >= 2 && text.length <= 90)
@@ -431,6 +431,46 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
     for (const [k, value] of Object.entries(row)) visit(value, here, depth + 1, k, isItem);
   };
   visit(data, null, 0);
+  if (out.length === 0) out.push(...singleItems(data, via, limit));
+  return out;
+}
+
+/**
+ * Items stored one at a time rather than in lists (DEC-066: Popeyes' menu service returns each
+ * dish deep inside picker and option objects). Any named object carrying both calories and
+ * protein is an item, wherever it sits; containers and component lists are still skipped.
+ */
+function singleItems(data: unknown, via: ExtractMethod, limit: number): EngineItem[] {
+  const out: EngineItem[] = [];
+  const names = new Set<string>();
+  const seen = new Set<unknown>();
+  const walk = (node: unknown, depth: number, key: string) => {
+    if (!node || typeof node !== "object" || depth > 24 || seen.has(node) || out.length >= limit) return;
+    if (/^nutrition|allergen|ingredient/i.test(key)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, depth + 1, key);
+      return;
+    }
+    const row = node as Record<string, unknown>;
+    const name = nameOf(row);
+    if (name && !NOT_FOOD_NAME.test(name) && !isContainer(row)) {
+      const nutrition = nutrientsOf(row);
+      if (nutrition.cal != null && nutrition.p != null && !names.has(name.toLowerCase())) {
+        names.add(name.toLowerCase());
+        out.push({
+          name,
+          price: priceOf(row),
+          nutrition,
+          category: null,
+          description: typeof row.description === "string" ? row.description.slice(0, 300) : null,
+          via,
+        });
+      }
+    }
+    for (const [k, value] of Object.entries(row)) walk(value, depth + 1, k);
+  };
+  walk(data, 0, "");
   return out;
 }
 

@@ -58,8 +58,8 @@ const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind
   { slug: "pizza-hut", test: /pizza\s*hut/, domains: ["pizzahut.com"], kind: "restaurant" },
   { slug: "papa-johns", test: /papa\s*john/, domains: ["papajohns.com"], kind: "restaurant" },
   { slug: "wingstop", test: /wingstop/, domains: ["wingstop.com"], kind: "restaurant" },
-  { slug: "checkers", test: /\bcheckers\b|\brally['’]?s\b/, domains: ["checkers.com"], kind: "restaurant" },
-  { slug: "nathans", test: /\bnathan['’]?s\b/, domains: ["nathansfamous.com"], kind: "restaurant" },
+  { slug: "checkers", test: /\bcheckers\b|\brally['’]?s\b/, domains: ["checkersandrallys.com", "checkers.com"], kind: "restaurant" },
+  { slug: "nathans", test: /\bnathan['’]?s\b/, domains: ["nathansfamous.com", "nathansfranks.sfdbrands.com"], kind: "restaurant" },
   { slug: "sonic", test: /\bsonic\b/, domains: ["sonicdrivein.com"], kind: "restaurant" },
   { slug: "whataburger", test: /whataburger/, domains: ["whataburger.com"], kind: "restaurant" },
   {
@@ -242,6 +242,11 @@ const BY_SLUG = new Map(BRANDS.map((row) => [row.slug, row]));
 
 export function chainKind(slug: string): ChainKind {
   return BY_SLUG.get(slug)?.kind ?? detectedBySlug.get(slug)?.kind ?? "restaurant";
+}
+
+/** Every recognised chain with an official domain (the existing brand list plus detected chains). */
+export function chainsWithDomains(): string[] {
+  return [...new Set([...BRANDS.map((row) => row.slug), ...detectedBySlug.keys()])].filter((slug) => officialDomains(slug).length > 0);
 }
 
 export function officialDomains(slug: string): string[] {

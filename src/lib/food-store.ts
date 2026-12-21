@@ -225,7 +225,8 @@ export async function scheduleChainResearch(
   if (
     menu &&
     Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS &&
-    menu.version.extractorVersion === CHAIN_EXTRACTOR_VERSION
+    // Menus read by the browser-based reader carry the current version as a prefix.
+    menu.version.extractorVersion.startsWith(CHAIN_EXTRACTOR_VERSION)
   )
     return "fresh" as const;
   const key = `${CHAIN_JOB_PREFIX}${slug}`;

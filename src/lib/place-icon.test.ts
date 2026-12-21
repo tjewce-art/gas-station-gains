@@ -13,3 +13,9 @@ test("RM-ICON-01 food icons by place type and cooler item", () => {
   assert.equal(coolerIcon("StarKist Tuna Creations pouch"), "🐟");
   assert.equal(coolerIcon("Good Culture cottage cheese cup"), "🥣");
 });
+
+test("RM-ICON-02: a gastropub is not a gas station", async () => {
+  const { placeIcon } = await import("./place-icon.ts");
+  assert.notEqual(placeIcon("Belfast Gastropub"), "⛽");
+  assert.equal(placeIcon("USA Gas"), "⛽");
+});

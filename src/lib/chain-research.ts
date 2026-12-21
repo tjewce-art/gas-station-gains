@@ -356,6 +356,47 @@ export async function researchChainOfficial(slug: string, options: { fetcher?: F
   return { status: "saved", result, sourceUrl, items: items.length, coverage: Boolean(coverage), research };
 }
 
+/** Extractor version of menus read by the browser-based reader (scripts/chain-browser, DEC-066). */
+export const BROWSER_EXTRACTOR_VERSION = `${CHAIN_EXTRACTOR_VERSION}+browser/1`;
+
+/**
+ * Saves a chain menu read by the browser-based reader (DEC-066): for chain sites that build their
+ * menu in the browser from their own menu service (Popeyes, Burger King ...), the reader opens the
+ * official menu pages, captures the data those pages receive and reads it with the same structured
+ * reader. Items go through the same filters and validation as any chain menu. `sourceUrl` is the
+ * official menu page the items were shown on.
+ */
+export async function saveBrowserChainMenu(
+  slug: string,
+  found: { name: string; price: number | null; nutrition: Nutrition | null; category: string | null; description: string | null; pageUrl: string }[],
+  options: { now?: number } = {},
+): Promise<{ status: "saved"; items: number } | { status: "not_official" | "too_few" }> {
+  const official = found.filter((item) => onOfficialDomain(slug, item.pageUrl));
+  if (official.length === 0) return { status: "not_official" };
+  const retrievedAt = new Date(options.now ?? Date.now()).toISOString();
+  const sourceOf = new Map<RawItem, string>();
+  const raws: RawItem[] = official
+    .filter((item) => !/^kosher\b/i.test(item.name))
+    .map((item) => {
+      const raw: RawItem = {
+        name: dishName(item.name) || item.name.trim(),
+        price: item.price,
+        context: [item.name, item.description ?? "", item.category ?? ""].join(" "),
+        nutrition: item.nutrition,
+        structured: true,
+        ownText: [item.name, item.description ?? "", item.category ?? ""].join(" "),
+      };
+      sourceOf.set(raw, item.pageUrl);
+      return raw;
+    });
+  const sourceUrl = official[0].pageUrl;
+  const sourceName = new URL(sourceUrl).hostname.replace(/^www\./, "");
+  const items = chainItemsFromRaws(raws, sourceUrl, sourceName, retrievedAt, new Map(), chainKind(slug), (raw) => sourceOf.get(raw) ?? sourceUrl);
+  if (items.length < 3) return { status: "too_few" };
+  await saveChainVersion({ slug, sourceUrl, sourceName, extractorVersion: BROWSER_EXTRACTOR_VERSION, retrievedAt, items }, options.now);
+  return { status: "saved", items: items.length };
+}
+
 // ---------------------------------------------------------------------------
 // Official store pages (OC-6 §1, DEC-031): store directory entries, location
 // menus and ordering pages on the chain's own domain. Each one is evidence for

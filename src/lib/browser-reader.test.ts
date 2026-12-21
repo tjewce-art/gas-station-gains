@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { itemsFromData } from "./research/engine/structured.ts";
+import { saveBrowserChainMenu } from "./chain-research.ts";
+import { onOfficialDomain } from "./chains.ts";
+
+test("RM-BROWSER-01: single items stored deep in picker data, with locale names, are read", () => {
+  // Shape seen on a chain's menu data: each item sits alone inside option objects,
+  // its name is a { locale: "..." } object and nutrition is nested.
+  const data = {
+    picker: {
+      options: [
+        { option: { item: { name: { locale: "1Pc Breast Classic" }, nutrition: { calories: 380, protein: 35, fat: 20, carbohydrates: 16 } } } },
+        { option: { item: { name: { locale: "3Pc Tenders Spicy" }, nutrition: { calories: 450, protein: 37, fat: 25, carbohydrates: 26 } } } },
+      ],
+    },
+    allergens: { name: "Allergen guide", calories: 1, protein: 1 },
+  };
+  const items = itemsFromData(data, "embedded_json");
+  const names = items.map((i) => i.name).sort();
+  assert.deepEqual(names, ["1Pc Breast Classic", "3Pc Tenders Spicy"]);
+  const breast = items.find((i) => i.name === "1Pc Breast Classic");
+  assert.equal(breast?.nutrition?.cal, 380);
+  assert.equal(breast?.nutrition?.p, 35);
+});
+
+test("RM-BROWSER-02: browser-read menus are saved only from the chain's official domains", async () => {
+  const found = [1, 2, 3].map((n) => ({
+    name: `Chicken Sandwich ${n}`,
+    price: null,
+    nutrition: { cal: 500, p: 30 } as never,
+    category: null,
+    description: null,
+    pageUrl: "https://popeyes.example-mirror.com/menu",
+  }));
+  assert.deepEqual(await saveBrowserChainMenu("popeyes", found), { status: "not_official" });
+  // Chains that moved their menus keep working on their new official sites.
+  assert.ok(onOfficialDomain("checkers", "https://www.checkersandrallys.com/menu"));
+  assert.ok(onOfficialDomain("nathans", "https://nathansfranks.sfdbrands.com/menu"));
+  assert.ok(!onOfficialDomain("nathans", "https://other.sfdbrands.com/menu"));
+});
