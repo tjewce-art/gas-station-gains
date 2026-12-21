@@ -6,7 +6,10 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/burrito-3.webp"
   ],
   "cheeseburger": [
-    "/dishes/cheeseburger.webp"
+    "/dishes/cheeseburger.webp",
+    "/dishes/cheeseburger-2.webp",
+    "/dishes/cheeseburger-3.webp",
+    "/dishes/cheeseburger-4.webp"
   ],
   "chicken-caesar": [
     "/dishes/chicken-caesar-1.webp"
@@ -21,6 +24,12 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/chicken-sandwich-2.webp",
     "/dishes/chicken-sandwich-3.webp"
   ],
+  "fried-chicken": [
+    "/dishes/fried-chicken-1.webp",
+    "/dishes/fried-chicken-2.webp",
+    "/dishes/fried-chicken-3.webp",
+    "/dishes/fried-chicken-4.webp"
+  ],
   "grilled-chicken-plate": [
     "/dishes/grilled-chicken-plate-1.webp",
     "/dishes/grilled-chicken-plate-2.webp",
@@ -31,6 +40,9 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/grilled-chicken-salad-1.webp",
     "/dishes/grilled-chicken-salad-2.webp",
     "/dishes/grilled-chicken-salad-3.webp"
+  ],
+  "gyro": [
+    "/dishes/gyro-1.webp"
   ],
   "omelette": [
     "/dishes/omelette-1.webp",
@@ -43,11 +55,22 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/pizza-slice-3.webp",
     "/dishes/pizza-slice-4.webp"
   ],
+  "rice-beans": [
+    "/dishes/rice-beans-1.webp",
+    "/dishes/rice-beans-2.webp",
+    "/dishes/rice-beans-3.webp",
+    "/dishes/rice-beans-4.webp"
+  ],
   "rice-bowl": [
     "/dishes/rice-bowl-1.webp",
     "/dishes/rice-bowl-2.webp",
     "/dishes/rice-bowl-3.webp",
     "/dishes/rice-bowl-4.webp"
+  ],
+  "salad": [
+    "/dishes/salad-1.webp",
+    "/dishes/salad-2.webp",
+    "/dishes/salad-3.webp"
   ],
   "salmon": [
     "/dishes/salmon-1.webp",
@@ -55,15 +78,32 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/salmon-3.webp",
     "/dishes/salmon-4.webp"
   ],
+  "spaghetti": [
+    "/dishes/spaghetti-1.webp",
+    "/dishes/spaghetti-2.webp",
+    "/dishes/spaghetti-3.webp",
+    "/dishes/spaghetti-4.webp"
+  ],
   "steak": [
     "/dishes/steak-1.webp",
     "/dishes/steak-2.webp",
     "/dishes/steak-3.webp"
+  ],
+  "stir-fry": [
+    "/dishes/stir-fry-1.webp",
+    "/dishes/stir-fry-2.webp",
+    "/dishes/stir-fry-3.webp"
   ],
   "sub": [
     "/dishes/sub-1.webp",
     "/dishes/sub-2.webp",
     "/dishes/sub-3.webp",
     "/dishes/sub-4.webp"
+  ],
+  "tacos": [
+    "/dishes/tacos-1.webp",
+    "/dishes/tacos-2.webp",
+    "/dishes/tacos-3.webp",
+    "/dishes/tacos-4.webp"
   ]
 };

@@ -23,7 +23,8 @@ Active document 3 of 4. Updated 2026-12-21.
 - DEC-074: "Ratio or better" filter (Any, 1:10, 1:15, 1:20, 1:25, 1:30) under Min protein; remembered on the device.
 - DEC-075: bigger, tastier typical menus for every type (delis 18 dishes, bagel shops 10 with basic deli; new Caribbean, Korean and salad/bowl types) and estimator fixes for egg whites, turkey burgers, steak and eggs, sandwiches on rye, chopped cheese and fish and chips.
 - DEC-076 to DEC-078: Protein and Ratio rank chips removed; bigger place tiles with food photos (3-4 per dish, never repeated in a list; library filling in from Wikimedia category pages); "Clean blue" theme chosen by the owner.
-- Next: finish the photo library (about 20 dish types); Openverse registration needs a contact email (owner decision).
+- Photo library: 66 photos across 20 dish types (3-4 each for most; gyro and chicken Caesar have 1). Still without photos: breakfast sandwiches, deli sandwiches, wraps, wings, Chinese and Indian dishes, soups, sushi, cooler items and about 40 other types; those rows show the food icon.
+- Next: photos for the remaining dish types, starting with the ones typical menus use most; Openverse registration needs a contact email (owner decision).
 - Still open: Popeyes, Burger King and Starbucks menus are saved only when the monthly job runs with its database secret; dish photos not fetched (Wikimedia throttles this session's address; run `node --experimental-strip-types scripts/dish-photos/fetch.mjs` from another network); Domino's and Checkers unreadable; design pass waits for the owner's reference apps.
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
