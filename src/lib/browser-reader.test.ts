@@ -61,3 +61,23 @@ test("RM-BROWSER-03: nutrition listed per cup size takes the product's name, nev
   const names = itemsFromData(data, "embedded_json").map((i) => i.name).sort();
   assert.deepEqual(names, ["Caffe Latte, Grande", "Caffe Latte, Tall"]);
 });
+
+test("RM-BROWSER-04: nutrition as served (with default options) wins over the base item's own values", () => {
+  const data = {
+    options: [
+      {
+        _type: "item",
+        name: { locale: "Egg & Cheese Croissan'wich" },
+        nutrition: { calories: 230, proteins: 6, fat: 12, carbohydrates: 27 },
+        nutritionWithModifiers: { calories: 310, proteins: 12, fat: 17, carbohydrates: 28 },
+        options: [{ options: [{ default: true, nutrition: { calories: 80, proteins: 6, fat: 5 } }] }],
+      },
+      { _type: "item", name: { locale: "Whopper" }, nutrition: { calories: 670, proteins: 31, fat: 40 } },
+    ],
+  };
+  const items = itemsFromData(data, "embedded_json");
+  const croissan = items.find((i) => i.name === "Egg & Cheese Croissan'wich");
+  assert.equal(croissan?.nutrition?.cal, 310);
+  assert.equal(croissan?.nutrition?.p, 12);
+  assert.equal(items.find((i) => i.name === "Whopper")?.nutrition?.p, 31);
+});

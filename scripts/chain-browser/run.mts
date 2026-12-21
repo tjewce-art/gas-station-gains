@@ -26,7 +26,7 @@ const fetchText = async (url: string) => {
 };
 
 // Only the parts of Playwright this script uses (Playwright is installed separately, not a dependency).
-type PwResponse = { url(): string; headers(): Record<string, string>; json(): Promise<unknown> };
+type PwResponse = { url(): string; headers(): Record<string, string>; text(): Promise<string> };
 type PwPage = {
   on(event: "response", handler: (response: PwResponse) => void): void;
   goto(url: string, options?: object): Promise<unknown>;
@@ -59,6 +59,18 @@ async function readChain(browser: PwBrowser, slug: string): Promise<{ items: Fou
     }
   });
   const queue = [`${origin}/menu`, `${origin}/`];
+  // Menu and nutrition pages the chain lists in its sitemap (robots.txt's sitemaps, else /sitemap.xml):
+  // some are linked from no page the crawl starts on (Burger King's nutrition explorer). Nutrition first.
+  const robotsText = (await fetchText(`${origin}/robots.txt`))?.text ?? "";
+  const sitemaps = [...robotsText.matchAll(/^sitemap:\s*(\S+)/gim)].map((m) => m[1]).slice(0, 2);
+  for (const map of sitemaps.length ? sitemaps : [`${origin}/sitemap.xml`]) {
+    if (!onOfficialDomain(slug, map)) continue;
+    const xml = (await fetchText(map))?.text ?? "";
+    const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) => m[1]).filter((u) => onOfficialDomain(slug, u) && MENU_LINK.test(new URL(u).pathname));
+    locs.sort((a, b) => Number(/nutrition/i.test(b)) - Number(/nutrition/i.test(a)));
+    queue.unshift(...locs.slice(0, 40).filter((u) => /nutrition/i.test(u)));
+    queue.push(...locs.slice(0, 40).filter((u) => !/nutrition/i.test(u)));
+  }
   const seen = new Set<string>();
   let refused = 0;
   while (queue.length && seen.size < maxPages) {

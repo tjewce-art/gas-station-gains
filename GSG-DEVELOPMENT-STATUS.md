@@ -17,6 +17,7 @@ Active document 3 of 4. Updated 2026-12-21.
 - Popeyes typed as chicken, not deli; "Starbucks Coffee Company" recognised; Shah's Halal added (21 of 32 official dishes estimated); gyro estimates fixed.
 - DEC-069, beta `1283975`: Dunkin' shows published nutrition again and every Dunkin' in the list has qualifying meals. Starbucks dry run: 36 items with calories and protein from 40 pages (named by product and size).
 - DEC-070 blind estimate check: on Dunkin' the cautious protein end used to overstate 16 of 35 items (small wraps, bites, breakfast sandwiches); now 0 of 35. Held-out Popeyes sample is small (3 items).
+- DEC-071: Burger King readable without picking a store (244 items with nutrition, dry run); "as served" nutrition fix. Saved once the monthly job has its database secret.
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
 ## Earlier change (2026-12-21, DEC-066)
@@ -24,7 +25,7 @@ Active document 3 of 4. Updated 2026-12-21.
 Owner asked for real chain menus, a mixed list that is not overrun by typical menus, a Nutritious label, a Latin deli menu and a design cleanup. All methods are national (AGENTS.md "National by default").
 
 - Done: chain matching inside host stores (Dunkin' in Stop & Shop, Popeyes Louisiana Kitchen); Checkers and Nathan's added; outdated chain menus re-read; mixed list (1 in 3 typical, "Confirmed menus only" switch); Nutritious badge; Latin deli. Beta `60feded` checked at 390 px: typical rows mixed in, tags shown, no overflow.
-- Browser-based chain reader built and dry-run here: Popeyes 31 items with calories and protein. Burger King needs a store selected before its menu loads (open). Checkers and Nathan's: see DEC-067. Starbucks and Domino's not yet tried.
+- Browser-based chain reader built and dry-run here: Popeyes 31 items with calories and protein. Burger King: solved in DEC-071. Checkers and Nathan's: see DEC-067. Starbucks and Domino's not yet tried.
 - To run it for real the owner adds the beta database address as the GitHub secret `GSG_BETA_DATABASE_URL`; the monthly job then saves menus. Uses GitHub Actions minutes (free tier on a private repository is limited; about 20-60 minutes a month expected, **unverified**).
 - Next: Shah's Halal and small chains (official menu names, estimated nutrition); design cleanup pass with before/after screenshots (fewer colours, one card style, protein as the hero, filters folded away); remaining logos and dish photos.
 

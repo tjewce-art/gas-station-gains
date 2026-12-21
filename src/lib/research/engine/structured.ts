@@ -208,6 +208,8 @@ function nutritionShaped(v: unknown): boolean {
   );
 }
 
+const AS_SERVED = /^(nutrition|nutrients|nutritional)_?(with_?(modifiers|defaults|default_?options)|as_?served|total)|^total_?nutrition/i;
+
 /**
  * Nutrients anywhere inside an item (depth-limited): plain keys, schema.org
  * NutritionInformation, and lists of { name: "Protein", value: 30 } facts.
@@ -240,7 +242,11 @@ export function nutrientsOf(
     ];
     for (const [n, re] of map) if (re.test(key) && acc[n] == null) acc[n] = num(factValue);
   }
-  for (const [k, v] of Object.entries(obj)) {
+  // Nutrition "as served" (with the item's default options) before the base item's own values:
+  // Burger King lists a Croissan'wich's bun alone under `nutrition`, the sandwich under
+  // `nutritionWithModifiers` (DEC-071).
+  const entries = Object.entries(obj).sort(([a], [b]) => Number(AS_SERVED.test(b)) - Number(AS_SERVED.test(a)));
+  for (const [k, v] of entries) {
     for (const [n, re] of NUTRIENT_KEYS) {
       if (re.test(k) && acc[n] == null && (typeof v !== "object" || (v && !Array.isArray(v))))
         acc[n] = num(v);
