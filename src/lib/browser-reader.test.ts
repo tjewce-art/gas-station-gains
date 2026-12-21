@@ -36,6 +36,13 @@ test("RM-BROWSER-02: browser-read menus are saved only from the chain's official
   assert.deepEqual(await saveBrowserChainMenu("popeyes", found), { status: "not_official" });
   // Chains that moved their menus keep working on their new official sites.
   assert.ok(onOfficialDomain("checkers", "https://www.checkersandrallys.com/menu"));
-  assert.ok(onOfficialDomain("nathans", "https://nathansfranks.sfdbrands.com/menu"));
-  assert.ok(!onOfficialDomain("nathans", "https://other.sfdbrands.com/menu"));
+  // Nathan's Famous now redirects to a grocery brand's packaged-hot-dog site: not a restaurant menu.
+  assert.ok(!onOfficialDomain("nathans", "https://nathansfranks.sfdbrands.com/en-us/"));
+});
+
+test("RM-CHAIN-03: a chain menu with no nutrition at all is re-read when a customer opens the store", async () => {
+  const { hasNutrition } = await import("./nutrition-status.ts");
+  assert.equal(hasNutrition([{ nutritionStatus: "unavailable" }, {}]), false);
+  assert.equal(hasNutrition([{ nutritionStatus: "unavailable" }, { nutritionStatus: "published" }]), true);
+  assert.equal(hasNutrition([{ nutritionStatus: "estimated" }]), true);
 });

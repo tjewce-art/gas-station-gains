@@ -35,6 +35,7 @@ import { dayKey, globalResearchPerMinute, hitWindow, takeShared } from "./durabl
 import { foodServiceOf, type DiscoveredPlace } from "./discovery";
 import { researchPlace, type MenuResearch } from "./menu-intel";
 import { customerOrders, isServableEvidence } from "./order";
+import { hasNutrition } from "./nutrition-status";
 import { recordMetric } from "./perf";
 import { qualifies } from "./rank";
 import { servedMeals } from "./serve-meals";
@@ -648,7 +649,14 @@ export async function kickResearch(
     void scheduleChainResearch(chainSlug, place)
       .then(() => scheduleStoreResearch(chainSlug, place))
       .catch(() => undefined);
-    const served = await servedChainAnswer(place, chainSlug, true);
+    let served = await servedChainAnswer(place, chainSlug, true);
+    // A saved chain menu without any nutrition (read before a reader fix, as Dunkin' was) is
+    // re-read now when a customer opens the store: queued jobs wait for a background drain that
+    // a deployment may not run (DEC-067). The old menu is still served if the re-read is slow.
+    if (served && mode === "open" && !hasNutrition(served.orders)) {
+      const fresher = await researchChainInline(chainSlug, place, started).catch(() => null);
+      if (fresher && hasNutrition(fresher.orders)) served = fresher;
+    }
     if (served) {
       recordMetric("menu_chain_served_ms", Date.now() - started, { chain: true });
       return preferMeals(place, served, (await savedMenuFor(place, key)).fresh);

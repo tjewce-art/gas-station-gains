@@ -59,7 +59,8 @@ const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind
   { slug: "papa-johns", test: /papa\s*john/, domains: ["papajohns.com"], kind: "restaurant" },
   { slug: "wingstop", test: /wingstop/, domains: ["wingstop.com"], kind: "restaurant" },
   { slug: "checkers", test: /\bcheckers\b|\brally['’]?s\b/, domains: ["checkersandrallys.com", "checkers.com"], kind: "restaurant" },
-  { slug: "nathans", test: /\bnathan['’]?s\b/, domains: ["nathansfamous.com", "nathansfranks.sfdbrands.com"], kind: "restaurant" },
+  { slug: "shahs-halal", test: /\bshah['’]?s\s+halal\b/, domains: ["shahshalalfood.com"], kind: "restaurant" },
+  { slug: "nathans", test: /\bnathan['’]?s\b/, domains: ["nathansfamous.com"], kind: "restaurant" },
   { slug: "sonic", test: /\bsonic\b/, domains: ["sonicdrivein.com"], kind: "restaurant" },
   { slug: "whataburger", test: /whataburger/, domains: ["whataburger.com"], kind: "restaurant" },
   {
@@ -204,6 +205,9 @@ const NAME_EXTRAS = new Set([
   "the",
   "donuts",
   "coffee",
+  "company",
+  "food",
+  "co",
   "and",
   "no",
 ]);

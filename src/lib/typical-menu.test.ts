@@ -16,6 +16,9 @@ test("RM-TYP-02: place types are read from cuisine, kinds and name, nationally",
   assert.equal(placeType("Main Street Deli")?.id, "deli");
   assert.equal(placeType("Cafe Rio", "mexican")?.id, "mexican");
   assert.equal(placeType("Acme Hardware"), null);
+  // RM-TYP-04: the name decides before the map's cuisine (Popeyes filed under "deli").
+  assert.equal(placeType("Popeyes Louisiana Kitchen", "deli")?.id, "chicken");
+  assert.equal(placeType("Joe's", "deli")?.id, "deli");
   assert.equal(typicalLabel(placeType("Empire Diner")!), "Typical for diners, not confirmed for this place");
 });
 
@@ -43,4 +46,13 @@ test("RM-EST-21: unnamed breakfast sandwiches and avocado toast are estimated, a
   assert.ok(sandwich.parts.some((p) => p.id === "egg"));
   const toast = estimateDish("Avocado Toast")!;
   assert.ok(toast.lowProtein < 12);
+});
+
+test("RM-EST-22: a gyro named for another filling is not estimated as lamb gyro meat", () => {
+  const lamb = estimateDish("Lamb Gyro")!;
+  const chicken = estimateDish("Chicken Gyro")!;
+  const falafel = estimateDish("Falafel Gyro")!;
+  assert.ok(lamb && chicken && falafel);
+  assert.notDeepEqual([chicken.kcal, chicken.p], [lamb.kcal, lamb.p]);
+  assert.ok(falafel.p < lamb.p, "falafel has less protein than meat");
 });

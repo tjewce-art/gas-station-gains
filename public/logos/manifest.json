@@ -96,5 +96,19 @@
   "page": "https://commons.wikimedia.org/wiki/File:QuikTrip_new_logo.svg",
   "licence": "Public domain",
   "author": "see source page"
+ },
+ "burger-king": {
+  "file": "/logos/burger-king.svg",
+  "commonsTitle": "File:Burger King 1994 logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Burger_King_1994_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "chickfila": {
+  "file": "/logos/chickfila.svg",
+  "commonsTitle": "File:Chick-fil-A Logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Chick-fil-A_Logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
  }
 }

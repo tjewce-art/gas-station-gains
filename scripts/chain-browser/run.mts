@@ -37,7 +37,8 @@ type PwPage = {
 type PwBrowser = { newContext(options: object): Promise<{ newPage(): Promise<PwPage>; close(): Promise<void> }>; close(): Promise<void> };
 
 async function readChain(browser: PwBrowser, slug: string): Promise<{ items: Found[]; pages: number; refused: number }> {
-  const origin = `https://www.${officialDomains(slug)[0]}`;
+  const first = officialDomains(slug)[0];
+  const origin = first.split(".").length > 2 ? `https://${first}` : `https://www.${first}`;
   const context = await browser.newContext({ userAgent: UA, ignoreHTTPSErrors: Boolean(process.env.HTTPS_PROXY) });
   const page = await context.newPage();
   const found = new Map<string, Found>();

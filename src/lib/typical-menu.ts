@@ -251,6 +251,11 @@ export const PLACE_TYPES: PlaceType[] = [
 
 /** The place's type, or null when GSG cannot tell (then nothing typical is shown). */
 export function placeType(name: string, cuisine = "", kinds: string[] = []): PlaceType | null {
+  // The place's own name says most ("Popeyes Louisiana Kitchen" is chicken even when the map
+  // files it under deli); the map's cuisine and kinds decide only when the name says nothing.
+  const own = name.toLowerCase().replace(/_/g, " ");
+  const byName = PLACE_TYPES.find((type) => type.test.test(own));
+  if (byName) return byName;
   const text = `${cuisine} ${kinds.join(" ")} ${name}`.toLowerCase().replace(/_/g, " ");
   return PLACE_TYPES.find((type) => type.test.test(text)) ?? null;
 }
