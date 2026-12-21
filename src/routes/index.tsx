@@ -1290,6 +1290,12 @@ function NearList({
   );
 }
 
+/**
+ * Rank-by chips. Protein and Ratio are left out: the Min protein and Ratio-or-better rows below
+ * already cover them (owner 2026-12-21, DEC-076); Beast and Shred still rank by them.
+ */
+const RANK_CHIPS = FUEL_GOALS.filter((item) => item.id !== "protein" && item.id !== "efficiency");
+
 /** What each goal does, in a few words, for the goal tiles and the header boxes. */
 const GOAL_CHIP: Partial<Record<GoalId, string>> = {
   overall: "Overall",
@@ -1341,8 +1347,8 @@ function FilterBar({
   return (
     <div className={(compact ? "" : "mt-3 ") + "rounded-2xl bg-surface p-2.5 ring-1 ring-line"} data-testid="filter-bar">
       {/* One organised block, no sideways scrolling (owner 2026-12-16, DEC-060; UX-05). */}
-      <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Rank by">
-        {FUEL_GOALS.map((item) => {
+      <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Rank by">
+        {RANK_CHIPS.map((item) => {
           const on = goal === item.id;
           return (
             <button
