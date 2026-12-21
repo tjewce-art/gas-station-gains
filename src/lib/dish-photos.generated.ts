@@ -3,6 +3,11 @@ export const PHOTO_FILES: Record<string, string[]> = {
   "cheeseburger": [
     "/dishes/cheeseburger.webp"
   ],
+  "chicken-over-rice": [
+    "/dishes/chicken-over-rice-1.webp",
+    "/dishes/chicken-over-rice-2.webp",
+    "/dishes/chicken-over-rice-3.webp"
+  ],
   "chicken-sandwich": [
     "/dishes/chicken-sandwich-1.webp",
     "/dishes/chicken-sandwich-2.webp",
