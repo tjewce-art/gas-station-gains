@@ -83,5 +83,28 @@
    "licence": "CC BY-SA 4.0",
    "author": "Acabashi"
   }
+ ],
+ "burrito": [
+  {
+   "file": "/dishes/burrito-1.webp",
+   "commonsTitle": "File:Breakfast burritos.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Breakfast_burritos.jpg",
+   "licence": "CC BY 2.0",
+   "author": "jeffreyw"
+  },
+  {
+   "file": "/dishes/burrito-2.webp",
+   "commonsTitle": "File:Budgies Burritos in Vancouver (3951507763).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Budgies_Burritos_in_Vancouver_(3951507763).jpg",
+   "licence": "CC BY 2.0",
+   "author": "Jennifer from Vancouver, Canada"
+  },
+  {
+   "file": "/dishes/burrito-3.webp",
+   "commonsTitle": "File:Belizean lunch.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Belizean_lunch.jpg",
+   "licence": "CC0",
+   "author": "Kaldari"
+  }
  ]
 }

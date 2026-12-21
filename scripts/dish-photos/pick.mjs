@@ -1,5 +1,6 @@
 // Adds chosen candidates (candidates.mjs) to the dish photo library as variants (DEC-077).
 // Usage: node scripts/dish-photos/pick.mjs CANDIDATE_DIR type:1,3,4 [type:2 ...]
+//        target=source:1,2 files candidates gathered for one type under another (burritos found for bowls)
 //        node scripts/dish-photos/pick.mjs --refresh-credits   (re-reads author and licence of every variant)
 // Each chosen preview (960 px) is centre-cropped to 640x480 WebP as public/dishes/<type>-<n>.webp,
 // and its source page, author and licence go to the manifest and credits page.
@@ -26,8 +27,9 @@ if (dir === "--refresh-credits") {
 const candidates = JSON.parse(readFileSync(join(dir, "candidates.json"), "utf8"));
 const manifest = readManifest();
 for (const spec of specs) {
-  const [type, list] = spec.split(":");
-  const chosen = list.split(",").map((n) => candidates[type]?.[Number(n) - 1]).filter(Boolean);
+  const [names, list] = spec.split(":");
+  const [type, source = type] = names.split("=");
+  const chosen = list.split(",").map((n) => candidates[source]?.[Number(n) - 1]).filter(Boolean);
   const variants = (manifest[type] ?? []).filter((v) => !chosen.some((c) => c.title === v.commonsTitle));
   for (const c of chosen) {
     const n = variants.length + 1;
