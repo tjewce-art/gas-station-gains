@@ -24,6 +24,7 @@ test("RM-CHAIN-01: chain names with extra words or a host store are recognized (
   assert.equal(recognizedChain("Dunkin' inside Stop & Shop"), "dunkin");
   assert.equal(recognizedChain("Subway @ Exxon"), "subway");
   assert.equal(recognizedChain("Starbucks Coffee Company"), "starbucks"); // RM-CHAIN-02
+  assert.equal(recognizedChain("Raising Cane's Chicken Fingers"), "raising-canes");
   // Still strict: another business that merely mentions a chain is not the chain.
   assert.equal(recognizedChain("Joe's Pizza near Dunkin"), null);
   assert.equal(recognizedChain("Dunkin Road Pizza"), null);

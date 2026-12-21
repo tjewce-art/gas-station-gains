@@ -207,6 +207,9 @@ const NAME_EXTRAS = new Set([
   "coffee",
   "company",
   "food",
+  // Raising Cane's Chicken Fingers, Church's Texas Chicken: the chain's own full name.
+  "chicken",
+  "fingers",
   "co",
   "and",
   "no",
