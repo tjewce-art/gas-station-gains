@@ -79,3 +79,14 @@ test("RM-EST-23: blind check against published chain nutrition: the cautious pro
   assert.equal(estimateDish("Regular Homestyle Mac & Cheese"), null);
   assert.equal(estimateDish("Regular Red Beans & Rice"), null);
 });
+
+test("RM-EST-24: hot dogs, chili dogs and corn dogs are estimated from USDA recipes, counted when the name counts them", () => {
+  const one = estimateDish("Hot Dog")!;
+  const two = estimateDish("2 Hot Dogs")!;
+  const beef = estimateDish("Nathan's Famous Beef Hot Dog")!;
+  assert.ok(one && two && beef && estimateDish("Chili Cheese Dog") && estimateDish("Corn Dog"));
+  assert.ok(one.highProtein <= 20, "one hot dog is not a beef entree");
+  assert.equal(beef.p, one.p, "the word beef does not turn a hot dog into steak");
+  assert.ok(two.p >= one.p * 1.8);
+  assert.equal(estimateDish("Hot Dog Bun Only"), null);
+});
