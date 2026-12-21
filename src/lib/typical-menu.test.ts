@@ -56,3 +56,26 @@ test("RM-EST-22: a gyro named for another filling is not estimated as lamb gyro 
   assert.notDeepEqual([chicken.kcal, chicken.p], [lamb.kcal, lamb.p]);
   assert.ok(falafel.p < lamb.p, "falafel has less protein than meat");
 });
+
+test("RM-EST-23: blind check against published chain nutrition: the cautious protein end does not overstate", () => {
+  // Published values (Dunkin', Popeyes official nutrition, read 2026-12-21). The estimator sees only the name.
+  const published: [string, number][] = [
+    ["Egg and Cheese Wake-Up Wrap", 7],
+    ["Sausage, Egg and Cheese Wake-Up Wrap", 10],
+    ["Bacon & Cheddar Omelet Bites", 17],
+    ["Ham & Cheese Croissant Stuffer", 14],
+    ["Egg and Cheese on Croissant", 14],
+    ["Biscuit, Bacon, Egg and Cheese", 17],
+    ["Egg and Cheese on a Plain Bagel", 19],
+    ["Bacon, Egg and Cheese on Croissant", 19],
+  ];
+  for (const [name, p] of published) {
+    const e = estimateDish(name);
+    assert.ok(e, name);
+    assert.ok(e!.lowProtein <= p, `${name}: cautious ${e!.lowProtein} g above published ${p} g`);
+  }
+  // Spreads and sized sides are not meals.
+  assert.equal(estimateDish("Classic Plain Cream Cheese Spread"), null);
+  assert.equal(estimateDish("Regular Homestyle Mac & Cheese"), null);
+  assert.equal(estimateDish("Regular Red Beans & Rice"), null);
+});

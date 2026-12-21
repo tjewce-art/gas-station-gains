@@ -236,7 +236,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   // Not a meal: desserts, sides alone, soups (combos keep their estimate), kids' menus, catering.
   if (!/\b(pot|pizza) pie\b/.test(head) && /\b(cake|cookie|brownie|pie|pudding|sundae|ice cream|gelato|cannoli|donut|doughnut|muffin|cupcake|cheesecake|churro)\b/.test(head)) return null;
   if (/\b(soup|bisque|chowder|broth)\b/.test(head) && !/\b(sandwich|wrap|combo|half|pho|ramen|platter)\b/.test(head)) return null;
-  if (/^(side|small|extra|add)\b|\b(side of|a la carte side|dipping sauce|dressing|sauce)$/.test(head)) return null;
+  if (/^(side|small|extra|add)\b|\b(side of|a la carte side|dipping sauce|dressing|sauce|spread|cream cheese)$/.test(head)) return null;
+  // A side sold by size ("Regular Mac & Cheese", "Large Red Beans & Rice") is a side, not a meal (DEC-070).
+  if (/^(regular|medium|large|lg|reg|individual)\b/.test(head) && /\b(mac|macaroni|beans|rice|fries|coleslaw|slaw|mashed|potatoes|corn|greens|biscuits?|onion rings|tots|cajun fries)\b/.test(head) && !/\b(chicken|beef|steak|pork|shrimp|fish|bowl|platter|plate|combo|meal)\b/.test(head)) return null;
   // A breakfast sandwich that names no filling is egg and cheese at almost every counter
   // ("Sourdough Breakfast Sandwich"): estimated that way, never above limited confidence (DEC-064).
   if (
@@ -351,7 +353,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     if (form !== "curry") parts.push(c(pieceId, lo, hi, `${rule.label} (${why})`));
   }
   if (!named_ && eggCount != null && (!rule || /\begg|omelet|omelette|frittata|scramble/.test(t)))
-    parts.push(breakfast && countOf(t, /eggs?\b/) == null ? c("egg", 45, 100, "1-2 eggs") : c("egg", eggCount * 45, eggCount * 55, `${eggCount} eggs`));
+    parts.push(breakfast && countOf(t, /eggs?\b/) == null ? c("egg", 40, 100, "1-2 eggs") : c("egg", eggCount * 45, eggCount * 55, `${eggCount} eggs`));
 
   // 2. What the dish form requires.
   const inches = t.match(/\b(6|8|12)\s*(?:"|''|in\b|inch)/);
@@ -456,8 +458,9 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   const extras: [RegExp, string, number, number, string][] = [
     [/\b(mayo|mayonnaise|aioli|ranch|chipotle mayo)\b/, "mayo", 10, 25, "mayo-style sauce"],
     [/\b(mustard)\b/, "mustard", 5, 15, "mustard"],
-    [/\b(american cheese|swiss|provolone|cheddar|jack|mozzarella|feta|cheese)\b/, form === "pizza" ? "none" : /\bmozzarella\b/.test(t) ? "mozzarella" : "cheddar", 20, 40, "cheese"],
-    [/\b(bacon)\b/, "bacon", 12, 24, "bacon"],
+    // A breakfast sandwich holds one slice of cheese and two thin strips of bacon at the low end (DEC-070).
+    [/\b(american cheese|swiss|provolone|cheddar|jack|mozzarella|feta|cheese)\b/, form === "pizza" ? "none" : /\bmozzarella\b/.test(t) ? "mozzarella" : "cheddar", breakfast ? 14 : 20, 40, "cheese"],
+    [/\b(bacon)\b/, "bacon", breakfast ? 8 : 12, 24, "bacon"],
     [/\b(avocado|guacamole)\b/, "avocado", 35, 70, "avocado"],
     [/\b(tzatziki)\b/, "tzatziki", 30, 60, "tzatziki"],
     [/\b(marinara|tomato sauce|vodka sauce|parm|parmigiana)\b/, "marinara", 60, 120, "tomato sauce"],
@@ -499,6 +502,15 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
   if (!named_ && fried && rule && !rule.fried) parts.push(c("oil", 5, 15, "frying"));
 
   if (parts.length === 0 || parts.some((p) => !foodById(p.id))) return null;
+  // Small formats ("Wake-Up Wrap", "Snack Wrap", "Omelet Bites", "Croissant Stuffer", sliders, minis)
+  // are about half a regular portion: chains publish 7-17 g protein for them, not a full wrap's 20-40.
+  if (/\b(wake[- ]?up wrap|snack wrap|bites|stuffers?|sliders?|minis?|mini)\b/.test(head)) {
+    for (const part of parts) {
+      part.low = Math.round(part.low * 0.4);
+      part.grams = Math.round(part.grams * 0.5);
+      part.high = Math.round(part.high * 0.65);
+    }
+  }
 
   const total = (pick: (p: Component) => number) => {
     let kcal = 0, p = 0, carbs = 0, f = 0, fiber = 0, sugar = 0, sat = 0;
