@@ -10,12 +10,20 @@ import type { GoalId } from "./goals.ts";
 export type FuelProfile = {
   minProtein: number | null;
   maxCalories: number | null;
+  /** Calories per gram of protein at most ("1:15 or better"), DEC-074. */
+  maxRatio?: number | null;
 };
 
 export const EMPTY_PROFILE: FuelProfile = {
   minProtein: null,
   maxCalories: null,
+  maxRatio: null,
 };
+
+/** True when the customer set any limit of their own. */
+export function hasLimits(profile: FuelProfile) {
+  return profile.minProtein != null || profile.maxCalories != null || profile.maxRatio != null;
+}
 
 export const PRESETS: { id: string; label: string; goal: GoalId; profile: FuelProfile }[] = [
   {
@@ -43,18 +51,19 @@ export function fitsProfile(order: Order, profile: FuelProfile) {
   // A meal is shown and counted only with known protein and calories, as before (NUT-03).
   const shown = plateTotals(order.lines);
   if (!shown.known.p || !shown.known.cal || shown.p <= 0 || shown.cal <= 0) return false;
-  if (profile.minProtein != null || profile.maxCalories != null) {
+  if (hasLimits(profile)) {
     const food = strictPlate(order);
     if (!food) return false;
     if (profile.minProtein != null && food.p < profile.minProtein) return false;
     if (profile.maxCalories != null && food.cal > profile.maxCalories) return false;
+    if (profile.maxRatio != null && Math.round(food.cal / Math.max(food.p, 1)) > profile.maxRatio) return false;
   }
   return true;
 }
 
 /** True when the meal fits the customer's nutritional limits only on GSG's estimate: shown as "Estimated match". */
 export function estimatedMatch(order: Order, profile: FuelProfile) {
-  if (profile.minProtein == null && profile.maxCalories == null) return false;
+  if (!hasLimits(profile)) return false;
   return Boolean(strictPlate(order)?.estimated) && fitsProfile(order, profile);
 }
 

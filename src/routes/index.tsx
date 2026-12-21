@@ -18,6 +18,7 @@ import { mixList } from "@/lib/mixed-list";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
+  hasLimits,
   fuelCombos,
   smartAsk,
   type FuelProfile,
@@ -200,6 +201,7 @@ function Home() {
         setProfile({
           minProtein: parsed.minProtein ?? null,
           maxCalories: parsed.maxCalories ?? null,
+          maxRatio: parsed.maxRatio ?? null,
         });
       } catch {
         setProfile(EMPTY_PROFILE);
@@ -746,6 +748,11 @@ function Home() {
     setProfile(next);
     localStorage.setItem("gsg-profile", JSON.stringify(next));
   }
+  function chooseRatio(ratio: number | null) {
+    const next = { ...profile, maxRatio: ratio };
+    setProfile(next);
+    localStorage.setItem("gsg-profile", JSON.stringify(next));
+  }
   function applyMode(mode: Mode) {
     chooseGoal(mode.goal);
     const next = { ...profile, minProtein: mode.minProtein, maxCalories: mode.maxCalories };
@@ -982,7 +989,14 @@ function Home() {
               {locStatus === "loading" || locStatus === "asking" ? (
                 <p className="mt-4 text-sm text-muted">Finding your best fuel.</p>
               ) : null}
-              <FilterBar goal={goal} onGoal={chooseGoal} minProtein={profile.minProtein} onMinProtein={chooseMin} />
+              <FilterBar
+                goal={goal}
+                onGoal={chooseGoal}
+                minProtein={profile.minProtein}
+                onMinProtein={chooseMin}
+                maxRatio={profile.maxRatio ?? null}
+                onMaxRatio={chooseRatio}
+              />
               <NearList
                 goal={goal}
                 places={nearby.filter((place) => place.lane === lane)}
@@ -1126,7 +1140,7 @@ function NearList({
   onPick: (id: string) => void;
 }) {
   void revision;
-  const limited = profile.minProtein != null || profile.maxCalories != null;
+  const limited = hasLimits(profile);
   // One rule (rank.ts `qualifies`) for the counts, the ranking and the restaurant screen.
   // With a goal other than "best overall" the list re-ranks by each place's best meal for that
   // goal (owner 2026-12-16: "every time you click it, it changes the whole list"; DEC-059).
@@ -1312,12 +1326,16 @@ function FilterBar({
   onGoal,
   minProtein,
   onMinProtein,
+  maxRatio,
+  onMaxRatio,
   compact = false,
 }: {
   goal: GoalId;
   onGoal: (goal: GoalId) => void;
   minProtein?: number | null;
   onMinProtein?: (grams: number | null) => void;
+  maxRatio?: number | null;
+  onMaxRatio?: (ratio: number | null) => void;
   compact?: boolean;
 }) {
   return (
@@ -1362,6 +1380,33 @@ function FilterBar({
                   }
                 >
                   {grams == null ? "Any" : `${grams}g`}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+      {onMaxRatio ? (
+        // Calories per gram of protein at most: "1:15 or better" (owner 2026-12-21, DEC-074).
+        <div className="mt-2 flex items-center gap-1.5">
+          <span className="w-14 shrink-0 text-[11px] leading-tight font-bold tracking-wide text-muted uppercase">Ratio or better</span>
+          <div className="grid flex-1 grid-cols-6 gap-1" role="radiogroup" aria-label="Ratio or better">
+            {[null, 10, 15, 20, 25, 30].map((ratio) => {
+              const on = (maxRatio ?? null) === ratio;
+              return (
+                <button
+                  key={ratio ?? "any"}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={ratio == null ? "Any ratio" : `1 to ${ratio} or better`}
+                  onClick={() => onMaxRatio(ratio)}
+                  className={
+                    "min-h-9 rounded-full text-[13px] font-bold tabular-nums transition " +
+                    (on ? "bg-fg text-bg" : "bg-surface-2 text-fg ring-1 ring-line")
+                  }
+                >
+                  {ratio == null ? "Any" : `1:${ratio}`}
                 </button>
               );
             })}
@@ -1664,7 +1709,7 @@ function PlaceView({
   const restOfMenu = orders.filter(
     (order) => isAvailableNow(order) && order.intent === intent && !shownIds.has(order.id),
   );
-  const filtered = strictGoals || profile.minProtein != null || profile.maxCalories != null;
+  const filtered = strictGoals || hasLimits(profile);
   useEffect(() => {
     const at = changedAt.current;
     if (at == null) return;
@@ -1988,9 +2033,9 @@ function CoolerCombos({
   profile,
 }: {
   lane: "quick" | "lunch";
-  profile: { minProtein: number | null; maxCalories: number | null };
+  profile: FuelProfile;
 }) {
-  const combos = coolerCombos(lane, { minProtein: profile.minProtein, maxCalories: profile.maxCalories });
+  const combos = coolerCombos(lane, { minProtein: profile.minProtein, maxCalories: profile.maxCalories, maxRatio: profile.maxRatio ?? null });
   if (!combos.length) return null;
   return (
     <section className="rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-line" data-testid="cooler-combos">
@@ -2091,7 +2136,7 @@ function TypicalMenu({
 }: {
   place: NearbyPlace;
   lane: "quick" | "lunch";
-  profile: { minProtein: number | null; maxCalories: number | null };
+  profile: FuelProfile;
 }) {
   const type = placeType(place.name, place.board, place.kinds);
   if (!type) return null;

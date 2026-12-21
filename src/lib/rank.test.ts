@@ -136,3 +136,18 @@ test("TST-TOP-05 drinks are never recommended, even with an estimate; shakes sta
   assert.equal(estimateDish("Kingfisher 5"), null);
   assert.notEqual(estimateDish("Fish and chips"), null);
 });
+
+test("RM-RATIO-01: a ratio limit (\"1:15 or better\") keeps only meals at or under that ratio, everywhere", async () => {
+  const { qualifies, shownRatio } = await import("./rank.ts");
+  const { coolerCombos } = await import("./cooler.ts");
+  const { PLACE_TYPES, typicalMenu } = await import("./typical-menu.ts");
+  const lean = plate("Grilled chicken plate", 450, 45, null); // 1:10
+  const heavy = plate("Chicken parm hero", 1100, 50, null); // 1:22
+  assert.equal(shownRatio(45, 450), 10);
+  assert.ok(qualifies(lean, "lunch", { minProtein: null, maxCalories: null, maxRatio: 15 }));
+  assert.ok(!qualifies(heavy, "lunch", { minProtein: null, maxCalories: null, maxRatio: 15 }));
+  assert.ok(qualifies(heavy, "lunch", { minProtein: null, maxCalories: null, maxRatio: null }));
+  for (const combo of coolerCombos("lunch", { minProtein: null, maxCalories: null, maxRatio: 12 }))
+    assert.ok(Math.round(combo.calories / combo.protein) <= 12);
+  for (const type of PLACE_TYPES) for (const dish of typicalMenu(type, "lunch", { maxRatio: 20 })) assert.ok(dish.ratio <= 20, `${type.id}: ${dish.name}`);
+});

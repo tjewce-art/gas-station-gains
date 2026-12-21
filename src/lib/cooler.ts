@@ -37,7 +37,7 @@ const TARGET = { lunch: 35, quick: 25 } as const;
  */
 export function coolerCombos(
   lane: "lunch" | "quick",
-  limits: { minProtein: number | null; maxCalories: number | null } = { minProtein: null, maxCalories: null },
+  limits: { minProtein: number | null; maxCalories: number | null; maxRatio?: number | null } = { minProtein: null, maxCalories: null },
   count = 5,
 ): CoolerCombo[] {
   const target = Math.max(limits.minProtein ?? 0, TARGET[lane]);
@@ -51,6 +51,7 @@ export function coolerCombos(
     const calories = picked.reduce((s, i) => s + i.cal, 0);
     if (protein < target) return;
     if (limits.maxCalories != null && calories > limits.maxCalories) return;
+    if (limits.maxRatio != null && Math.round(calories / Math.max(protein, 1)) > limits.maxRatio) return;
     all.push({ items: picked, protein, calories });
   };
   for (let a = 0; a < items.length; a += 1)

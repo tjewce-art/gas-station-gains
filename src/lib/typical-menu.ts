@@ -284,7 +284,7 @@ export function typicalLabel(type: PlaceType) {
 export function typicalMenu(
   type: PlaceType,
   lane: "quick" | "lunch",
-  limits: { minProtein?: number | null; maxCalories?: number | null } = {},
+  limits: { minProtein?: number | null; maxCalories?: number | null; maxRatio?: number | null } = {},
 ): TypicalDish[] {
   const floor = Math.max(lane === "lunch" ? 20 : 12, limits.minProtein ?? 0);
   const out: TypicalDish[] = [];
@@ -304,6 +304,7 @@ export function typicalMenu(
     };
     if (dish.p < floor) continue;
     if (limits.maxCalories != null && e.kcal > limits.maxCalories) continue;
+    if (limits.maxRatio != null && dish.ratio > limits.maxRatio) continue;
     out.push(dish);
   }
   return out.sort((a, b) => a.ratio - b.ratio);

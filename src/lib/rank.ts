@@ -160,7 +160,13 @@ export const MAX_RECOMMENDATIONS = 15;
 export const DEFAULT_MIN_PROTEIN = { lunch: 20, quick: 12 } as const;
 
 /** Customer limits that change which meals count (prices are no longer part of GSG). */
-export type MealLimits = { minProtein: number | null; maxCalories: number | null };
+/** maxRatio: calories per gram of protein as shown ("1:15 or better" = 15), the customer's own limit (DEC-074). */
+export type MealLimits = { minProtein: number | null; maxCalories: number | null; maxRatio?: number | null };
+
+/** The ratio as shown on a meal: calories per gram of protein, rounded. */
+export function shownRatio(p: number, cal: number) {
+  return Math.round(cal / Math.max(p, 1));
+}
 
 /**
  * The protein and calories a meal is judged on: published values as printed; an estimate at its
@@ -198,6 +204,7 @@ export function qualifies(
   const floor = Math.max(5, limits.minProtein ?? DEFAULT_MIN_PROTEIN[lane]);
   if (food.p < floor) return false;
   if (limits.maxCalories != null && food.cal > limits.maxCalories) return false;
+  if (limits.maxRatio != null && shownRatio(food.p, food.cal) > limits.maxRatio) return false;
   if (isDrink(order.title)) return false;
   return lane === "quick" || isPrimaryMeal(order.title) || food.p >= 25;
 }
