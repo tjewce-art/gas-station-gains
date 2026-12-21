@@ -37,5 +37,28 @@
    "licence": "Public domain",
    "author": "see source page"
   }
+ ],
+ "chicken-sandwich": [
+  {
+   "file": "/dishes/chicken-sandwich-1.webp",
+   "commonsTitle": "File:Chicken sandwich.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Chicken_sandwich.jpg",
+   "licence": "CC BY-SA 3.0",
+   "author": "Tmannya"
+  },
+  {
+   "file": "/dishes/chicken-sandwich-2.webp",
+   "commonsTitle": "File:American tawook sandwich.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:American_tawook_sandwich.jpg",
+   "licence": "CC BY-SA 4.0",
+   "author": "Shafiakamran"
+  },
+  {
+   "file": "/dishes/chicken-sandwich-3.webp",
+   "commonsTitle": "File:2015 0929 Chinny's broodje kerrie kip.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2015_0929_Chinny's_broodje_kerrie_kip.jpg",
+   "licence": "CC BY-SA 4.0",
+   "author": "Takeaway"
+  }
  ]
 }
