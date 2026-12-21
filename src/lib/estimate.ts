@@ -84,11 +84,12 @@ type ProteinRule = {
 
 const PROTEINS: ProteinRule[] = [
   { test: /\b(chicken|pollo|tenders?|nuggets?|wings?)\b/, fried: "chicken-fried", id: "chicken-grilled", label: "chicken", portion: { sandwich: [110, 170], plate: [140, 220], salad: [85, 140] }, rawShare: [0.75, 1] },
+  { test: /\bturkey (burger|patty|patties)\b/, id: "turkey-patty", label: "turkey patty", portion: { sandwich: [100, 150], plate: [100, 170], salad: [85, 140] } },
   { test: /\b(turkey)\b/, id: "turkey-deli", label: "turkey", portion: { sandwich: [70, 140], plate: [140, 200], salad: [70, 120] } },
   { test: /\b(roast beef|pastrami|corned beef)\b/, id: "roast-beef", label: "roast beef", portion: { sandwich: [70, 140], plate: [140, 200], salad: [70, 120] } },
   { test: /\b(ribeye|rib eye|rib-eye|delmonico|prime rib|cowboy steak|tomahawk)\b/, id: "ribeye", label: "ribeye", portion: { sandwich: [85, 140], plate: [200, 340], salad: [85, 140] }, rawShare: [0.7, 0.8] },
   { test: /\b(steak|sirloin|filet|strip steak|cheesesteak|carne asada|skirt|flank|churrasco)\b/, id: "sirloin", label: "steak", portion: { sandwich: [85, 140], plate: [140, 230], salad: [85, 140] }, rawShare: [0.7, 0.8] },
-  { test: /\b(burger|cheeseburger|patty|hamburger)\b/, id: "beef-80", label: "beef patty", portion: { sandwich: [85, 150], plate: [85, 150], salad: [85, 150] }, rawShare: [0.7, 0.8] },
+  { test: /\b(burger|cheeseburger|patty|hamburger|chopped cheese|ground beef)\b/, id: "beef-80", label: "beef patty", portion: { sandwich: [85, 150], plate: [85, 150], salad: [85, 150] }, rawShare: [0.7, 0.8] },
   { test: /\b(brisket)\b/, id: "brisket", label: "brisket", portion: { sandwich: [85, 140], plate: [140, 220], salad: [85, 140] } },
   { test: /\b(gyro)\b/, id: "gyro", label: "gyro meat", portion: { sandwich: [100, 160], plate: [140, 200], salad: [85, 140] } },
   { test: /\b(salmon)\b/, id: "salmon", label: "salmon", portion: { sandwich: [85, 140], plate: [140, 200], salad: [85, 140] }, rawShare: [0.8, 0.9] },
@@ -116,11 +117,11 @@ function formOf(t: string): Form {
   if (/\b(tikka|masala|korma|vindaloo|curry|saag|stew|goulash|chili|butter chicken|makhani)\b/.test(t)) return "curry";
   if (/\b(omelet|omelette|frittata|scramble)\b/.test(t)) return "omelet";
   if (/\b(burger|cheeseburger|hamburger)\b/.test(t)) return "burger";
-  if (/\b(hero|sub|hoagie|grinder|cheesesteak|po'? ?boy)\b/.test(t)) return "hero";
+  if (/\b(hero|sub|hoagie|grinder|cheesesteak|chopped cheese|po'? ?boy)\b/.test(t)) return "hero";
   if (/\bwrap\b/.test(t)) return "wrap";
   if (/\b(bagel)\b/.test(t)) return "bagel";
   if (/\b(gyro|souvlaki|pita)\b/.test(t) && !/\b(plate|platter|dinner)\b/.test(t)) return "pita";
-  if (/\b(sandwich|club|melt|panini|blt|roll|slider|biscuit|croissant|toast|flatbread|wedge)\b/.test(t)) return "sandwich";
+  if (/\b(sandwich|club|melt|panini|blt|roll|slider|biscuit|croissant|toast|flatbread|wedge|on rye|on sourdough|on ciabatta)\b/.test(t)) return "sandwich";
   if (/\b(burrito)\b/.test(t) && !/\bbowl\b/.test(t)) return "burrito";
   if (/\b(quesadilla)\b/.test(t)) return "quesadilla";
   if (/\b(tacos?)\b/.test(t)) return "taco";
@@ -268,7 +269,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
       (/\b(biscuit|croissant|english muffin|muffin)\b/.test(head) && /\b(sausage|bacon|ham|chicken)\b/.test(head))) &&
     !/\b(salad|platter|plate|omelet|omelette)\b/.test(head);
   const friedNamed =
-    (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn|chicharr[oó]n(es)?|lemon chicken|honey chicken|coconut shrimp)\b/.test(head) ||
+    (/\b(fried|crispy|crunchy|breaded|battered|tempura|parm|parmigiana|parmesan|cutlet|schnitzel|tenders?|nuggets?|fingers|strips|bites|katsu|popcorn|chicharr[oó]n(es)?|lemon chicken|honey chicken|coconut shrimp|fish (and|&|n'?) chips)\b/.test(head) ||
       /\b(fried|crispy|breaded|battered|hand-breaded) (chicken|fish|shrimp|cod|haddock|tenders?|cutlet)|\b(chopped )?(tenders|nuggets)\b/.test(t)) &&
     !/\bgrilled\b/.test(head) &&
     // "Fried rice" fries the rice, not the meat in it.
@@ -283,7 +284,7 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
 
   // 1. The protein: only one the name names, else one the description names (none is invented).
   const rule = PROTEINS.find((r) => r.test.test(head)) ?? PROTEINS.find((r) => named(t, r.test));
-  const eggCount = breakfast && /\begg/.test(head) ? (countOf(t, /eggs?\b/) ?? 1.5) : breakfast ? null : countOf(t, /eggs?\b/) ?? (/\b(omelet|omelette|frittata|scramble)\b/.test(t) ? 3 : /\begg\b/.test(head) ? 2 : null);
+  const eggCount = breakfast && /\begg/.test(head) ? (countOf(t, /eggs?\b/) ?? 1.5) : breakfast ? null : countOf(t, /eggs?\b/) ?? (/\b(omelet|omelette|frittata|scramble)\b/.test(t) ? 3 : /\beggs?\b/.test(head) ? 2 : null);
   const named_ = namedDish(head, t, form, rule);
   if (!named_ && !rule && eggCount == null && form !== "pizza" && !/\b(cheese|beans|lentils?|avocado toast)\b/.test(t)) return null;
   if (named_) parts.push(...named_.parts);
@@ -352,8 +353,16 @@ export function estimateMeal(title: string, description = ""): MealEstimate | nu
     const pieceId = /\bwings?\b/.test(head) || (/\bwings?\b/.test(t) && !/\b(tenders?|nuggets?)\b/.test(head)) ? "wing" : id;
     if (form !== "curry") parts.push(c(pieceId, lo, hi, `${rule.label} (${why})`));
   }
-  if (!named_ && eggCount != null && (!rule || /\begg|omelet|omelette|frittata|scramble/.test(t)))
-    parts.push(breakfast && countOf(t, /eggs?\b/) == null ? c("egg", 40, 100, "1-2 eggs") : c("egg", eggCount * 45, eggCount * 55, `${eggCount} eggs`));
+  if (!named_ && eggCount != null && (!rule || /\begg|omelet|omelette|frittata|scramble/.test(t))) {
+    // Egg whites are cooked on an oiled griddle; an omelette uses four or five whites.
+    if (/\begg whites?\b/.test(t)) parts.push(c("oil", 4, 10, "cooking fat"));
+    parts.push(
+      // Egg whites: about three whites (90-150 g), far leaner than whole eggs (DEC-075).
+      /\begg whites?\b/.test(t)
+        ? /\b(omelet|omelette|frittata|scramble)\b/.test(t) ? c("egg-white", 130, 200, "egg whites") : c("egg-white", 90, 150, "egg whites")
+        : breakfast && countOf(t, /eggs?\b/) == null ? c("egg", 40, 100, "1-2 eggs") : c("egg", eggCount * 45, eggCount * 55, `${eggCount} eggs`),
+    );
+  }
 
   // 2. What the dish form requires.
   const inches = t.match(/\b(6|8|12)\s*(?:"|''|in\b|inch)/);

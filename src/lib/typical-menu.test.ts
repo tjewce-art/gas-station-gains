@@ -90,3 +90,28 @@ test("RM-EST-24: hot dogs, chili dogs and corn dogs are estimated from USDA reci
   assert.ok(two.p >= one.p * 1.8);
   assert.equal(estimateDish("Hot Dog Bun Only"), null);
 });
+
+test("RM-TYP-05: typical menus are full for every type; delis outnumber bagel shops; new cuisines are typed", () => {
+  for (const type of PLACE_TYPES) assert.ok(typicalMenu(type, "lunch").length >= 4, `${type.id} lunch has too few dishes`);
+  const deli = placeType("Main Street Deli")!;
+  const bagel = placeType("Bagel Express")!;
+  assert.ok(deli.dishes.length > bagel.dishes.length);
+  assert.ok(typicalMenu(deli, "lunch").length >= 12);
+  assert.equal(placeType("Golden Krust Caribbean Bakery")?.id, "caribbean");
+  assert.equal(placeType("Seoul Garden", "korean")?.id, "korean");
+  assert.equal(placeType("Green Leaf Salads")?.id, "bowl");
+  assert.equal(placeType("Bowlmor Lanes"), null);
+});
+
+test("RM-EST-25: egg whites, turkey burgers, steak and eggs, pastrami on rye, chopped cheese and fish and chips", () => {
+  const whites = estimateDish("Egg White Omelette")!;
+  const whole = estimateDish("Three Egg Omelette")!;
+  assert.ok(whites.parts.some((p) => p.id === "egg-white"));
+  assert.ok(whites.kcal < whole.kcal / 1.4, `whites ${whites.kcal} vs whole ${whole.kcal}`);
+  assert.ok(estimateDish("Turkey Burger")!.parts.some((p) => p.id === "turkey-patty"));
+  assert.ok(estimateDish("Steak and Eggs")!.parts.some((p) => p.id === "egg"));
+  const pastrami = estimateDish("Hot Pastrami on Rye")!;
+  assert.ok(pastrami.parts.some((p) => p.id === "bread") && !pastrami.parts.some((p) => p.id === "rice"));
+  assert.ok(estimateDish("Chopped Cheese")!.parts.some((p) => p.id === "beef-80"));
+  assert.ok(estimateDish("Fish and Chips")!.parts.some((p) => p.id === "fish-fried"));
+});

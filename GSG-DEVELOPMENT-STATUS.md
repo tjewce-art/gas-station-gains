@@ -10,7 +10,7 @@ Active document 3 of 4. Updated 2026-12-21.
 | Cycle | **Milestone "real meals on my phone" (DEC-049) complete on the beta at `36908d4`; one independent review by the owner follows.** Cycle 3A complete at `d228971`. |
 | Production | Unchanged. |
 
-## Latest change (2026-12-21, DEC-067)
+## Latest change (2026-12-21, DEC-067 to DEC-075)
 
 - Dunkin' re-reads its menu when opened if the saved one has no nutrition.
 - DEC-068: hourly GitHub Action runs the research queue. **Owner action:** set `GSG_DRAIN_SECRET` (24+ characters) on the beta in Vercel, and add the same value plus the Vercel automation-bypass secret as GitHub secrets `GSG_DRAIN_SECRET` and `GSG_BETA_BYPASS_SECRET`; and `GSG_BETA_DATABASE_URL` for the monthly chain reader.
@@ -20,6 +20,9 @@ Active document 3 of 4. Updated 2026-12-21.
 - DEC-071: Burger King readable without picking a store (244 items with nutrition, dry run); "as served" nutrition fix. Saved once the monthly job has its database secret.
 - DEC-072: 23 logos in use; first meal shows 1.8-2.8 s after "Use my location" on the beta; Domino's not readable (typical menu).
 - DEC-073: hot dogs, chili dogs and corn dogs estimated. Beta `7da81c1` checked at 360/390/430 px: no horizontal overflow on the list or a chain page.
+- DEC-074: "Ratio or better" filter (Any, 1:10, 1:15, 1:20, 1:25, 1:30) under Min protein; remembered on the device.
+- DEC-075: bigger, tastier typical menus for every type (delis 18 dishes, bagel shops 10 with basic deli; new Caribbean, Korean and salad/bowl types) and estimator fixes for egg whites, turkey burgers, steak and eggs, sandwiches on rye, chopped cheese and fish and chips.
+- Next (owner 2026-12-21): fresh health/fitness colour scheme with before/after screenshots for approval; bigger, more appetizing place icons; 3-4 photo variants per dish type with no repeats in one list (needs a second free photo library; Wikimedia throttles this session).
 - Still open: Popeyes, Burger King and Starbucks menus are saved only when the monthly job runs with its database secret; dish photos not fetched (Wikimedia throttles this session's address; run `node --experimental-strip-types scripts/dish-photos/fetch.mjs` from another network); Domino's and Checkers unreadable; design pass waits for the owner's reference apps.
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
