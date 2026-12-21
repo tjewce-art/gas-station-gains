@@ -40,8 +40,10 @@ export async function fileInfo(title) {
   const html = await res.text();
   const url = html.match(/https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/[0-9a-f]\/[0-9a-f]{2}\/[^"?]+/)?.[0];
   if (!url) return null;
-  const licence = text(html.match(/licensetpl&#95;short">([^<]*)/)?.[1] ?? html.match(/licensetpl_short">([^<]*)/)?.[1] ?? "");
-  const authorCell = html.match(/id="fileinfotpl_aut"[^>]*>[\s\S]*?<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/)?.[1];
+  // The licence and author cells may carry extra attributes (style="display:none;") and an escaped
+  // underscore ("&#95;"); both forms are read (DEC-077).
+  const licence = text(html.match(/licensetpl(?:&#95;|_)short"[^>]*>([^<]*)/)?.[1] ?? "");
+  const authorCell = html.match(/id="fileinfotpl(?:&#95;|_)aut"[^>]*>[\s\S]*?<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/)?.[1];
   const info = html.match(/class="fileInfo">\(([^)]*)\)/)?.[1] ?? "";
   const dims = info.match(/([\d,]+) × ([\d,]+)/);
   const size = info.match(/file size: ([\d.]+) (KB|MB)/);
