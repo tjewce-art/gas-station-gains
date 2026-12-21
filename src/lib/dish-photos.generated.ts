@@ -8,6 +8,9 @@ export const PHOTO_FILES: Record<string, string[]> = {
   "cheeseburger": [
     "/dishes/cheeseburger.webp"
   ],
+  "chicken-caesar": [
+    "/dishes/chicken-caesar-1.webp"
+  ],
   "chicken-over-rice": [
     "/dishes/chicken-over-rice-1.webp",
     "/dishes/chicken-over-rice-2.webp",
@@ -23,6 +26,22 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/grilled-chicken-plate-2.webp",
     "/dishes/grilled-chicken-plate-3.webp",
     "/dishes/grilled-chicken-plate-4.webp"
+  ],
+  "grilled-chicken-salad": [
+    "/dishes/grilled-chicken-salad-1.webp",
+    "/dishes/grilled-chicken-salad-2.webp",
+    "/dishes/grilled-chicken-salad-3.webp"
+  ],
+  "omelette": [
+    "/dishes/omelette-1.webp",
+    "/dishes/omelette-2.webp",
+    "/dishes/omelette-3.webp"
+  ],
+  "pizza-slice": [
+    "/dishes/pizza-slice-1.webp",
+    "/dishes/pizza-slice-2.webp",
+    "/dishes/pizza-slice-3.webp",
+    "/dishes/pizza-slice-4.webp"
   ],
   "rice-bowl": [
     "/dishes/rice-bowl-1.webp",
@@ -40,5 +59,11 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/steak-1.webp",
     "/dishes/steak-2.webp",
     "/dishes/steak-3.webp"
+  ],
+  "sub": [
+    "/dishes/sub-1.webp",
+    "/dishes/sub-2.webp",
+    "/dishes/sub-3.webp",
+    "/dishes/sub-4.webp"
   ]
 };
