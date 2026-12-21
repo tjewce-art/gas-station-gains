@@ -19,6 +19,8 @@ Active document 3 of 4. Updated 2026-12-21.
 - DEC-070 blind estimate check: on Dunkin' the cautious protein end used to overstate 16 of 35 items (small wraps, bites, breakfast sandwiches); now 0 of 35. Held-out Popeyes sample is small (3 items).
 - DEC-071: Burger King readable without picking a store (244 items with nutrition, dry run); "as served" nutrition fix. Saved once the monthly job has its database secret.
 - DEC-072: 23 logos in use; first meal shows 1.8-2.8 s after "Use my location" on the beta; Domino's not readable (typical menu).
+- DEC-073: hot dogs, chili dogs and corn dogs estimated. Beta `7da81c1` checked at 360/390/430 px: no horizontal overflow on the list or a chain page.
+- Still open: Popeyes, Burger King and Starbucks menus are saved only when the monthly job runs with its database secret; dish photos not fetched (Wikimedia throttles this session's address; run `node --experimental-strip-types scripts/dish-photos/fetch.mjs` from another network); Domino's and Checkers unreadable; design pass waits for the owner's reference apps.
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
 ## Earlier change (2026-12-21, DEC-066)
