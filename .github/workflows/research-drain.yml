@@ -1,0 +1,31 @@
+# Runs queued menu research on the beta every hour (DEC-068). Queued jobs (new menu
+# reads, chain refreshes) otherwise wait until a customer opens the place.
+# Needs two repository secrets, added by the owner:
+#   GSG_DRAIN_SECRET        the same value as the beta's GSG_DRAIN_SECRET (24+ characters)
+#   GSG_BETA_BYPASS_SECRET  Vercel "Protection Bypass for Automation" secret for the beta
+# Without them the job does nothing. Each run lasts about one minute of Actions time.
+name: Research queue (beta)
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run queued research
+        env:
+          DRAIN: ${{ secrets.GSG_DRAIN_SECRET }}
+          BYPASS: ${{ secrets.GSG_BETA_BYPASS_SECRET }}
+          BETA: https://gas-station-gains-git-ccr-c2cf8bab-xqfpb2-life-mechanics.vercel.app
+        run: |
+          if [ -z "$DRAIN" ] || [ -z "$BYPASS" ]; then echo "Secrets not set; nothing to run."; exit 0; fi
+          curl -sS --fail-with-body -m 240 -X POST "$BETA/api/research/drain" \
+            -H "authorization: Bearer $DRAIN" -H "x-vercel-protection-bypass: $BYPASS" \
+            | head -c 2000
