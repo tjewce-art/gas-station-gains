@@ -21,12 +21,14 @@ The full owner directive, requirements register, test register, decision log and
 **Menu integrity**
 - Never show a meal without recorded evidence that it exists **and** applies to that establishment (INT-01, INT-08).
 - No cuisine templates, "usual orders", embedded chain boards, invented prices or invented modifications (§4 of the register lists rejected approaches).
+  - Owner-approved exception (2026-12-16 and 2026-12-21, DEC-064/DEC-066): a place with no readable menu may show a **typical menu for its type**, always labelled "Typical for <type>, not confirmed for this place", tagged "Typical", estimated from USDA data, and limited to one spot in three in a list. It is never presented, stored or counted as the place's own menu.
 - Unknown is not zero. Every nutrition and price value is published / calculated / estimated / unknown.
 - Third-party listings are never "official". LLM-reported evidence labels are never evidence.
 - Enforce integrity at ingestion, storage, retrieval **and** presentation. Hiding things in the UI is not a fix.
 
 **Location**
 - No default or hard-coded location (Long Island, Babylon, Manorville or any other).
+- **National by default** (owner 2026-12-21: "these methods must be used across the board when the app goes live ... no matter where the customer is in the USA"). Every research, reading, estimating, matching and ranking method keys on how a source or place is built, never on a state, city or hand-picked chain list. New York is only the test area because its directory is loaded on the beta. A method that works only for one region or one chain is not done until it is generalised.
 
 **Preservation**
 - Never delete or purge research data, history or code without an archived copy and an owner decision.
