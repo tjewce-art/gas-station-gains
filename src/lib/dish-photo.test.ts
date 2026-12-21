@@ -16,6 +16,10 @@ test("RM-PHOTO-01: menu items map to dish types, specific before generic", () =>
   assert.equal(dishType("Grilled Chicken Pesto Panini with Fresh Mozzarella")?.id, "chicken-sandwich");
   assert.equal(dishType("Grilled Chicken Caesar Salad")?.id, "chicken-caesar");
   assert.equal(dishType("Chicken with Broccoli")?.id, "stir-fry");
+  // RM-PHOTO-04: pasta without meatballs never gets a spaghetti-and-meatballs photo.
+  assert.equal(dishType("Penne with Chicken & Broccoli")?.id, "pasta");
+  assert.equal(dishType("Penne alla Vodka")?.id, "pasta");
+  assert.equal(dishType("Spaghetti and Meatballs")?.id, "spaghetti");
 });
 
 test("RM-PHOTO-02: every typical-menu dish has a dish type; missing photos are listed, not invented", () => {

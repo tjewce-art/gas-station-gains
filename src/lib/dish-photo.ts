@@ -35,7 +35,9 @@ export const DISH_TYPES: DishType[] = [
   t("falafel", /falafel/, "falafel plate", /falafel/i),
   t("pizza-slice", /slice|pizza|\bpie\b|calzone|stromboli/, "pizza slice pepperoni", /pizza/i),
   t("chicken-parm", /parm|parmigiana|parmesan/, "chicken parmigiana", /parm/i),
-  t("spaghetti", /spaghetti|meatball|penne|pasta|ziti|rigatoni|linguine|fettuccine|alfredo|vodka|lasagna/, "spaghetti meatballs", /spaghetti|pasta|meatball/i),
+  t("spaghetti", /spaghetti|meatball/, "spaghetti meatballs", /spaghetti|meatball/i),
+  // Other pasta keeps its own type so a chicken and broccoli penne never shows meatballs.
+  t("pasta", /penne|pasta|ziti|rigatoni|linguine|fettuccine|alfredo|vodka|lasagna|tortellini|ravioli|gnocchi/, "penne pasta", /penne|pasta|ziti|rigatoni|fettuccine/i),
   t("lo-mein", /lo mein|chow mein|noodle|pad thai|see ew|drunken|udon|yakisoba|vermicelli/, "lo mein noodles", /mein|noodle|pad.?thai/i),
   t("fried-rice", /fried rice/, "chicken fried rice", /fried.?rice/i),
   t("general-tso", /general tso|orange chicken|sesame chicken|sweet and sour/, "general tso's chicken", /tso|orange.?chicken|sesame/i),

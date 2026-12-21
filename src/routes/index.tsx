@@ -1603,6 +1603,7 @@ function PickRow({
   photo?: string | null;
   onClick: () => void;
 }) {
+  const [photoFailed, setPhotoFailed] = useState(false);
   return (
     <button
       type="button"
@@ -1615,9 +1616,16 @@ function PickRow({
           alt=""
           className="size-16 shrink-0 rounded-xl bg-white object-contain p-1.5 ring-1 ring-line"
         />
-      ) : photo ? (
+      ) : photo && !photoFailed ? (
         // Bigger tiles with a real food photo (owner 2026-12-21: "bigger and more delicious looking").
-        <img src={photo} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover ring-1 ring-line" />
+        // A photo that fails to load falls back to the food icon, never a broken image.
+        <img
+          src={photo}
+          alt=""
+          loading="lazy"
+          onError={() => setPhotoFailed(true)}
+          className="size-16 shrink-0 rounded-xl object-cover ring-1 ring-line"
+        />
       ) : (
         <span
           className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-4xl ring-1 ring-accent/30"
@@ -2119,12 +2127,17 @@ function CoolerCombos({
 /** A representative photo of the dish type when the library has one, else the place's food icon. */
 function DishThumb({ name, icon }: { name: string; icon: string }) {
   const photo = dishPhoto(name);
+  const [failed, setFailed] = useState(false);
   return (
     <span
       className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-surface text-2xl ring-1 ring-line"
       aria-hidden
     >
-      {photo ? <img src={photo} alt="" className="size-full object-cover" loading="lazy" /> : icon}
+      {photo && !failed ? (
+        <img src={photo} alt="" className="size-full object-cover" loading="lazy" onError={() => setFailed(true)} />
+      ) : (
+        icon
+      )}
     </span>
   );
 }
