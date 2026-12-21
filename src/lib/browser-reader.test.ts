@@ -46,3 +46,18 @@ test("RM-CHAIN-03: a chain menu with no nutrition at all is re-read when a custo
   assert.equal(hasNutrition([{ nutritionStatus: "unavailable" }, { nutritionStatus: "published" }]), true);
   assert.equal(hasNutrition([{ nutritionStatus: "estimated" }]), true);
 });
+
+test("RM-BROWSER-03: nutrition listed per cup size takes the product's name, never the size alone", () => {
+  const data = {
+    product: {
+      name: "Caffe Latte",
+      sizes: [
+        { name: "Tall", nutrition: { calories: 190, protein: 13 } },
+        { name: "Grande", nutrition: { calories: 250, protein: 17 } },
+      ],
+    },
+    orphan: { name: "Venti", nutrition: { calories: 300, protein: 20 } },
+  };
+  const names = itemsFromData(data, "embedded_json").map((i) => i.name).sort();
+  assert.deepEqual(names, ["Caffe Latte, Grande", "Caffe Latte, Tall"]);
+});

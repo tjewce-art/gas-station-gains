@@ -15,6 +15,7 @@ Active document 3 of 4. Updated 2026-12-21.
 - Dunkin' re-reads its menu when opened if the saved one has no nutrition.
 - DEC-068: hourly GitHub Action runs the research queue. **Owner action:** set `GSG_DRAIN_SECRET` (24+ characters) on the beta in Vercel, and add the same value plus the Vercel automation-bypass secret as GitHub secrets `GSG_DRAIN_SECRET` and `GSG_BETA_BYPASS_SECRET`; and `GSG_BETA_DATABASE_URL` for the monthly chain reader.
 - Popeyes typed as chicken, not deli; "Starbucks Coffee Company" recognised; Shah's Halal added (21 of 32 official dishes estimated); gyro estimates fixed.
+- DEC-069, beta `1283975`: Dunkin' shows published nutrition again and every Dunkin' in the list has qualifying meals. Starbucks dry run: 36 items with calories and protein from 40 pages (named by product and size).
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
 ## Earlier change (2026-12-21, DEC-066)

@@ -35,7 +35,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.GSG_BETA_DATABASE_URL }}
           GSG_DB_ISOLATED: "1"
-          GSG_BROWSER_PAGES: "30"
+          GSG_BROWSER_PAGES: "250"
           CHAINS: ${{ github.event.inputs.chains }}
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "Secret GSG_BETA_DATABASE_URL is not set; nothing to save."; exit 0; fi

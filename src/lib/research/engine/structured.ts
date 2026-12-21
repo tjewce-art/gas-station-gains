@@ -440,20 +440,26 @@ export function itemsFromData(data: unknown, via: ExtractMethod, limit = 400): E
  * dish deep inside picker and option objects). Any named object carrying both calories and
  * protein is an item, wherever it sits; containers and component lists are still skipped.
  */
+/** A size on its own ("Grande", "Large") is not an item name: it belongs to the product around it. */
+const SIZE_ONLY = /^(short|tall|grande|venti|trenta|kids?|mini|small|medium|large|x-?large|extra large|regular|single|double|triple)$/i;
+
 function singleItems(data: unknown, via: ExtractMethod, limit: number): EngineItem[] {
   const out: EngineItem[] = [];
   const names = new Set<string>();
   const seen = new Set<unknown>();
-  const walk = (node: unknown, depth: number, key: string) => {
+  const walk = (node: unknown, depth: number, key: string, parent: string | null) => {
     if (!node || typeof node !== "object" || depth > 24 || seen.has(node) || out.length >= limit) return;
     if (/^nutrition|allergen|ingredient/i.test(key)) return;
     seen.add(node);
     if (Array.isArray(node)) {
-      for (const child of node) walk(child, depth + 1, key);
+      for (const child of node) walk(child, depth + 1, key, parent);
       return;
     }
     const row = node as Record<string, unknown>;
-    const name = nameOf(row);
+    const own = nameOf(row);
+    const sizeOnly = own != null && SIZE_ONLY.test(own.trim());
+    // A size-only name takes its product's name ("Caffe Latte, Grande"); with no product it is skipped.
+    const name = sizeOnly ? (parent ? `${parent}, ${own!.trim()}` : null) : own;
     if (name && !NOT_FOOD_NAME.test(name) && !isContainer(row)) {
       const nutrition = nutrientsOf(row);
       if (nutrition.cal != null && nutrition.p != null && !names.has(name.toLowerCase())) {
@@ -468,9 +474,10 @@ function singleItems(data: unknown, via: ExtractMethod, limit: number): EngineIt
         });
       }
     }
-    for (const [k, value] of Object.entries(row)) walk(value, depth + 1, k);
+    const next = own && !sizeOnly ? own : parent;
+    for (const [k, value] of Object.entries(row)) walk(value, depth + 1, k, next);
   };
-  walk(data, 0, "");
+  walk(data, 0, "", null);
   return out;
 }
 

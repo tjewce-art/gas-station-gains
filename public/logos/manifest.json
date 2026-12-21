@@ -110,5 +110,54 @@
   "page": "https://commons.wikimedia.org/wiki/File:Chick-fil-A_Logo.svg",
   "licence": "Public domain",
   "author": "see source page"
+ },
+ "dunkin": {
+  "file": "/logos/dunkin.svg",
+  "commonsTitle": "File:Dunkin' logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Dunkin'_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "popeyes": {
+  "file": "/logos/popeyes.svg",
+  "commonsTitle": "File:Popeyes logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Popeyes_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "kfc": {
+  "file": "/logos/kfc.svg",
+  "commonsTitle": "File:KFC logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:KFC_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "dominos": {
+  "file": "/logos/dominos.svg",
+  "commonsTitle": "File:Dominos pizza logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Dominos_pizza_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "sonic": {
+  "file": "/logos/sonic.svg",
+  "commonsTitle": "File:SONIC New Logo 2020.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:SONIC_New_Logo_2020.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "raising-canes": {
+  "file": "/logos/raising-canes.svg",
+  "commonsTitle": "File:Raising Cane's Chicken Fingers logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Raising_Cane's_Chicken_Fingers_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
+ },
+ "shake-shack": {
+  "file": "/logos/shake-shack.svg",
+  "commonsTitle": "File:Shake Shack logo.svg",
+  "page": "https://commons.wikimedia.org/wiki/File:Shake_Shack_logo.svg",
+  "licence": "Public domain",
+  "author": "see source page"
  }
 }
