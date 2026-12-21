@@ -23,5 +23,22 @@ export const PHOTO_FILES: Record<string, string[]> = {
     "/dishes/grilled-chicken-plate-2.webp",
     "/dishes/grilled-chicken-plate-3.webp",
     "/dishes/grilled-chicken-plate-4.webp"
+  ],
+  "rice-bowl": [
+    "/dishes/rice-bowl-1.webp",
+    "/dishes/rice-bowl-2.webp",
+    "/dishes/rice-bowl-3.webp",
+    "/dishes/rice-bowl-4.webp"
+  ],
+  "salmon": [
+    "/dishes/salmon-1.webp",
+    "/dishes/salmon-2.webp",
+    "/dishes/salmon-3.webp",
+    "/dishes/salmon-4.webp"
+  ],
+  "steak": [
+    "/dishes/steak-1.webp",
+    "/dishes/steak-2.webp",
+    "/dishes/steak-3.webp"
   ]
 };

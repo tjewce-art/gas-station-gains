@@ -106,5 +106,88 @@
    "licence": "CC0",
    "author": "Kaldari"
   }
+ ],
+ "rice-bowl": [
+  {
+   "file": "/dishes/rice-bowl-1.webp",
+   "commonsTitle": "File:Korean.food-Bibimbap-02.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Korean.food-Bibimbap-02.jpg",
+   "licence": "CC BY-SA 2.0",
+   "author": "abex (a flickr user)"
+  },
+  {
+   "file": "/dishes/rice-bowl-2.webp",
+   "commonsTitle": "File:Asiana Airlines NRT to ICN Business Class Lunch- Bibimbap (8300647291).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Asiana_Airlines_NRT_to_ICN_Business_Class_Lunch-_Bibimbap_(8300647291).jpg",
+   "licence": "CC BY 2.0",
+   "author": "Jun Seita from Palo Alto, CA, U.S."
+  },
+  {
+   "file": "/dishes/rice-bowl-3.webp",
+   "commonsTitle": "File:2003 1114CZ (2699639951).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2003_1114CZ_(2699639951).jpg",
+   "licence": "CC BY-SA 2.0",
+   "author": "Marufish from Alor Setar, Malaysia"
+  },
+  {
+   "file": "/dishes/rice-bowl-4.webp",
+   "commonsTitle": "File:20150508최광모DSC09689.JPG",
+   "page": "https://commons.wikimedia.org/wiki/File:20150508%EC%B5%9C%EA%B4%91%EB%AA%A8DSC09689.JPG",
+   "licence": "CC0",
+   "author": "최광모"
+  }
+ ],
+ "salmon": [
+  {
+   "file": "/dishes/salmon-1.webp",
+   "commonsTitle": "File:2021-02-23 20 32 58 Herb-grilled salmon, asparagus and broccoli at the Olive Garden in Fair Lakes, Fairfax County, Virginia.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2021-02-23_20_32_58_Herb-grilled_salmon%2C_asparagus_and_broccoli_at_the_Olive_Garden_in_Fair_Lakes%2C_Fairfax_County%2C_Virginia.jpg",
+   "licence": "CC BY-SA 4.0",
+   "author": "Famartin"
+  },
+  {
+   "file": "/dishes/salmon-2.webp",
+   "commonsTitle": "File:2022-01-29 20 53 20 Blackened Cajun Salmon (6 oz. blackened and grilled salmon fillet with garlic mashed potatoes and steamed broccoli) at the Applebee's in Fair Lakes, Fairfax County, Virginia.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:2022-01-29_20_53_20_Blackened_Cajun_Salmon_(6_oz._blackened_and_grilled_salmon_fillet_with_garlic_mashed_potatoes_and_steamed_broccoli)_at_the_Applebee's_in_Fair_Lakes%2C_Fairfax_County%2C_Virginia.jpg",
+   "licence": "CC BY-SA 4.0",
+   "author": "Famartin"
+  },
+  {
+   "file": "/dishes/salmon-3.webp",
+   "commonsTitle": "File:Apartment Grilled Salmon.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Apartment_Grilled_Salmon.jpg",
+   "licence": "CC BY 2.0",
+   "author": "joshmadison"
+  },
+  {
+   "file": "/dishes/salmon-4.webp",
+   "commonsTitle": "File:Fox's salmon steak, same mushroom sauce, roasted carrots and steamed broccoli. -mycookingadventures (50103299871).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Fox's_salmon_steak%2C_same_mushroom_sauce%2C_roasted_carrots_and_steamed_broccoli._-mycookingadventures_(50103299871).jpg",
+   "licence": "CC BY-SA 2.0",
+   "author": "transcendancing"
+  }
+ ],
+ "steak": [
+  {
+   "file": "/dishes/steak-1.webp",
+   "commonsTitle": "File:20150427최광모111.JPG",
+   "page": "https://commons.wikimedia.org/wiki/File:20150427%EC%B5%9C%EA%B4%91%EB%AA%A8111.JPG",
+   "licence": "CC BY-SA 4.0",
+   "author": "최광모"
+  },
+  {
+   "file": "/dishes/steak-2.webp",
+   "commonsTitle": "File:- EU2024BE 240408 Informal meeting of Agriculture Ministers Genk JNZT 0151 (53640957773).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:-_EU2024BE_240408_Informal_meeting_of_Agriculture_Ministers_Genk_JNZT_0151_(53640957773).jpg",
+   "licence": "CC BY 2.0",
+   "author": "Belgian Presidency of the Council of the EU 2024 from Belgium"
+  },
+  {
+   "file": "/dishes/steak-3.webp",
+   "commonsTitle": "File:02021 0906 (3) Entrecote Steak.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:02021_0906_(3)_Entrecote_Steak.jpg",
+   "licence": "CC BY-SA 4.0",
+   "author": "Silar"
+  }
  ]
 }
