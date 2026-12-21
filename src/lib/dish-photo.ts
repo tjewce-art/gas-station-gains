@@ -101,18 +101,55 @@ export function dishType(name: string): DishType | null {
   return DISH_TYPES.find((type) => type.match.test(n)) ?? null;
 }
 
-/** A representative photo for a menu item, or null when its type has no photo yet. */
-export function dishPhoto(name: string, files: Record<string, string> = PHOTO_FILES): string | null {
+/** A stable small number from a name, so one dish keeps the same variant everywhere. */
+function hash(text: string) {
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+type PhotoFiles = Record<string, string[]>;
+
+/**
+ * A representative photo for a menu item, or null when its type has no photo yet. A type has
+ * several variants (DEC-077); the item's name picks one, so the same dish always shows the same photo.
+ */
+export function dishPhoto(name: string, files: PhotoFiles = PHOTO_FILES): string | null {
   const type = dishType(name);
-  return type ? (files[type.id] ?? null) : null;
+  const variants = type ? files[type.id] : undefined;
+  return variants?.length ? variants[hash(name.toLowerCase()) % variants.length] : null;
+}
+
+/**
+ * A photo chooser for one list: never the same picture twice (owner 2026-12-21: "I don't want to
+ * have the same picture like 5 times"). Each call takes the next unused variant of the dish's type,
+ * starting from the one `dishPhoto` would pick; null once a type's variants are used up, and the
+ * row then shows its food icon.
+ */
+export function photoPicker(files: PhotoFiles = PHOTO_FILES) {
+  const used = new Set<string>();
+  return (name: string): string | null => {
+    const type = dishType(name);
+    const variants = type ? files[type.id] : undefined;
+    if (!variants?.length) return null;
+    const start = hash(name.toLowerCase()) % variants.length;
+    for (let i = 0; i < variants.length; i += 1) {
+      const photo = variants[(start + i) % variants.length];
+      if (!used.has(photo)) {
+        used.add(photo);
+        return photo;
+      }
+    }
+    return null;
+  };
 }
 
 /** Dish types seen in these names that have no photo yet: the library's to-do list. */
-export function typesNeedingPhotos(names: string[], files: Record<string, string> = PHOTO_FILES): string[] {
+export function typesNeedingPhotos(names: string[], files: PhotoFiles = PHOTO_FILES): string[] {
   const ids = new Set<string>();
   for (const name of names) {
     const type = dishType(name);
-    if (type && !files[type.id]) ids.add(type.id);
+    if (type && !files[type.id]?.length) ids.add(type.id);
   }
   return [...ids].sort();
 }

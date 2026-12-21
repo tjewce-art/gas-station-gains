@@ -13,7 +13,7 @@ import { tidyMenu } from "@/lib/menu-tidy";
 import { coolerIcon, placeIcon } from "@/lib/place-icon";
 import { placeType, typicalLabel, typicalMenu } from "@/lib/typical-menu";
 import { brandLogo } from "@/lib/brand-logo";
-import { dishPhoto } from "@/lib/dish-photo";
+import { dishPhoto, photoPicker } from "@/lib/dish-photo";
 import { mixList } from "@/lib/mixed-list";
 import {
   EMPTY_PROFILE,
@@ -1204,7 +1204,10 @@ function NearList({
         Confirmed menus only
       </label>
       <ul className="mt-2 flex flex-col gap-2">
-        {mixed.map(({ item }) => {
+        {(() => {
+          // One photo chooser for the list: no picture repeats (DEC-077).
+          const pickPhoto = photoPicker();
+          return mixed.map(({ item }) => {
           if ("type" in item) {
             const { row, type, dish } = item;
             return (
@@ -1217,6 +1220,7 @@ function NearList({
                   logo={logoFor(row.place.name) != null}
                   mark={false}
                   icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
+                  photo={logoFor(row.place.name) ? null : pickPhoto(dish.name)}
                   tags={["Typical"]}
                   onClick={() => onPick(row.place.id)}
                 />
@@ -1238,12 +1242,14 @@ function NearList({
                 logo={logoFor(row.place.name) != null}
                 mark={false}
                 icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
+                photo={best && !logoFor(row.place.name) ? pickPhoto(best.title) : null}
                 tags={[best?.nutritionStatus === "published" ? "Published" : "Estimated"]}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
           );
-        })}
+          });
+        })()}
       </ul>
       {others.length > 0 ? (
         <details className="mt-4" open>
@@ -1576,6 +1582,7 @@ function PickRow({
   tags,
   sub,
   icon,
+  photo,
   onClick,
 }: {
   title: string;
@@ -1586,6 +1593,8 @@ function PickRow({
   mark: boolean;
   tags?: string[];
   icon?: string;
+  /** A representative photo of the place's best meal (DEC-077). */
+  photo?: string | null;
   onClick: () => void;
 }) {
   return (
@@ -1598,11 +1607,14 @@ function PickRow({
         <img
           src={shot}
           alt=""
-          className="size-11 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-line"
+          className="size-16 shrink-0 rounded-xl bg-white object-contain p-1.5 ring-1 ring-line"
         />
+      ) : photo ? (
+        // Bigger tiles with a real food photo (owner 2026-12-21: "bigger and more delicious looking").
+        <img src={photo} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover ring-1 ring-line" />
       ) : (
         <span
-          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl ring-1 ring-accent/30"
+          className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-4xl ring-1 ring-accent/30"
           aria-hidden
         >
           {icon ?? title.trim().charAt(0).toUpperCase()}

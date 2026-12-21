@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dishPhoto, dishType, typesNeedingPhotos } from "./dish-photo.ts";
+import { dishPhoto, dishType, photoPicker, typesNeedingPhotos } from "./dish-photo.ts";
 import { PLACE_TYPES } from "./typical-menu.ts";
 
 test("RM-PHOTO-01: menu items map to dish types, specific before generic", () => {
@@ -16,8 +16,17 @@ test("RM-PHOTO-01: menu items map to dish types, specific before generic", () =>
 test("RM-PHOTO-02: every typical-menu dish has a dish type; missing photos are listed, not invented", () => {
   const dishes = PLACE_TYPES.flatMap((type) => type.dishes);
   assert.deepEqual(dishes.filter((d) => !dishType(d)), []);
-  const files = { cheeseburger: "/dishes/cheeseburger.webp" };
+  const files = { cheeseburger: ["/dishes/cheeseburger.webp"] };
   assert.equal(dishPhoto("Bacon Cheeseburger", files), "/dishes/cheeseburger.webp");
   assert.equal(dishPhoto("Chicken Gyro", files), null);
   assert.deepEqual(typesNeedingPhotos(["Chicken Gyro", "Cheeseburger", "Lamb Gyro"], files), ["gyro"]);
+});
+
+test("RM-PHOTO-03: a list never shows the same photo twice; one dish keeps its photo", () => {
+  const files = { "grilled-chicken-plate": ["/a.webp", "/b.webp", "/c.webp"] };
+  assert.equal(dishPhoto("Grilled Chicken Platter", files), dishPhoto("grilled chicken platter", files));
+  const pick = photoPicker(files);
+  const shown = ["Grilled Chicken Platter", "Grilled Chicken Platter", "Chicken Breast Plate", "Rotisserie Chicken"].map(pick);
+  assert.deepEqual(new Set(shown.slice(0, 3)).size, 3);
+  assert.equal(shown[3], null);
 });

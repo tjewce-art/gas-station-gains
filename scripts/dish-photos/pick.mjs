@@ -1,0 +1,34 @@
+// Adds chosen candidates (candidates.mjs) to the dish photo library as variants (DEC-077).
+// Usage: node scripts/dish-photos/pick.mjs CANDIDATE_DIR type:1,3,4 [type:2 ...]
+// Each chosen preview (960 px) is centre-cropped to 640x480 WebP as public/dishes/<type>-<n>.webp,
+// and its source page, author and licence go to the manifest and credits page.
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { polite } from "../lib/commons.mjs";
+import { readManifest, writeOutputs } from "./outputs.mjs";
+
+const SHRINK = new URL("shrink.py", import.meta.url).pathname;
+const [dir, ...specs] = process.argv.slice(2);
+const candidates = JSON.parse(readFileSync(join(dir, "candidates.json"), "utf8"));
+const manifest = readManifest();
+for (const spec of specs) {
+  const [type, list] = spec.split(":");
+  const chosen = list.split(",").map((n) => candidates[type]?.[Number(n) - 1]).filter(Boolean);
+  const variants = (manifest[type] ?? []).filter((v) => !chosen.some((c) => c.title === v.commonsTitle));
+  for (const c of chosen) {
+    const n = variants.length + 1;
+    const res = await polite(c.preview);
+    if (!res.ok) { console.log("download", type, c.title, res.status); continue; }
+    const tmp = join(tmpdir(), `gsg-${type}-${n}.img`);
+    writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+    const file = `${type}-${n}.webp`;
+    execFileSync("python3", ["-I", SHRINK, tmp, new URL(`../../public/dishes/${file}`, import.meta.url).pathname]);
+    rmSync(tmp);
+    variants.push({ file: `/dishes/${file}`, commonsTitle: c.title, page: c.page, licence: c.licence, author: c.author });
+    console.log("ok", type, file, c.title);
+  }
+  manifest[type] = variants;
+  writeOutputs(manifest);
+}
