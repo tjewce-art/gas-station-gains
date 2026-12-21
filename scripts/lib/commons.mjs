@@ -7,12 +7,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
 
 export async function polite(url) {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     await sleep(Math.max(0, last + 3000 - Date.now()));
     last = Date.now();
     const res = await fetch(url, { headers: { "user-agent": UA } });
     if (res.status !== 429) return res;
-    const wait = Math.min(Number(res.headers.get("retry-after")) || 60, 900);
+    // Back off further on each refusal: a short Retry-After repeated is not enough (DEC-077).
+    const wait = Math.min(Math.max(Number(res.headers.get("retry-after")) || 60, 15 * 2 ** attempt), 900);
     console.log("  waiting", wait, "s (rate limited)");
     await sleep((wait + 2) * 1000);
   }

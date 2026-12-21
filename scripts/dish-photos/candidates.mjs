@@ -68,11 +68,13 @@ for (const [type, categories] of Object.entries(CATEGORIES)) {
       if (SKIP.test(title) || Object.values(index).flat().some((c) => c.title === title)) continue;
       const ii = await fileInfo(title).catch(() => null);
       if (!ii || ii.width < 800 || ii.height < 500 || !FREE.test(ii.licence)) continue;
-      const res = await polite(previewUrl(ii.url));
-      if (!res.ok) continue;
+      const res = await polite(previewUrl(ii.url)).catch(() => null);
+      if (!res?.ok) continue;
       const file = `${type}-${found.length + 1}.jpg`;
       writeFileSync(join(outDir, file), Buffer.from(await res.arrayBuffer()));
       found.push({ file, title, url: ii.url, preview: previewUrl(ii.url, 960), page: ii.page, licence: ii.licence, author: ii.author });
+      index[type] = found;
+      writeFileSync(indexFile, `${JSON.stringify(index, null, 1)}\n`);
       console.log("candidate", type, title, ii.licence);
     }
   }
