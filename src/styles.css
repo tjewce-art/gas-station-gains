@@ -1,61 +1,77 @@
 @import "tailwindcss";
 
 @theme {
-  /* DEC-061 palette from the owner's logo (2026-12-16): black, orange, cream. */
-  --color-bg: #090705;
-  --color-surface: #17120e;
-  --color-surface-2: #100c09;
-  --color-elevated: #2e241c;
-  --color-fg: #fef4e0;
-  --color-muted: #b3a48f;
-  --color-accent: #fe600d;
-  --color-accent-ink: #090705;
-  --color-accent-soft: #2f1a0c;
-  --color-protein: #fe600d;
-  --color-cal: #fef4e0;
-  --color-carb: #c4b5fd;
-  --color-fat: #7dd3fc;
-  --color-fiber: #86efac;
-  --color-sage: #e8dcc6;
-  --color-good: #fe600d;
-  --color-coral: #ff3b30;
-  --color-teal: #86efac;
-  --color-quick: #fe600d;
-  --color-line: #2e241c;
-  --color-warn: #ffb000;
-  --color-warn-ink: #2a1c08;
-  --color-ticket: #17120e;
-  --color-ticket-ink: #fef4e0;
+  /* DEC-078 "Clean blue" (owner 2026-12-21: "I like the clean blue theme, can add pops of other
+     primary colors but dont make it chaotic"). One job per colour: blue for actions and selection,
+     the logo's orange for protein, yellow for "typical, not confirmed" and middling ratios, red for
+     warnings and saved items, green only for fibre and the Nutritious tag. */
+  --color-bg: #f4f7fb;
+  --color-surface: #ffffff;
+  --color-surface-2: #eaf0f8;
+  --color-elevated: #ffffff;
+  --color-fg: #0b1b2e;
+  --color-muted: #5b6b7f;
+  --color-accent: #2563eb;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #dbe7fd;
+  --color-protein: #ea580c;
+  --color-cal: #0b1b2e;
+  --color-carb: #ca8a04;
+  --color-fat: #0891b2;
+  --color-fiber: #16a34a;
+  --color-sage: #5b6b7f;
+  --color-good: #2563eb;
+  --color-coral: #dc2626;
+  --color-teal: #0891b2;
+  --color-quick: #2563eb;
+  --color-line: #dbe3ee;
+  --color-warn: #facc15;
+  --color-warn-ink: #713f12;
+  --color-ticket: #ffffff;
+  --color-ticket-ink: #0b1b2e;
+  --color-yellow: #facc15;
+  --color-yellow-soft: #fef6d8;
+  --color-yellow-ink: #a16207;
+  --color-red: #dc2626;
+  --color-red-soft: #fde8e8;
+  --color-track: #e2e8f0;
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --radius: 1rem;
 }
 
-:root[data-theme="light"] {
-  --color-bg: #fef4e0;
-  --color-surface: #fffaf0;
-  --color-surface-2: #f6e8cf;
-  --color-elevated: #ffffff;
-  --color-fg: #090705;
-  --color-muted: #6b5a47;
-  --color-accent: #e85500;
+/* Dark mode: the same roles on navy. */
+:root[data-theme="dark"] {
+  --color-bg: #08111f;
+  --color-surface: #101b2d;
+  --color-surface-2: #0c1626;
+  --color-elevated: #1a2840;
+  --color-fg: #eef4fb;
+  --color-muted: #9fb0c6;
+  --color-accent: #3b82f6;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: #fde0c8;
-  --color-protein: #c2410c;
-  --color-cal: #090705;
-  --color-carb: #6d28d9;
-  --color-fat: #0369a1;
-  --color-fiber: #15803d;
-  --color-sage: #6b5a47;
-  --color-good: #c2410c;
-  --color-coral: #dc2626;
-  --color-teal: #15803d;
-  --color-quick: #c2410c;
-  --color-line: #ead7b8;
-  --color-warn: #ffb000;
+  --color-accent-soft: #13284a;
+  --color-protein: #fb923c;
+  --color-cal: #eef4fb;
+  --color-carb: #facc15;
+  --color-fat: #67e8f9;
+  --color-fiber: #4ade80;
+  --color-sage: #c8d4e3;
+  --color-good: #60a5fa;
+  --color-coral: #f87171;
+  --color-teal: #67e8f9;
+  --color-quick: #3b82f6;
+  --color-line: #1e2b40;
+  --color-warn: #facc15;
   --color-warn-ink: #2a1c08;
-  --color-ticket: #fffaf0;
-  --color-ticket-ink: #090705;
+  --color-ticket: #101b2d;
+  --color-ticket-ink: #eef4fb;
+  --color-yellow: #facc15;
+  --color-yellow-soft: #2e2709;
+  --color-yellow-ink: #fde047;
+  --color-red: #f87171;
+  --color-red-soft: #3b1416;
+  --color-track: #1e2b40;
 }
 
 /* Checkered-flag strip (DEC-059). */
@@ -69,12 +85,12 @@
   opacity: 0.9;
 }
 
-/* Selected mode tile: flame gradient. */
+/* Selected mode tile. */
 .mode-on {
-  background: #fe600d;
-  color: #090705;
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
   border-color: transparent;
-  box-shadow: 0 6px 22px -8px color-mix(in srgb, #fe600d 70%, transparent);
+  box-shadow: 0 6px 22px -8px color-mix(in srgb, var(--color-accent) 70%, transparent);
 }
 
 @layer base {
@@ -160,7 +176,3 @@
   animation: gsg-pop 0.28s ease-out;
 }
 
-/* Bright ratio colours read poorly on the light theme: darken the number only. */
-:root[data-theme="light"] [data-testid="ratio-badge"] span span:first-child {
-  filter: brightness(0.55) saturate(1.4);
-}

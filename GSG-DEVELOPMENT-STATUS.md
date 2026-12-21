@@ -22,7 +22,8 @@ Active document 3 of 4. Updated 2026-12-21.
 - DEC-073: hot dogs, chili dogs and corn dogs estimated. Beta `7da81c1` checked at 360/390/430 px: no horizontal overflow on the list or a chain page.
 - DEC-074: "Ratio or better" filter (Any, 1:10, 1:15, 1:20, 1:25, 1:30) under Min protein; remembered on the device.
 - DEC-075: bigger, tastier typical menus for every type (delis 18 dishes, bagel shops 10 with basic deli; new Caribbean, Korean and salad/bowl types) and estimator fixes for egg whites, turkey burgers, steak and eggs, sandwiches on rye, chopped cheese and fish and chips.
-- Next (owner 2026-12-21): fresh health/fitness colour scheme with before/after screenshots for approval; bigger, more appetizing place icons; 3-4 photo variants per dish type with no repeats in one list (needs a second free photo library; Wikimedia throttles this session).
+- DEC-076 to DEC-078: Protein and Ratio rank chips removed; bigger place tiles with food photos (3-4 per dish, never repeated in a list; library filling in from Wikimedia category pages); "Clean blue" theme chosen by the owner.
+- Next: finish the photo library (about 20 dish types); Openverse registration needs a contact email (owner decision).
 - Still open: Popeyes, Burger King and Starbucks menus are saved only when the monthly job runs with its database secret; dish photos not fetched (Wikimedia throttles this session's address; run `node --experimental-strip-types scripts/dish-photos/fetch.mjs` from another network); Domino's and Checkers unreadable; design pass waits for the owner's reference apps.
 - Checkers blocks automated readers with a Cloudflare challenge (not bypassed); Nathan's site is now a grocery products site. Both keep typical menus.
 
