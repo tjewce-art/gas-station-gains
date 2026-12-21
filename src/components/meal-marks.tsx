@@ -5,6 +5,7 @@ import {
   Droplets,
   Fish,
   Flame,
+  Leaf,
   Trophy,
   Wallet,
   Wheat,
@@ -14,6 +15,7 @@ import {
 import type { Badge } from "@/lib/meal-visual";
 
 const ICONS = {
+  nutritious: Leaf,
   protein: BicepsFlexed,
   lean: Flame,
   omega: Fish,
@@ -30,6 +32,7 @@ const ICONS = {
 
 
 const TONE: Record<string, string> = {
+  nutritious: "border-[#4ade80]/50 bg-[#10281a] text-[#4ade80]",
   protein: "border-[#fe600d]/50 bg-[#33200f] text-[#fe600d]",
   lean: "border-[#ffb000]/50 bg-[#2e2410] text-[#ffb000]",
   omega: "border-[#2dd4bf]/50 bg-[#102824] text-[#2dd4bf]",

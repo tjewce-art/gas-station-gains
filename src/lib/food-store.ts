@@ -17,6 +17,7 @@ import {
   isStorePage,
   menuCandidates,
   researchChainOfficial,
+  CHAIN_EXTRACTOR_VERSION,
   researchStorePage,
 } from "./chain-research";
 import { serveChainMenu } from "./chain-serve";
@@ -219,7 +220,13 @@ export async function scheduleChainResearch(
 ) {
   if (officialDomains(slug).length === 0) return "no_official_domain" as const;
   const menu = await currentChainMenu(slug, now);
-  if (menu && Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS)
+  // A menu read by an older reader is re-read even while fresh: the new reader may find
+  // nutrition the old one missed (DEC-066, Dunkin' saved before its guide could be read).
+  if (
+    menu &&
+    Date.parse(menu.version.expiresAt) - now > CHAIN_REVALIDATE_BEFORE_MS &&
+    menu.version.extractorVersion === CHAIN_EXTRACTOR_VERSION
+  )
     return "fresh" as const;
   const key = `${CHAIN_JOB_PREFIX}${slug}`;
   const sql = await getSql();

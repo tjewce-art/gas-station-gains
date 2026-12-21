@@ -58,6 +58,8 @@ const BRANDS: { slug: string; test: RegExp; domains?: string[]; kind?: ChainKind
   { slug: "pizza-hut", test: /pizza\s*hut/, domains: ["pizzahut.com"], kind: "restaurant" },
   { slug: "papa-johns", test: /papa\s*john/, domains: ["papajohns.com"], kind: "restaurant" },
   { slug: "wingstop", test: /wingstop/, domains: ["wingstop.com"], kind: "restaurant" },
+  { slug: "checkers", test: /\bcheckers\b|\brally['’]?s\b/, domains: ["checkers.com"], kind: "restaurant" },
+  { slug: "nathans", test: /\bnathan['’]?s\b/, domains: ["nathansfamous.com"], kind: "restaurant" },
   { slug: "sonic", test: /\bsonic\b/, domains: ["sonicdrivein.com"], kind: "restaurant" },
   { slug: "whataburger", test: /whataburger/, domains: ["whataburger.com"], kind: "restaurant" },
   {
@@ -184,7 +186,15 @@ function detectedChain(name: string, brand = ""): string | null {
 }
 
 /** Words a chain location's own map name may add to the brand ("McDonald's #4411", "Dunkin' Donuts"). */
+// Words chains put after their brand ("Popeyes Louisiana Kitchen", "Nathan's Famous").
 const NAME_EXTRAS = new Set([
+  "louisiana",
+  "kitchen",
+  "famous",
+  "drive",
+  "thru",
+  "through",
+  "in",
   "s",
   "store",
   "restaurant",
@@ -208,7 +218,12 @@ export function recognizedChain(name: string, brand = ""): string | null {
     const byBrand = franchiseKey(brand);
     if (byBrand) return byBrand;
   }
-  const lower = name.toLowerCase();
+  // A chain counter inside another store ("Dunkin' - Stop & Shop", "Starbucks (Target)",
+  // "Subway @ Exxon") is the chain: the host store's name after a separator is ignored (DEC-066).
+  const lower = name
+    .toLowerCase()
+    .replace(/\s*(?:\(.*\)|\[.*\]|\s[-–|@]\s.*|@.*|\s(?:at|inside|in)\s+(?:the\s+)?(?:stop|target|walmart|shoprite|king kullen|kroger|home depot|exxon|shell|mobil|bp|sunoco|speedway|7-eleven|cvs|walgreens|costco|bj'?s|macy'?s|mall|airport|hospital|university|college).*)$/, "")
+    .trim();
   for (const row of BRANDS) {
     if (!row.test.test(lower)) continue;
     const rest = lower

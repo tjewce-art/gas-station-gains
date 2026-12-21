@@ -14,6 +14,7 @@ import { coolerIcon, placeIcon } from "@/lib/place-icon";
 import { placeType, typicalLabel, typicalMenu } from "@/lib/typical-menu";
 import { brandLogo } from "@/lib/brand-logo";
 import { dishPhoto } from "@/lib/dish-photo";
+import { mixList } from "@/lib/mixed-list";
 import {
   EMPTY_PROFILE,
   estimatedMatch,
@@ -144,6 +145,7 @@ function Home() {
   const strictGoals = false;
   const [profile, setProfile] = useState<FuelProfile>(EMPTY_PROFILE);
   const [savedMeals, setSavedMeals] = useState<string[]>([]);
+  const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [booted, setBooted] = useState(false);
   const [placeQuery, setPlaceQuery] = useState("");
   const [locLabel, setLocLabel] = useState("");
@@ -186,6 +188,7 @@ function Home() {
   useEffect(() => {
     const saved = localStorage.getItem("gsg-theme");
     if (saved === "light" || saved === "dark") setTheme(saved);
+    setConfirmedOnly(localStorage.getItem("gsg-confirmed-only") === "1");
     const savedGoal = localStorage.getItem("gsg-goal");
     if (savedGoal && FUEL_GOALS.some((item) => item.id === savedGoal)) setGoal(savedGoal as GoalId);
     const savedProfile = localStorage.getItem("gsg-profile");
@@ -780,6 +783,7 @@ function Home() {
           onSave={toggleSave}
           onGoal={chooseGoal}
           packaged={sellsPackagedFood(near)}
+          place={near}
         />
       ) : near ? (
         <section>
@@ -810,7 +814,7 @@ function Home() {
               <CoolerCombos lane={near.lane === "quick" ? "quick" : "lunch"} profile={profile} />
             </div>
           ) : null}
-          {!sellsPackagedFood(near) && !near.chainSlug ? (
+          {!sellsPackagedFood(near) ? (
             <div className="mt-5">
               <TypicalMenu
                 place={near}
@@ -990,6 +994,11 @@ function Home() {
                 revision={menuTick}
                 empty={emptyIds}
                 onPick={(id) => openPlace(id)}
+                confirmedOnly={confirmedOnly}
+                onConfirmedOnly={(next) => {
+                  setConfirmedOnly(next);
+                  localStorage.setItem("gsg-confirmed-only", next ? "1" : "");
+                }}
               />
             </>
           ) : (
@@ -1053,10 +1062,13 @@ function placeStatus(
   lane: "quick" | "lunch",
 ) {
   const orders = menu?.orders ?? [];
+  const type = placeType(place.name, place.board, place.kinds);
   if (orders.length > 0) {
     if (!orders.some(isLocationConfirmed)) return "Chain menu found, checking this location";
     if (!orders.some((order) => judgedMacros(order)))
-      return "Menu found, nutrition data unavailable for its dishes";
+      return type
+        ? `Menu found, not yet estimable · typical ${type.one} menu shown`
+        : "Menu found, nutrition data unavailable for its dishes";
     if (limited) return "Menu found, no meal fits your limits";
     const floor = lane === "lunch" ? 20 : 12;
     // Meals that might reach the floor but whose portions are not stated well enough to rank.
@@ -1077,7 +1089,6 @@ function placeStatus(
   if (place.foodService === "none") return "Fuel stop, no food service listed";
   if ((menu?.held ?? 0) > 0) return "Chain menu found, checking this location";
   // No menu of its own: a typical menu for its type, clearly not confirmed (DEC-064).
-  const type = place.chainSlug ? null : placeType(place.name, place.board, place.kinds);
   if (empty && type) return `No menu found · typical ${type.one} menu shown`;
   if (empty) return publicNote(menu?.note ?? "") || "No menu found yet";
   if (!place.chainSlug && !place.website)
@@ -1098,7 +1109,11 @@ function NearList({
   revision,
   empty,
   onPick,
+  confirmedOnly,
+  onConfirmedOnly,
 }: {
+  confirmedOnly: boolean;
+  onConfirmedOnly: (next: boolean) => void;
   goal: GoalId;
   places: NearbyPlace[];
   lane: "quick" | "lunch";
@@ -1122,7 +1137,27 @@ function NearList({
     goal,
     profile,
   );
-  const topIds = new Set(top.map((row) => row.place.id));
+  // Places with no menu GSG can score: their typical menu competes for a spot, at most one in
+  // three and never first (DEC-066). A place whose own dishes are scored is judged by them alone.
+  const typicalRows = confirmedOnly
+    ? []
+    : rows.flatMap((row) => {
+        if (row.rank.qualifying > 0 || sellsPackagedFood(row.place) || row.place.foodService === "none")
+          return [];
+        if ((menus[row.place.id]?.orders ?? []).some((order) => judgedMacros(order))) return [];
+        const type = placeType(row.place.name, row.place.board, row.place.kinds);
+        const dish = type ? typicalMenu(type, lane, profile)[0] : undefined;
+        return type && dish ? [{ row, type, dish }] : [];
+      });
+  type Guess = (typeof typicalRows)[number];
+  type Real = (typeof top)[number];
+  const mixed = mixList<Real | Guess>(
+    top,
+    typicalRows,
+    (x) => ("type" in x ? x.row.miles : x.miles),
+    TOP_PLACES,
+  );
+  const topIds = new Set(mixed.map((m) => ("type" in m.item ? m.item.row.place.id : m.item.place.id)));
   // Every other listed place, nearest first, so a place without a readable menu (for example a
   // chain whose website refuses automated readers) is still visible with what GSG found (DEC-050).
   const others = rows.filter((row) => !topIds.has(row.place.id)).sort((a, b) => a.miles - b.miles);
@@ -1131,21 +1166,50 @@ function NearList({
   return (
     <div className="mt-6" data-testid="top-list">
       <h2 className="text-sm font-semibold text-muted">
-        {top.length > 0
-          ? `Top ${top.length} ${laneName} ${top.length === 1 ? "place" : "places"} near you`
+        {mixed.length > 0
+          ? `Top ${mixed.length} ${laneName} ${mixed.length === 1 ? "place" : "places"} near you`
           : `${laneName} near you`}
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-muted">
         {places.length === 0
           ? "The area search did not return places. That does not mean there is no food here."
-          : top.length > 0
-            ? `The ${top.length === 1 ? "place" : `${top.length} places`} with ${goal === "overall" ? "the most meals close to 1 g protein per 10 calories" : `the best meals for "${GOAL_INFO[goal]?.short ?? goal}"`}, shown closest first.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
+          : mixed.length > 0
+            ? `The ${mixed.length === 1 ? "place" : `${mixed.length} places`} with ${goal === "overall" ? "the most meals close to 1 g protein per 10 calories" : `the best meals for "${GOAL_INFO[goal]?.short ?? goal}"`}, shown closest first. Typical menus fill at most one spot in three.${checking ? ` ${checking} more ${checking === 1 ? "menu is" : "menus are"} being read now.` : ""}`
             : checking
               ? `No qualifying meal saved yet. ${checking} ${checking === 1 ? "menu is" : "menus are"} being read now.`
               : "No qualifying meal found yet within 6 miles."}
       </p>
-      <ul className="mt-3 flex flex-col gap-2">
-        {top.map((row) => {
+      <label className="mt-2 flex min-h-11 items-center gap-2 text-sm text-muted">
+        <input
+          type="checkbox"
+          className="size-5 accent-[#fe600d]"
+          checked={confirmedOnly}
+          onChange={(event) => onConfirmedOnly(event.target.checked)}
+          data-testid="confirmed-only"
+        />
+        Confirmed menus only
+      </label>
+      <ul className="mt-2 flex flex-col gap-2">
+        {mixed.map(({ item }) => {
+          if ("type" in item) {
+            const { row, type, dish } = item;
+            return (
+              <li key={row.place.id} data-testid="typical-place">
+                <PickRow
+                  title={row.place.name}
+                  detail={`about ${row.place.miles} mi · no menu online`}
+                  sub={`Typical ${type.one}: ${dish.name} · ${dish.lowP}–${dish.highP} g protein · ${dish.cal} cal`}
+                  shot={logoFor(row.place.name) ?? shotFor(`${row.place.name} ${row.place.lane}`)}
+                  logo={logoFor(row.place.name) != null}
+                  mark={false}
+                  icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
+                  tags={["Typical"]}
+                  onClick={() => onPick(row.place.id)}
+                />
+              </li>
+            );
+          }
+          const row = item;
           const best = row.rank.best;
           return (
             <li key={row.place.id} data-testid="top-place">
@@ -1160,7 +1224,7 @@ function NearList({
                 logo={logoFor(row.place.name) != null}
                 mark={false}
                 icon={placeIcon(row.place.name, row.place.board, row.place.kinds)}
-                tags={["Fits"]}
+                tags={[best?.nutritionStatus === "published" ? "Published" : "Estimated"]}
                 onClick={() => onPick(row.place.id)}
               />
             </li>
@@ -1540,8 +1604,11 @@ function PlaceView({
   onSave,
   onGoal,
   packaged = false,
+  place,
 }: {
   packaged?: boolean;
+  /** The place itself, for its typical menu when none of its own dishes can be scored (DEC-066). */
+  place?: NearbyPlace;
   placeId: string;
   name: string;
   reality: string;
@@ -1707,6 +1774,9 @@ function PlaceView({
           </section>
         ) : null}
         {packaged ? <CoolerCombos lane={lane} profile={profile} /> : null}
+        {!packaged && place && shown.length === 0 ? (
+          <TypicalMenu place={place} lane={lane} profile={profile} />
+        ) : null}
         {shown.length > 1 ? (
           <p className="text-sm leading-relaxed text-muted">
             Best match first. Estimates are judged at the low-protein, high-calorie end of their

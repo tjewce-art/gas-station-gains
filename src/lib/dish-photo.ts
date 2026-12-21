@@ -80,7 +80,7 @@ export const DISH_TYPES: DishType[] = [
   t("shrimp", /shrimp|scampi/, "shrimp plate", /shrimp/i),
   t("fish", /fish|cod|tilapia|haddock|flounder/, "fish and chips", /fish/i),
   t("jerk-chicken", /jerk|oxtail|curry goat/, "jerk chicken", /jerk/i),
-  t("rice-beans", /rice (and|&) beans|arroz/, "rice and beans plate", /rice/i),
+  t("rice-beans", /rice (and|&) beans|arroz|pernil|guisad|with rice|rice plate/, "rice and beans plate", /rice/i),
   t("soup", /soup|chili|stew/, "soup bowl", /soup|chili|stew/i),
   t("yogurt", /yogurt|parfait|skyr/, "yogurt cup", /yog/i),
   t("protein-shake", /shake|protein drink|smoothie|core power/, "protein shake", /shake|smoothie/i),

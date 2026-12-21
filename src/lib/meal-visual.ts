@@ -18,6 +18,21 @@ export type Badge = {
   reason: string;
 };
 
+/** Vegetables, fruit, greens, beans or whole grains the dish is built on (DEC-066). */
+const PRODUCE =
+  /\b(salad|greens?|kale|spinach|arugula|broccoli|vegetables?|veggies?|veg|asparagus|brussels|zucchini|peppers?|mushrooms?|cauliflower|sweet potato|squash|carrots?|beans?|black bean|lentils?|chickpeas?|hummus|edamame|quinoa|brown rice|farro|avocado|fruit|berr(y|ies)|apple|banana|mango|pineapple|oat(meal|s)?|acai|chopped|garden|harvest|power bowl|buddha)\b/;
+const HEAVY = /\b(fried|crispy|tempura|alfredo|creamy|loaded|cheesy|bacon|nachos?|fries|chips|pizza|calzone|melt|mac)\b/;
+
+/**
+ * Nutritious: built on vegetables, fruit, beans or whole grains (named in the dish) and not fried
+ * or loaded, or 8 g of fiber or more (owner 2026-12-21: "stuff with lots of veggies and fruit ...
+ * labeled as nutritious").
+ */
+export function isNutritious(title: string, fiber: number): boolean {
+  const t = title.toLowerCase();
+  return fiber >= 8 || (PRODUCE.test(t) && !HEAVY.test(t));
+}
+
 export function nutritionBadges(input: {
   title: string;
   protein: number;
@@ -28,6 +43,8 @@ export function nutritionBadges(input: {
   published: boolean;
 }): Badge[] {
   const badges: Badge[] = [];
+  if (isNutritious(input.title, input.fiber))
+    badges.push({ id: "nutritious", label: "Nutritious", reason: "Built on vegetables, fruit, beans or whole grains" });
   if (input.protein >= 40)
     badges.push({
       id: "protein",

@@ -13,3 +13,17 @@ test("RM-LOGO-01: logos follow the chain list and product brands; unknown names 
   assert.equal(brandLogo("Dunkin Road Pizza", "", files), null);
   assert.equal(brandLogo("Joe's Diner", "", files), null);
 });
+
+test("RM-CHAIN-01: chain names with extra words or a host store are recognized (DEC-066)", async () => {
+  const { recognizedChain } = await import("./chains.ts");
+  assert.equal(recognizedChain("Popeyes Louisiana Kitchen"), "popeyes");
+  assert.equal(recognizedChain("Nathan's Famous"), "nathans");
+  assert.equal(recognizedChain("Checkers"), "checkers");
+  assert.equal(recognizedChain("Dunkin' - Stop & Shop"), "dunkin");
+  assert.equal(recognizedChain("Starbucks (Target)"), "starbucks");
+  assert.equal(recognizedChain("Dunkin' inside Stop & Shop"), "dunkin");
+  assert.equal(recognizedChain("Subway @ Exxon"), "subway");
+  // Still strict: another business that merely mentions a chain is not the chain.
+  assert.equal(recognizedChain("Joe's Pizza near Dunkin"), null);
+  assert.equal(recognizedChain("Dunkin Road Pizza"), null);
+});

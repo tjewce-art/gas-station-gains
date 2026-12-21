@@ -31,7 +31,11 @@ import { storeDirectory, storePageFacts } from "./research/engine/stores.ts";
 import type { NutrientKey, Order } from "./order.ts";
 
 /** Bumped whenever extraction changes what is read from a page. Stored with each version. */
-export const CHAIN_EXTRACTOR_VERSION = "chain-extract/2+engine/1";
+/**
+ * Bumped whenever the reader learns something new (DEC-063/064: linked guide PDFs, position-based
+ * tables, split page data). A saved chain menu read by an older reader is re-read in the background.
+ */
+export const CHAIN_EXTRACTOR_VERSION = "chain-extract/3+engine/2";
 export const STORE_EXTRACTOR_VERSION = "store-extract/1";
 
 const PRIMARY = /breakfast|sandwich|burger|wrap|bowl|salad|chicken|taco|burrito|sub\b|pizza|egg|platter|meal|combo|biscuit|bagel|quesadilla|nugget|tender|steak|grill|melt|hot dog|roller/i;

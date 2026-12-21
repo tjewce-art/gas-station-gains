@@ -71,6 +71,23 @@ export const PLACE_TYPES: PlaceType[] = [
     ],
   },
   {
+    // Before "deli": a Latin deli or bodega serves both plates and American deli food (DEC-066).
+    id: "latin-deli",
+    one: "Latin deli",
+    label: "Latin delis",
+    test: /(latin|latino|hispan|dominican|puerto ric|hondure|salvador|guatemal|colombian|ecuador|peruvian|cuban|comida|cocina|\bla\s|\blas\s|\bel\s|\blos\s|bodega|deli.*(grocery|market)).*(deli|bodega|grocery|market)|(deli|bodega).*(latin|latino|hispan|dominican|comida|cocina|hondure)/,
+    dishes: [
+      "Chicken and Rice",
+      "Pernil with Rice and Beans",
+      "Rice and Beans with Grilled Chicken",
+      "Pollo Guisado with Rice",
+      "Carne Guisada with Rice",
+      "Chicken Cutlet Hero",
+      "Bacon Egg and Cheese on a Roll",
+      "Grilled Chicken Wrap",
+    ],
+  },
+  {
     id: "diner",
     one: "diner",
     label: "diners",
@@ -151,7 +168,7 @@ export const PLACE_TYPES: PlaceType[] = [
     id: "burger",
     one: "burger spot",
     label: "burger spots",
-    test: /burger/,
+    test: /burger|checkers|rally|wendy|mcdonald|whopper|white castle|nathan|five guys|shake shack|carl|hardee|sonic|whataburger|in-n-out/,
     dishes: [
       "Cheeseburger",
       "Double Cheeseburger",
@@ -165,7 +182,7 @@ export const PLACE_TYPES: PlaceType[] = [
     id: "chicken",
     one: "chicken spot",
     label: "chicken spots",
-    test: /chicken|wings?\b|rotisserie|peruvian/,
+    test: /chicken|wings?\b|rotisserie|peruvian|popeyes|kfc|chick-fil|bojangles|raising cane|church|wingstop/,
     dishes: [
       "Grilled Chicken Breast",
       "Grilled Chicken Platter",
