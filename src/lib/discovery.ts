@@ -874,8 +874,12 @@ const FILL_WAIT_MS = 2500;
 const FILL_EVERY_MS = 14 * 86_400_000;
 /** After a source that did not answer, the area is asked again only after an hour. */
 const FILL_RETRY_MS = 3_600_000;
-/** Government lists are read for this radius around the searched point (one area cell and a margin). */
-const GOVERNMENT_FILL_MILES = 1;
+/** The fill area: the 0.01-degree cell holding the point (about 0.7 by 0.5 miles), and a margin. */
+function fillCellBox(lat: number, lng: number): [number, number, number, number] {
+  const a = Math.round(lat * 100) / 100;
+  const b = Math.round(lng * 100) / 100;
+  return [a - 0.006, b - 0.006, a + 0.006, b + 0.006];
+}
 const filledCells = new Map<string, number>();
 
 /**
@@ -912,9 +916,7 @@ async function fillSources(
     out.push({
       id: source.id,
       read: async () => {
-        const answer = await sources.readGovernment(source, {
-          box: sources.boxAround(lat, lng, GOVERNMENT_FILL_MILES),
-        });
+        const answer = await sources.readGovernment(source, { box: fillCellBox(lat, lng) });
         if (!answer.ok) return null;
         return answer.places.map((p) => ({
           ...p,

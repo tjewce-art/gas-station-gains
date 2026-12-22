@@ -340,14 +340,16 @@ export async function recordPlaceSources(ids: string[], source: string, region: 
 /** Every directory record within about 200 m of any of these points (gap fill, DEC-079). */
 export async function directoryAround(points: { lat: number; lng: number }[]) {
   if (points.length === 0) return [];
+  // One box around all the points (plus ~200 m): a single index range read, however many
+  // points a source returned (a dense city list can return thousands; DEC-080).
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
   const sql = await getSql();
   const rows = await sql.query<{ name: string; lat: number; lng: number }>(
-    `select distinct d.name, d.lat, d.lng
-       from json_to_recordset($1::json) as x(lat double precision, lng double precision)
-       join gsg_directory d
-         on d.listed and d.open and d.lat between x.lat - 0.002 and x.lat + 0.002
-        and d.lng between x.lng - 0.0026 and x.lng + 0.0026`,
-    [JSON.stringify(points.map((p) => ({ lat: p.lat, lng: p.lng })))],
+    `select name, lat, lng from gsg_directory
+      where listed and open and lat between $1 and $2 and lng between $3 and $4
+      limit 20000`,
+    [Math.min(...lats) - 0.002, Math.max(...lats) + 0.002, Math.min(...lngs) - 0.0026, Math.max(...lngs) + 0.0026],
   );
   return rows.map((r) => ({ name: r.name, lat: Number(r.lat), lng: Number(r.lng) }));
 }
