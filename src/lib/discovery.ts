@@ -841,8 +841,10 @@ function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T |
 }
 
 /** How long an area search waits for a gap fill; a slower map answer is still saved. */
-const MAP_FILL_WAIT_MS = 3500;
+const MAP_FILL_WAIT_MS = 2500;
 const MAP_FILL_EVERY_MS = 14 * 86_400_000;
+/** After a map that did not answer, the area is asked again only after an hour. */
+const MAP_FILL_RETRY_MS = 3_600_000;
 const filledCells = new Map<string, number>();
 
 /**
@@ -888,26 +890,39 @@ async function fillFromMap(
     return [];
   }
   filledCells.set(cell, Date.now());
+  const started = Date.now();
+  const mark = (fetchedAt: number, note: object) =>
+    sql.query(
+      `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, $3)
+       on conflict (cell) do update set result_json = excluded.result_json, fetched_at = excluded.fetched_at`,
+      [cell, JSON.stringify(note), new Date(fetchedAt).toISOString()],
+    );
+  // A map that does not answer is asked again after an hour, not on every search.
+  const later = () => {
+    const at = Date.now() - MAP_FILL_EVERY_MS + MAP_FILL_RETRY_MS;
+    filledCells.set(cell, at);
+    return mark(at, { failed: true }).catch(() => undefined);
+  };
   const save = map()
     .then(async (answer) => {
-      // Only a complete answer fills gaps; anything less is asked again by a later search.
+      // Only a complete answer fills gaps; anything less is asked again later.
       if (answer.provider === "none" || answer.error) {
-        filledCells.delete(cell);
+        await later();
+        void import("./perf").then((p) => p.recordMetric("map_fill_ms", Date.now() - started, { outcome: "no answer" }));
         return [];
       }
       const { addDirectoryPlaces, directoryAround } = await import("./directory.ts");
       const fresh = missingFromDirectory(shown, answer.places);
       const extra = missingFromDirectory(await directoryAround(fresh), fresh);
       if (extra.length) await addDirectoryPlaces(extra, region, "osm");
-      await sql.query(
-        `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, now())
-         on conflict (cell) do update set result_json = excluded.result_json, fetched_at = now()`,
-        [cell, JSON.stringify({ added: extra.map((p) => p.id) })],
+      await mark(Date.now(), { added: extra.map((p) => p.id) });
+      void import("./perf").then((p) =>
+        p.recordMetric("map_fill_ms", Date.now() - started, { outcome: "filled", added: extra.length }),
       );
       return extra;
     })
-    .catch(() => {
-      filledCells.delete(cell);
+    .catch(async () => {
+      await later();
       return [] as DiscoveredPlace[];
     });
   return within(save, MAP_FILL_WAIT_MS, [] as DiscoveredPlace[]);

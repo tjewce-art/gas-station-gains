@@ -153,11 +153,14 @@ export async function searchPlacesByName(
   // Both map readers at once (Overpass by name, Nominatim's search); each is capped, so a slow
   // public server delays the answer by at most MAP_WAIT_MS. Nothing found is said, never invented.
   const none = { elements: [] as OsmElement[], answered: false };
-  const [listed, byName, bySearch] = await Promise.all([
-    directoryAsk,
-    within(overpass(nameQuery(words, lat, lng)).catch(() => none), MAP_WAIT_MS, none),
-    within(fromNominatim(words, lat, lng).catch(() => none), MAP_WAIT_MS, none),
+  const searchAsk = within(fromNominatim(words, lat, lng).catch(() => none), MAP_WAIT_MS, none);
+  const nameAsk = within(overpass(nameQuery(words, lat, lng)).catch(() => none), MAP_WAIT_MS, none);
+  // Once Nominatim has answered, Overpass (slower for a wide name search) gets 1.5 s more at most.
+  const nameSoon = Promise.race([
+    nameAsk,
+    searchAsk.then((r) => (r.answered ? within(nameAsk, 1500, none) : nameAsk)),
   ]);
+  const [listed, byName, bySearch] = await Promise.all([directoryAsk, nameSoon, searchAsk]);
   const elements = [...byName.elements, ...bySearch.elements];
   const answered = byName.answered || bySearch.answered;
   const mapPlaces = placesFromElements(elements, lat, lng, SEARCH_MILES)
