@@ -10,6 +10,8 @@ export type Limit = { capacity: number; refillPerSecond: number };
 export const LIMITS: Record<string, Limit> = {
   search: { capacity: 20, refillPerSecond: 20 / 60 },
   town: { capacity: 20, refillPerSecond: 20 / 60 },
+  // Name search (DEC-079): two public map services per search.
+  place: { capacity: 10, refillPerSecond: 10 / 60 },
   menu: { capacity: 120, refillPerSecond: 120 / 60 },
 };
 

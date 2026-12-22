@@ -32,6 +32,8 @@ export type DiscoveredPlace = {
   chainSlug?: string;
   /** Earlier ids of the same establishment (map ids, older directory ids): their saved menus still apply. */
   aliases?: string[];
+  /** Found by a name search (DEC-079): opening it adds it to the directory so the area list keeps it. */
+  foundBy?: "search";
   mapsUrl: string;
 };
 
@@ -159,7 +161,7 @@ export function milesBetween(aLat: number, aLng: number, bLat: number, bLng: num
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function mapsUrl(lat: number, lng: number, name: string) {
+export function mapsUrl(lat: number, lng: number, name: string) {
   const destination = encodeURIComponent(`${name} @ ${lat},${lng}`);
   return `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
 }
@@ -274,7 +276,7 @@ export const MIRRORS = [
 
 export type MapTrace = { mirror: string; ring: number; outcome: string; ms: number }[];
 
-async function overpass(
+export async function overpass(
   query: string,
   trace?: MapTrace,
   ring = 0,
@@ -391,9 +393,10 @@ function consider(
   originLat: number,
   originLng: number,
   place: Omit<DiscoveredPlace, "miles" | "mapsUrl"> & { miles?: number },
+  maxMiles = RADIUS_MILES,
 ) {
   const miles = milesBetween(originLat, originLng, place.lat, place.lng);
-  if (miles > RADIUS_MILES) return;
+  if (miles > maxMiles) return;
   const key =
     place.id || `${place.name.toLowerCase()}@${place.lat.toFixed(3)},${place.lng.toFixed(3)}`;
   if (seen.has(key)) return;
@@ -573,10 +576,16 @@ async function fromGoogle(lat: number, lng: number): Promise<DiscoveryResult | n
   };
 }
 
+/** Drinking venues: food places only when their own record says they serve food. */
+export const BAR_KINDS = ["bar", "pub", "nightclub", "biergarten"];
+
 /** Food establishments of every kind: restaurants, cafés, fast food, delis, bakeries, grocery and convenience stores, fuel stations. */
 const FOOD_FILTERS = [
   '["amenity"~"^(fuel|fast_food|restaurant|cafe|food_court|ice_cream)$"]',
   '["shop"~"^(convenience|deli|supermarket|bakery|greengrocer)$"]',
+  // Bars, lounges and clubs that serve food (DEC-079): a cuisine or food tag says they have a kitchen.
+  `["amenity"~"^(${BAR_KINDS.join("|")})$"]["cuisine"]`,
+  `["amenity"~"^(${BAR_KINDS.join("|")})$"]["food"="yes"]`,
 ];
 /** Overpass cannot sort by distance, so nearer rings are asked separately: a capped answer is still the nearby places. */
 const RINGS_METERS = [1600, 4000, RADIUS_METERS];
@@ -596,6 +605,37 @@ const normalName = (name: string) =>
     .replace(/['’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+
+const NAME_NOISE = new Set([
+  "the", "and", "of", "restaurant", "restaurante", "bar", "grill", "cafe", "inc", "llc", "corp",
+  "nyc", "ny", "lounge", "kitchen",
+]);
+
+/** Significant words of a name, plural "s" dropped ("Gianni's Pizza" and "Gianni Pizza" agree). */
+function nameWords(name: string) {
+  return normalName(name)
+    .split(" ")
+    .map((w) => (w.length > 3 ? w.replace(/s$/, "") : w))
+    .filter((w) => w && !NAME_NOISE.has(w));
+}
+
+/**
+ * The same establishment in two sources (DEC-079): within about 160 m and the names agree, one
+ * containing the other or sharing their first significant word. Used to add only places the
+ * directory lacks; a doubtful pair counts as the same place, so nothing is listed twice.
+ */
+export function sameEstablishment(
+  a: { name: string; lat: number; lng: number },
+  b: { name: string; lat: number; lng: number },
+) {
+  if (milesBetween(a.lat, a.lng, b.lat, b.lng) > 0.1) return false;
+  const x = nameWords(a.name);
+  const y = nameWords(b.name);
+  if (!x.length || !y.length) return normalName(a.name) === normalName(b.name);
+  const xs = x.join(" ");
+  const ys = y.join(" ");
+  return xs.includes(ys) || ys.includes(xs) || (x[0].length >= 3 && x[0] === y[0]);
+}
 
 /**
  * One establishment mapped twice (a point and its building, or a fuel station and
@@ -629,6 +669,7 @@ export function placesFromElements(
   elements: OsmElement[],
   lat: number,
   lng: number,
+  maxMiles = RADIUS_MILES,
 ): DiscoveredPlace[] {
   const seen = new Set<string>();
   const places: DiscoveredPlace[] = [];
@@ -639,6 +680,12 @@ export function placesFromElements(
     const point = coordsOf(element);
     if (!name || !point) continue;
     const kinds = [tags.amenity, tags.shop].filter((kind): kind is string => Boolean(kind));
+    // A bar, lounge or club whose record lists a cuisine or food is also a restaurant (DEC-079).
+    if (
+      BAR_KINDS.includes(tags.amenity ?? "") &&
+      (tags.cuisine || tags.food === "yes" || tags.kitchen === "yes")
+    )
+      kinds.push("restaurant");
     const cuisine = inferCuisine(name, kinds, tags.cuisine ?? "");
     const street = [tags["addr:housenumber"], tags["addr:street"], tags["addr:city"]]
       .filter(Boolean)
@@ -660,7 +707,7 @@ export function placesFromElements(
       kinds,
       foodService: foodServiceFor(kinds, name),
       chainSlug: recognizedChain(name, tags.brand ?? "") ?? undefined,
-    });
+    }, maxMiles);
   }
   return mergeDuplicates(places.sort((a, b) => a.miles - b.miles));
 }
@@ -750,6 +797,15 @@ export async function fromDirectory(
   }
   let places = mergeDuplicates(found.sort((a, b) => a.miles - b.miles));
   let error: string | undefined;
+  // One map search at most per area search, shared by the gap fill and the state-line check.
+  let mapSearch: Promise<DiscoveryResult> | null = null;
+  const map = () => (mapSearch ??= fromMap(lat, lng, trace));
+  // Places the imported directory lacks (new openings, places it never listed), filled in from
+  // OpenStreetMap once per area every two weeks (DEC-079).
+  const filled = await fillFromMap(lat, lng, where.state, places, map);
+  if (filled.length) {
+    places = mergeDuplicates([...places, ...filled].sort((a, b) => a.miles - b.miles));
+  }
   // Only the nearest places are shown. The map is asked for places across a state line only when
   // the line may be nearer than the farthest place shown (ZIP centroids: 1.5 mi margin), and for
   // at most 3 s, so a city near a border is not slowed by public map servers.
@@ -759,11 +815,8 @@ export async function fromDirectory(
     where.otherStateMiles - 1.5 <
     Math.min(RADIUS_MILES, shown.length >= 30 ? farthest : RADIUS_MILES);
   if (crossing) {
-    const map = await Promise.race([
-      fromMap(lat, lng, trace),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
-    ]);
-    const across = (map?.places ?? []).filter(
+    const answer = await within(map(), 3000, null);
+    const across = (answer?.places ?? []).filter(
       (p) =>
         !places.some(
           (d) =>
@@ -771,7 +824,7 @@ export async function fromDirectory(
             milesBetween(d.lat, d.lng, p.lat, p.lng) < 0.15,
         ),
     );
-    if (!map || map.provider === "none" || map.error)
+    if (!answer || answer.provider === "none" || answer.error)
       error = `Places across the state line may be missing: GSG's directory covers ${box.region} only and the map search did not answer in time.`;
     places = mergeDuplicates([...places, ...across].sort((a, b) => a.miles - b.miles));
   }
@@ -780,6 +833,84 @@ export async function fromDirectory(
     provider: "overture",
     ...(error ? { error } : {}),
   };
+}
+
+/** The promise's answer, or `fallback` when it takes longer than `ms` (the work itself goes on). */
+function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  return Promise.race([promise, new Promise<F>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+
+/** How long an area search waits for a gap fill; a slower map answer is still saved. */
+const MAP_FILL_WAIT_MS = 3500;
+const MAP_FILL_EVERY_MS = 14 * 86_400_000;
+const filledCells = new Map<string, number>();
+
+/**
+ * Map places that no directory record matches (`sameEstablishment`). `directory` must hold every
+ * record near the map places, not just the shown list. Chains come from the directory only.
+ */
+export function missingFromDirectory(
+  directory: { name: string; lat: number; lng: number }[],
+  map: DiscoveredPlace[],
+) {
+  return map.filter((m) => !m.chainSlug && !directory.some((d) => sameEstablishment(d, m)));
+}
+
+/**
+ * Fills gaps in the imported directory from OpenStreetMap (DEC-079), once per ~1 km area every
+ * two weeks. New places are saved to the directory so every later search lists them; this search
+ * shows them too when the map answers in time. A map that does not answer changes nothing.
+ */
+async function fillFromMap(
+  lat: number,
+  lng: number,
+  region: string,
+  shown: DiscoveredPlace[],
+  map: () => Promise<DiscoveryResult>,
+): Promise<DiscoveredPlace[]> {
+  const cell = `fill:${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const last = filledCells.get(cell);
+  if (last && Date.now() - last < MAP_FILL_EVERY_MS) return [];
+  let sql: Awaited<ReturnType<typeof import("./db").getSql>>;
+  try {
+    const { getSql } = await import("./db");
+    sql = await getSql();
+    const rows = await sql.query<{ fetched_at: string }>(
+      "select fetched_at from gsg_discovery_cache where cell = $1",
+      [cell],
+    );
+    const at = rows[0] ? new Date(rows[0].fetched_at).getTime() : 0;
+    if (Date.now() - at < MAP_FILL_EVERY_MS) {
+      filledCells.set(cell, at);
+      return [];
+    }
+  } catch {
+    return [];
+  }
+  filledCells.set(cell, Date.now());
+  const save = map()
+    .then(async (answer) => {
+      // Only a complete answer fills gaps; anything less is asked again by a later search.
+      if (answer.provider === "none" || answer.error) {
+        filledCells.delete(cell);
+        return [];
+      }
+      const { addDirectoryPlaces, directoryAround } = await import("./directory.ts");
+      const fresh = missingFromDirectory(shown, answer.places);
+      const extra = missingFromDirectory(await directoryAround(fresh), fresh);
+      if (extra.length) await addDirectoryPlaces(extra, region, "osm");
+      await sql.query(
+        `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, now())
+         on conflict (cell) do update set result_json = excluded.result_json, fetched_at = now()`,
+        [cell, JSON.stringify({ added: extra.map((p) => p.id) })],
+      );
+      return extra;
+    })
+    .catch(() => {
+      filledCells.delete(cell);
+      return [] as DiscoveredPlace[];
+    });
+  return within(save, MAP_FILL_WAIT_MS, [] as DiscoveredPlace[]);
 }
 
 const discoveryCache = new Map<string, { at: number; result: DiscoveryResult }>();

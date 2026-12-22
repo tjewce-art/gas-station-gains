@@ -7,7 +7,7 @@ Active document 2 of 4. What the product does now and must keep doing. The detai
 - Within 6 miles (straight line) of GPS, a ZIP code or a town.
 - Each place shows its name, approximate distance ("about X mi (straight line)"), address, phone and website when known.
 - Two lanes: Quick Stop (gas stations, convenience stores, coffee, quick counters) and Lunch (restaurants).
-- Source inside a covered region (New York, Cycle 2): GSG's own directory of Overture Maps places (DEC-047), queried with a (lat, lng) index; permanently closed places are never shown. Near a state line the map is also asked, for at most 3 seconds, with an honest note if it does not answer.
+- Source inside a covered region (New York, Cycle 2): GSG's own directory of Overture Maps places (DEC-047), queried with a (lat, lng) index; permanently closed places are never shown. Near a state line the map is also asked, for at most 3 seconds, with an honest note if it does not answer. Gaps are filled from OpenStreetMap once per ~1 km area every two weeks: places no directory record matches are added to the directory (DEC-079). A customer can also find one place by name (directory, then OpenStreetMap within 30 miles); an opened result joins the directory.
 - Source elsewhere: OpenStreetMap through public Overpass mirrors, with labelled known-places fallback when mirrors fail.
 - Attribution: footer credits OpenStreetMap (ODbL) and Overture Maps Foundation with its sources; full notices at `/attribution.html`.
 - No navigation, driving, preparation or waiting times, and no time budgets (DEC-045). Opening hours and meal availability (breakfast, late night) remain where stated.

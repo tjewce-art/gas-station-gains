@@ -79,6 +79,25 @@ export const findNearby = createServerFn({ method: "POST" })
     return lookupNearby(data.lat, data.lng);
   });
 
+/**
+ * One establishment by name near a point (DEC-079), for a place the area list does not show.
+ * Found places are recorded by the server, so opening one reads its menu like any other place.
+ */
+export const findPlace = createServerFn({ method: "POST" })
+  .validator((data: { query: string; lat: number; lng: number }) => {
+    const query = typeof data?.query === "string" ? data.query.trim().slice(0, 80) : "";
+    if (query.length < 3) throw new Error("Need a place name");
+    if (!coordinate(data.lat, 90) || !coordinate(data.lng, 180)) throw new Error("Need a location");
+    return { query, lat: data.lat, lng: data.lng };
+  })
+  .handler(async ({ data }) => {
+    await guard("place");
+    const { searchPlacesByName } = await import("./place-search");
+    const result = await searchPlacesByName(data.query, data.lat, data.lng);
+    await rememberPlaces(result.places);
+    return { places: result.places.map(toNearby), mapAnswered: result.mapAnswered };
+  });
+
 export const findTown = createServerFn({ method: "POST" })
   .validator((data: { query: string }) => {
     const query = typeof data?.query === "string" ? data.query.trim().slice(0, 120) : "";
@@ -122,8 +141,23 @@ export const loadPlaceMenu = createServerFn({ method: "POST" })
         research: "none" as const,
       };
     }
+    // A place found by name and opened joins the directory, so the area list keeps it (DEC-079).
+    if (place.foundBy === "search" && data.purpose === "open") await keepSearchedPlace(place);
     return sharedResearch(place, { clientKey: client, mode: data.purpose });
   });
+
+async function keepSearchedPlace(place: NearbyPlace | import("./discovery").DiscoveredPlace) {
+  try {
+    const { stateAt } = await import("./discovery");
+    const { addDirectoryPlaces, directoryCoverage } = await import("./directory");
+    const where = await stateAt(place.lat, place.lng);
+    const covered = (await directoryCoverage()).some((c) => c.region === where?.state);
+    if (where && covered) await addDirectoryPlaces([place], where.state, "search");
+  } catch (error) {
+    // The menu still opens; the place is simply not added to the area list this time.
+    console.warn("[gsg-place-search] keep failed", error instanceof Error ? error.message.slice(0, 120) : "");
+  }
+}
 
 /** Most places one list can ask about at once (both lanes of one search). */
 const PEEK_MAX = 60;

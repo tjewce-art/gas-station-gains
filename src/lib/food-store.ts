@@ -695,7 +695,9 @@ export async function kickResearch(
   // "real meals", 2026-12-11). Recognized chains were handled above.
   // Chain locations included (DEC-052): a chain's own menu was tried above and is shown whenever
   // it applies to this location; a fuel-only location is never researched on its own.
-  if (foodServiceOf(place) === "none") return answer(EMPTY, false, "none", FUEL_ONLY_NOTE);
+  // A place someone searched for by name is read even when its map type is a bar or club (DEC-079).
+  if (foodServiceOf(place) === "none" && place.foundBy !== "search")
+    return answer(EMPTY, false, "none", FUEL_ONLY_NOTE);
   // A place with no listed website has no source GSG may read; only an explicit open tries
   // the brand and verified-domain lookups (DEC-043).
   if (!chainSlug && !place.website && mode === "prefetch")

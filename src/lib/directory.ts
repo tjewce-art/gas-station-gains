@@ -99,8 +99,35 @@ const WITHIN = (meters: number, a: string, b: string) =>
  */
 export async function finishDirectoryRelease(sql: Sql, region: string, release: string) {
   await sql.query(
-    "update gsg_directory set listed = false, updated_at = now() where region = $1 and source_release <> $2 and listed",
+    // Only Overture records are unlisted by an Overture release: places added from OpenStreetMap
+    // or a name search (DEC-079) stay until a release lists the same place (linked below).
+    "update gsg_directory set listed = false, updated_at = now() where region = $1 and source_release <> $2 and listed and id like 'ov-%'",
     [region, release],
+  );
+  // A place added from the map or a search that this release now lists: the release's record
+  // takes over (same name within 80 m, one-to-one), keeping the added id so saved menus apply.
+  await sql.query(
+    `with extras as materialized (
+       select id, lat, lng, ${NAME_KEY} as k from gsg_directory
+        where region = $1 and listed and id not like 'ov-%'
+     ), pairs as (
+       select d.id as dir_id, x.id as extra_id
+         from extras x join gsg_directory d
+           on d.region = $1 and d.listed and d.id like 'ov-%' and ${NAME_KEY.replace("name", "d.name")} = x.k
+          and d.lat between x.lat - 0.001 and x.lat + 0.001
+        where ${WITHIN(80, "d", "x")}
+     ), unique_pairs as (
+       select dir_id, extra_id from pairs p
+        where (select count(*) from pairs q where q.extra_id = p.extra_id) = 1
+          and (select count(*) from pairs q where q.dir_id = p.dir_id) = 1
+     ), moved as (
+       update gsg_directory e set listed = false, superseded_by = u.dir_id, updated_at = now()
+         from unique_pairs u where e.id = u.extra_id
+       returning e.id as extra_id, u.dir_id, e.legacy_ids
+     )
+     update gsg_directory d set legacy_ids = d.legacy_ids || m.legacy_ids || array[m.extra_id]
+       from moved m where d.id = m.dir_id`,
+    [region],
   );
   // A record first seen in this release replaces an unlisted one: same name within 50 m, one-to-one.
   // Hash join on a normalized name key over the two small candidate sets (never table x table).
@@ -242,6 +269,100 @@ export async function directoryNear(
       Math.cos((lat * Math.PI) / 180),
       perKind,
     ],
+  );
+  return rows.map((r) => ({
+    ...r,
+    lat: Number(r.lat),
+    lng: Number(r.lng),
+    legacy_ids: r.legacy_ids ?? [],
+  }));
+}
+
+/**
+ * Places found outside the imported release (DEC-079): from OpenStreetMap when an area search
+ * fills gaps ("osm"), or from a name search someone opened ("search"). Ids are the map's own
+ * (never an Overture id), so a later release links to them instead of replacing them.
+ */
+export async function addDirectoryPlaces(
+  places: {
+    id: string;
+    name: string;
+    lat: number;
+    lng: number;
+    kinds: string[];
+    detail: string;
+    phone?: string;
+    website?: string;
+    brandWikidata?: string;
+    cuisine?: string;
+  }[],
+  region: string,
+  source: "osm" | "search",
+) {
+  const rows: DirectoryInput[] = places
+    .filter((p) => !p.id.startsWith("ov-") && p.kinds.length > 0)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      lat: p.lat,
+      lng: p.lng,
+      // The map's cuisine, read back as a cuisine hint for kitchens (directoryCuisineTag).
+      category: p.cuisine ?? null,
+      kinds: p.kinds.join(","),
+      address: p.detail === "Nearby" ? null : p.detail,
+      locality: null,
+      postcode: null,
+      phone: p.phone ?? null,
+      website: p.website ?? null,
+      brand: null,
+      brand_wikidata: p.brandWikidata ?? null,
+      confidence: null,
+      open: true,
+    }));
+  if (rows.length === 0) return 0;
+  const sql = await getSql();
+  await upsertDirectoryBatch(sql, rows, region, source);
+  return rows.length;
+}
+
+/** Every directory record within about 200 m of any of these points (gap fill, DEC-079). */
+export async function directoryAround(points: { lat: number; lng: number }[]) {
+  if (points.length === 0) return [];
+  const sql = await getSql();
+  const rows = await sql.query<{ name: string; lat: number; lng: number }>(
+    `select distinct d.name, d.lat, d.lng
+       from json_to_recordset($1::json) as x(lat double precision, lng double precision)
+       join gsg_directory d
+         on d.listed and d.open and d.lat between x.lat - 0.002 and x.lat + 0.002
+        and d.lng between x.lng - 0.0026 and x.lng + 0.0026`,
+    [JSON.stringify(points.map((p) => ({ lat: p.lat, lng: p.lng })))],
+  );
+  return rows.map((r) => ({ name: r.name, lat: Number(r.lat), lng: Number(r.lng) }));
+}
+
+/** Listed places whose name contains every word searched, nearest first (DEC-079). */
+export async function directoryByName(
+  words: string[],
+  lat: number,
+  lng: number,
+  miles: number,
+  limit = 8,
+): Promise<DirectoryRow[]> {
+  const terms = words.slice(0, 5);
+  if (terms.length === 0) return [];
+  const dLat = miles / 69;
+  const dLng = dLat / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+  const sql = await getSql();
+  // Parameters: $1-$4 the box, $5 and $6 the point, then one per word.
+  const like = terms.map((_, i) => "lower(name) like $" + String(i + 7)).join(" and ");
+  const rows = await sql.query<DirectoryRow>(
+    `select id, name, lat, lng, category, kinds, address, locality, postcode, phone, website, brand,
+            brand_wikidata, confidence, open, legacy_ids
+       from gsg_directory
+      where listed and open and lat between $1 and $2 and lng between $3 and $4 and ${like}
+      order by (lat - $5) * (lat - $5) + (lng - $6) * (lng - $6)
+      limit ${Math.max(1, Math.min(20, Math.floor(limit)))}`,
+    [lat - dLat, lat + dLat, lng - dLng, lng + dLng, lat, lng, ...terms.map((w) => `%${w}%`)],
   );
   return rows.map((r) => ({
     ...r,

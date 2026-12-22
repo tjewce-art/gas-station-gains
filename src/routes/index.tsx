@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { sendTiming, type BeaconTags } from "@/lib/beacon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, Utensils, Zap } from "lucide-react";
-import { findNearby, findTown, loadPlaceMenu, savedNearby, type NearbyPlace } from "@/lib/nearby";
+import { findNearby, findPlace, findTown, loadPlaceMenu, savedNearby, type NearbyPlace } from "@/lib/nearby";
 import { prefetchOrder } from "@/lib/prefetch";
 import { MealBadges } from "@/components/meal-marks";
 import { COPY, publicNote } from "@/lib/copy";
@@ -150,6 +150,11 @@ function Home() {
   const [booted, setBooted] = useState(false);
   const [placeQuery, setPlaceQuery] = useState("");
   const [locLabel, setLocLabel] = useState("");
+  // Find one place by name (DEC-079).
+  const [nameQuery, setNameQuery] = useState("");
+  const [nameResults, setNameResults] = useState<NearbyPlace[] | null>(null);
+  const [nameStatus, setNameStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [nameNote, setNameNote] = useState("");
 
   const [working, setWorking] = useState<string[]>([]);
   const [menuTick, setMenuTick] = useState(0);
@@ -445,6 +450,49 @@ function Home() {
         setLocStatus("error");
         setLocError("The town search did not answer.");
       });
+  }
+
+  /** A place by name near the current search point (DEC-079); found places open like any other. */
+  function searchName() {
+    const query = nameQuery.trim();
+    if (query.length < 3) return;
+    const point = searchCenter.current;
+    if (!point) {
+      setNameStatus("error");
+      setNameNote("Tap Near me or search a town first, so GSG knows where to look.");
+      setNameResults(null);
+      return;
+    }
+    setNameStatus("loading");
+    setNameNote("");
+    findPlace({ data: { query, lat: point.lat, lng: point.lng } })
+      .then((result) => {
+        setNameResults(result.places);
+        setNameStatus("done");
+        setNameNote(
+          result.places.length > 0
+            ? ""
+            : result.mapAnswered
+              ? "No place by that name within 30 miles on GSG's list or OpenStreetMap. A very new place may not be on the map yet."
+              : "The map search did not answer. Try again in a minute.",
+        );
+      })
+      .catch((error: unknown) => {
+        setNameStatus("error");
+        setNameResults(null);
+        setNameNote(
+          /429|too many/i.test(String(error))
+            ? "Too many searches in a short time. Wait a minute and try again."
+            : "The place search did not answer.",
+        );
+      });
+  }
+
+  function openFound(place: NearbyPlace) {
+    setNearby((current) =>
+      current?.some((p) => p.id === place.id) ? current : [...(current ?? []), place],
+    );
+    openPlace(place.id);
   }
 
   function shareLocation() {
@@ -947,6 +995,57 @@ function Home() {
                 </span>
               ) : null}
             </p>
+            {/* Find one place by name, even one the area list does not show (DEC-079). */}
+            <form
+              className="mt-2 flex gap-1.5"
+              data-testid="find-place"
+              onSubmit={(event) => {
+                event.preventDefault();
+                searchName();
+              }}
+            >
+              <label className="sr-only" htmlFor="place-name">
+                Find a place by name
+              </label>
+              <input
+                id="place-name"
+                value={nameQuery}
+                onChange={(event) => setNameQuery(event.target.value)}
+                placeholder="Find a place by name"
+                className="min-h-10 min-w-0 flex-1 rounded-full border border-line bg-surface-2 px-3 text-base text-fg"
+              />
+              <button
+                type="submit"
+                disabled={nameStatus === "loading"}
+                className="min-h-10 shrink-0 rounded-full border border-line px-3 text-sm font-semibold text-fg disabled:opacity-70"
+              >
+                {nameStatus === "loading" ? "Finding…" : "Find"}
+              </button>
+            </form>
+            {nameNote ? <p className="mt-1 px-1 text-xs leading-snug text-muted">{nameNote}</p> : null}
+            {nameResults && nameResults.length > 0 ? (
+              <ul className="mt-2 space-y-1" data-testid="find-results">
+                {nameResults.map((place) => (
+                  <li key={place.id}>
+                    <button
+                      type="button"
+                      onClick={() => openFound(place)}
+                      className="flex w-full items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-left ring-1 ring-line"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-fg">{place.name}</span>
+                        <span className="block truncate text-xs text-muted">
+                          about {place.miles} mi · {place.detail}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-accent" aria-hidden>
+                        ›
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 shadow-sm ring-1 ring-line">

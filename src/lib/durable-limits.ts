@@ -29,6 +29,7 @@ export function sharedLimits(): Record<string, SharedLimit> {
   return {
     search: { perMinute: envNumber("GSG_SHARED_SEARCH_PER_MIN", 30, 1) },
     town: { perMinute: envNumber("GSG_SHARED_TOWN_PER_MIN", 30, 1) },
+    place: { perMinute: envNumber("GSG_SHARED_PLACE_PER_MIN", 15, 1) },
     research: { perMinute: envNumber("GSG_SHARED_RESEARCH_PER_MIN", 60, 1) },
   };
 }
