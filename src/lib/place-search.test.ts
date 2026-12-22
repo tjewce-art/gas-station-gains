@@ -76,10 +76,15 @@ test("RM-FIND-05: gap fill adds only places the directory lacks", () => {
     JH.lat,
     JH.lng,
   );
-  const extra = missingFromDirectory([gianni], map);
+  const mcd = { name: "McDonalds", lat: 40.7571, lng: -73.8861 };
   assert.deepEqual(
-    extra.map((p) => p.name),
+    missingFromDirectory([gianni, mcd], map).map((p) => p.name),
     ["New Place"],
-    "chains come from the directory only",
+    "a chain location the directory lists under another spelling is the same place",
+  );
+  assert.deepEqual(
+    missingFromDirectory([gianni], map).map((p) => p.name),
+    ["New Place", "McDonald's"],
+    "a chain location the directory lacks is added like any other (DEC-080)",
   );
 });

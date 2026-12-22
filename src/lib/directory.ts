@@ -297,7 +297,8 @@ export async function addDirectoryPlaces(
     cuisine?: string;
   }[],
   region: string,
-  source: "osm" | "search",
+  /** "search", or the place source's id ("osm", "nyc-doh", ...; DEC-080). */
+  source: string,
 ) {
   const rows: DirectoryInput[] = places
     .filter((p) => !p.id.startsWith("ov-") && p.kinds.length > 0)
@@ -323,6 +324,17 @@ export async function addDirectoryPlaces(
   const sql = await getSql();
   await upsertDirectoryBatch(sql, rows, region, source);
   return rows.length;
+}
+
+/** Which source added each place (DEC-080): the ledger behind the admin's source counts. */
+export async function recordPlaceSources(ids: string[], source: string, region: string) {
+  if (ids.length === 0) return;
+  const sql = await getSql();
+  await sql.query(
+    `insert into gsg_place_source (place_id, source, region)
+     select unnest($1::text[]), $2, $3 on conflict do nothing`,
+    [ids, source, region],
+  );
 }
 
 /** Every directory record within about 200 m of any of these points (gap fill, DEC-079). */

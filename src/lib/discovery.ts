@@ -739,6 +739,35 @@ async function fromMap(lat: number, lng: number, trace?: MapTrace): Promise<Disc
   };
 }
 
+/** A place from any listed source (government lists, DEC-080), built the same way as a directory record. */
+export function placeFromRecord(r: {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  kinds: string[];
+  detail: string;
+  phone?: string;
+  website?: string;
+  cuisineTag?: string;
+}) {
+  const cuisine = inferCuisine(r.name, r.kinds, r.cuisineTag ?? "");
+  return {
+    id: r.id,
+    name: r.name,
+    lane: laneFor(r.kinds, cuisine),
+    detail: r.detail,
+    phone: r.phone,
+    lat: r.lat,
+    lng: r.lng,
+    website: r.website,
+    cuisine,
+    kinds: r.kinds,
+    foodService: foodServiceFor(r.kinds, r.name),
+    chainSlug: recognizedChain(r.name, "") ?? undefined,
+  } satisfies Omit<DiscoveredPlace, "miles" | "mapsUrl">;
+}
+
 /** A directory record as a discovered place (distance is added by the caller). */
 export function directoryPlace(row: import("./directory.ts").DirectoryRow) {
   const kinds = row.kinds.split(",").filter(Boolean);
@@ -801,8 +830,8 @@ export async function fromDirectory(
   let mapSearch: Promise<DiscoveryResult> | null = null;
   const map = () => (mapSearch ??= fromMap(lat, lng, trace));
   // Places the imported directory lacks (new openings, places it never listed), filled in from
-  // OpenStreetMap once per area every two weeks (DEC-079).
-  const filled = await fillFromMap(lat, lng, where.state, places, map);
+  // every other source covering the area, once per area every two weeks (DEC-079, DEC-080).
+  const filled = await fillGaps(lat, lng, where.state, places, map);
   if (filled.length) {
     places = mergeDuplicates([...places, ...filled].sort((a, b) => a.miles - b.miles));
   }
@@ -840,92 +869,200 @@ function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T |
   return Promise.race([promise, new Promise<F>((resolve) => setTimeout(() => resolve(fallback), ms))]);
 }
 
-/** How long an area search waits for a gap fill; a slower map answer is still saved. */
-const MAP_FILL_WAIT_MS = 2500;
-const MAP_FILL_EVERY_MS = 14 * 86_400_000;
-/** After a map that did not answer, the area is asked again only after an hour. */
-const MAP_FILL_RETRY_MS = 3_600_000;
+/** How long an area search waits for the gap fill; slower answers are still saved. */
+const FILL_WAIT_MS = 2500;
+const FILL_EVERY_MS = 14 * 86_400_000;
+/** After a source that did not answer, the area is asked again only after an hour. */
+const FILL_RETRY_MS = 3_600_000;
+/** Government lists are read for this radius around the searched point (one area cell and a margin). */
+const GOVERNMENT_FILL_MILES = 1;
 const filledCells = new Map<string, number>();
 
 /**
- * Map places that no directory record matches (`sameEstablishment`). `directory` must hold every
- * record near the map places, not just the shown list. Chains come from the directory only.
+ * Places from another source that no directory record matches (`sameEstablishment`).
+ * `directory` must hold every record near the places, not just the shown list.
  */
 export function missingFromDirectory(
   directory: { name: string; lat: number; lng: number }[],
-  map: DiscoveredPlace[],
+  found: DiscoveredPlace[],
 ) {
-  return map.filter((m) => !m.chainSlug && !directory.some((d) => sameEstablishment(d, m)));
+  return found.filter((m) => !directory.some((d) => sameEstablishment(d, m)));
+}
+
+type FillSource = {
+  id: string;
+  /** Places the source lists around the point, or null when it did not answer. */
+  read: () => Promise<DiscoveredPlace[] | null>;
+};
+
+/** Every source that covers this point (DEC-080): OpenStreetMap everywhere, plus government lists. */
+async function fillSources(
+  lat: number,
+  lng: number,
+  map: () => Promise<DiscoveryResult>,
+): Promise<FillSource[]> {
+  const out: FillSource[] = [
+    {
+      id: "osm",
+      read: () => map().then((a) => (a.provider === "none" || a.error ? null : a.places)),
+    },
+  ];
+  const sources = await import("./place-sources.ts");
+  for (const source of sources.governmentSourcesAt(lat, lng)) {
+    out.push({
+      id: source.id,
+      read: async () => {
+        const answer = await sources.readGovernment(source, {
+          box: sources.boxAround(lat, lng, GOVERNMENT_FILL_MILES),
+        });
+        if (!answer.ok) return null;
+        return answer.places.map((p) => ({
+          ...p,
+          miles: Math.round(milesBetween(lat, lng, p.lat, p.lng) * 10) / 10,
+          mapsUrl: mapsUrl(p.lat, p.lng, p.name),
+        }));
+      },
+    });
+  }
+  return out;
 }
 
 /**
- * Fills gaps in the imported directory from OpenStreetMap (DEC-079), once per ~1 km area every
- * two weeks. New places are saved to the directory so every later search lists them; this search
- * shows them too when the map answers in time. A map that does not answer changes nothing.
+ * Fills gaps in the imported directory from every other source that covers the area (DEC-079,
+ * DEC-080), each once per ~1 km area every two weeks. New places are saved to the directory, so
+ * every later search lists them; this search shows them too when they arrive in time. Each run
+ * is logged in gsg_source_run (what the source returned, matched and added), so what each source
+ * contributes is measured. A source that does not answer changes nothing and is asked again later.
  */
-async function fillFromMap(
+async function fillGaps(
   lat: number,
   lng: number,
   region: string,
   shown: DiscoveredPlace[],
   map: () => Promise<DiscoveryResult>,
 ): Promise<DiscoveredPlace[]> {
-  const cell = `fill:${lat.toFixed(2)},${lng.toFixed(2)}`;
-  const last = filledCells.get(cell);
-  if (last && Date.now() - last < MAP_FILL_EVERY_MS) return [];
+  const area = `${lat.toFixed(2)},${lng.toFixed(2)}`;
   let sql: Awaited<ReturnType<typeof import("./db").getSql>>;
+  let due: FillSource[];
   try {
     const { getSql } = await import("./db");
     sql = await getSql();
-    const rows = await sql.query<{ fetched_at: string }>(
-      "select fetched_at from gsg_discovery_cache where cell = $1",
-      [cell],
+    const sources = await fillSources(lat, lng, map);
+    const keys = sources.map((s) => `fill:${s.id}:${area}`);
+    const pending = sources.filter((_, i) => {
+      const last = filledCells.get(keys[i]);
+      return !(last && Date.now() - last < FILL_EVERY_MS);
+    });
+    if (pending.length === 0) return [];
+    const rows = await sql.query<{ cell: string; fetched_at: string }>(
+      "select cell, fetched_at from gsg_discovery_cache where cell = any($1::text[])",
+      [pending.map((s) => `fill:${s.id}:${area}`)],
     );
-    const at = rows[0] ? new Date(rows[0].fetched_at).getTime() : 0;
-    if (Date.now() - at < MAP_FILL_EVERY_MS) {
-      filledCells.set(cell, at);
-      return [];
-    }
+    due = pending.filter((s) => {
+      const key = `fill:${s.id}:${area}`;
+      const row = rows.find((r) => r.cell === key);
+      const at = row ? new Date(row.fetched_at).getTime() : 0;
+      if (Date.now() - at < FILL_EVERY_MS) {
+        filledCells.set(key, at);
+        return false;
+      }
+      return true;
+    });
   } catch {
     return [];
   }
-  filledCells.set(cell, Date.now());
-  const started = Date.now();
-  const mark = (fetchedAt: number, note: object) =>
-    sql.query(
-      `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, $3)
-       on conflict (cell) do update set result_json = excluded.result_json, fetched_at = excluded.fetched_at`,
-      [cell, JSON.stringify(note), new Date(fetchedAt).toISOString()],
-    );
-  // A map that does not answer is asked again after an hour, not on every search.
-  const later = () => {
-    const at = Date.now() - MAP_FILL_EVERY_MS + MAP_FILL_RETRY_MS;
-    filledCells.set(cell, at);
-    return mark(at, { failed: true }).catch(() => undefined);
-  };
-  const save = map()
-    .then(async (answer) => {
-      // Only a complete answer fills gaps; anything less is asked again later.
-      if (answer.provider === "none" || answer.error) {
+  if (due.length === 0) return [];
+  const mark = (key: string, fetchedAt: number, note: object) =>
+    sql
+      .query(
+        `insert into gsg_discovery_cache (cell, result_json, fetched_at) values ($1, $2, $3)
+         on conflict (cell) do update set result_json = excluded.result_json, fetched_at = excluded.fetched_at`,
+        [key, JSON.stringify(note), new Date(fetchedAt).toISOString()],
+      )
+      .catch(() => undefined);
+  const log = (source: string, checked: number, matched: number, added: number, ok: boolean, ms: number) =>
+    sql
+      .query(
+        `insert into gsg_source_run (source, region, cell, checked, matched, added, ok, ms)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [source, region, area, checked, matched, added, ok, ms],
+      )
+      .catch(() => undefined);
+  const runs = due.map((source) => {
+    const key = `fill:${source.id}:${area}`;
+    filledCells.set(key, Date.now());
+    const started = Date.now();
+    const later = async () => {
+      const at = Date.now() - FILL_EVERY_MS + FILL_RETRY_MS;
+      filledCells.set(key, at);
+      await mark(key, at, { failed: true });
+      await log(source.id, 0, 0, 0, false, Date.now() - started);
+    };
+    return source
+      .read()
+      .then(async (found) => {
+        if (!found) {
+          await later();
+          return [] as DiscoveredPlace[];
+        }
+        const { addDirectoryPlaces, directoryAround, recordPlaceSources } = await import("./directory.ts");
+        const fresh = missingFromDirectory(shown, found);
+        const extra = missingFromDirectory(await directoryAround(fresh), fresh);
+        if (extra.length) {
+          await addDirectoryPlaces(extra, region, source.id);
+          await recordPlaceSources(extra.map((p) => p.id), source.id, region);
+        }
+        await mark(key, Date.now(), { added: extra.map((p) => p.id) });
+        await log(source.id, found.length, found.length - extra.length, extra.length, true, Date.now() - started);
+        return extra;
+      })
+      .catch(async () => {
         await later();
-        void import("./perf").then((p) => p.recordMetric("map_fill_ms", Date.now() - started, { outcome: "no answer" }));
-        return [];
-      }
-      const { addDirectoryPlaces, directoryAround } = await import("./directory.ts");
-      const fresh = missingFromDirectory(shown, answer.places);
-      const extra = missingFromDirectory(await directoryAround(fresh), fresh);
-      if (extra.length) await addDirectoryPlaces(extra, region, "osm");
-      await mark(Date.now(), { added: extra.map((p) => p.id) });
-      void import("./perf").then((p) =>
-        p.recordMetric("map_fill_ms", Date.now() - started, { outcome: "filled", added: extra.length }),
-      );
-      return extra;
-    })
-    .catch(async () => {
-      await later();
-      return [] as DiscoveredPlace[];
-    });
-  return within(save, MAP_FILL_WAIT_MS, [] as DiscoveredPlace[]);
+        return [] as DiscoveredPlace[];
+      });
+  });
+  // Sources that answer in time are shown in this search; the rest are saved when they arrive.
+  const answered = await Promise.all(runs.map((r) => within(r, FILL_WAIT_MS, [] as DiscoveredPlace[])));
+  // Two sources adding the same new place in one search: the first one listed is kept.
+  return mergeDuplicates(answered.flat());
+}
+
+/** Radius read from a government list when there is no imported directory (nearest places first). */
+const GOVERNMENT_AREA_MILES = 2.5;
+
+/** A map answer plus the places government lists covering the point add (DEC-080). */
+async function withGovernment(result: DiscoveryResult, lat: number, lng: number): Promise<DiscoveryResult> {
+  let sources: typeof import("./place-sources.ts");
+  try {
+    sources = await import("./place-sources.ts");
+  } catch {
+    return result;
+  }
+  const covering = sources.governmentSourcesAt(lat, lng);
+  if (covering.length === 0) return result;
+  const answers = await Promise.all(
+    covering.map((source) =>
+      within(
+        sources
+          .readGovernment(source, { box: sources.boxAround(lat, lng, GOVERNMENT_AREA_MILES) })
+          .catch(() => ({ ok: false, places: [] })),
+        FILL_WAIT_MS,
+        { ok: false, places: [] },
+      ),
+    ),
+  );
+  const seen = new Set<string>();
+  const listed: DiscoveredPlace[] = [];
+  for (const answer of answers)
+    for (const place of answer.places) consider(listed, seen, lat, lng, place);
+  const extra = missingFromDirectory(result.places, mergeDuplicates(listed));
+  if (extra.length === 0) return result;
+  const all = mergeDuplicates([...result.places, ...extra].sort((a, b) => a.miles - b.miles));
+  return {
+    ...result,
+    // A map that did not answer is still said (result.error); the government places are real either way.
+    places: [...pickLane(all, "quick"), ...pickLane(all, "lunch")],
+  };
 }
 
 const discoveryCache = new Map<string, { at: number; result: DiscoveryResult }>();
@@ -989,7 +1126,10 @@ export async function discover(
     return fromPoint(shared, lat, lng);
   }
   const google = await fromGoogle(lat, lng);
-  const result = google ?? (await fromMap(lat, lng, options.trace));
+  const mapped = google ?? (await fromMap(lat, lng, options.trace));
+  // Outside the imported directory, government lists covering the point add the places the map
+  // lacks (DEC-080), so every source works in every state it covers, not only New York.
+  const result = await withGovernment(mapped, lat, lng);
   // Only complete answers are shared; a partial one is returned to this customer and asked again next time.
   if (result.places.length > 0 && !result.error) {
     discoveryCache.set(key, { at: Date.now(), result });

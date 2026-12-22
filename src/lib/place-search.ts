@@ -11,6 +11,7 @@ import {
   BAR_KINDS,
   directoryPlace,
   mapsUrl,
+  mergeDuplicates,
   milesBetween,
   overpass,
   placesFromElements,
@@ -160,13 +161,44 @@ export async function searchPlacesByName(
     nameAsk,
     searchAsk.then((r) => (r.answered ? within(nameAsk, 1500, none) : nameAsk)),
   ]);
-  const [listed, byName, bySearch] = await Promise.all([directoryAsk, nameSoon, searchAsk]);
+  // Government food-establishment lists covering the point, by name (DEC-080).
+  const governmentAsk = import("./place-sources.ts")
+    .then((sources) =>
+      Promise.all(
+        sources
+          .governmentSourcesAt(lat, lng)
+          .map((source) =>
+            within(
+              sources
+                .readGovernment(source, { box: sources.boxAround(lat, lng, SEARCH_MILES), words })
+                .catch(() => ({ ok: false, places: [] })),
+              MAP_WAIT_MS,
+              { ok: false, places: [] },
+            ),
+          ),
+      ),
+    )
+    .catch(() => []);
+  const [listed, byName, bySearch, government] = await Promise.all([
+    directoryAsk,
+    nameSoon,
+    searchAsk,
+    governmentAsk,
+  ]);
   const elements = [...byName.elements, ...bySearch.elements];
-  const answered = byName.answered || bySearch.answered;
-  const mapPlaces = placesFromElements(elements, lat, lng, SEARCH_MILES)
-    .filter((p) => nameMatches(p.name, words))
-    .filter((p) => !listed.some((d) => sameEstablishment(d, p)))
-    .map((p) => ({ ...p, foundBy: "search" as const }));
+  const answered = byName.answered || bySearch.answered || government.some((g) => g.ok);
+  const governmentPlaces = government
+    .flatMap((g) => g.places)
+    .map((p) => withMiles(p))
+    .filter((p) => p.miles <= SEARCH_MILES);
+  // One entry per establishment: the directory first, then the map, then government lists.
+  const kept: DiscoveredPlace[] = [...listed];
+  const mapPlaces: DiscoveredPlace[] = [];
+  for (const p of [...placesFromElements(elements, lat, lng, SEARCH_MILES), ...mergeDuplicates(governmentPlaces)]) {
+    if (!nameMatches(p.name, words) || kept.some((d) => sameEstablishment(d, p))) continue;
+    kept.push(p);
+    mapPlaces.push({ ...p, foundBy: "search" as const });
+  }
   const places = [...listed.filter((p) => nameMatches(p.name, words)), ...mapPlaces]
     .sort((a, b) => a.miles - b.miles)
     .slice(0, MAX_RESULTS);

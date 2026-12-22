@@ -1144,7 +1144,7 @@ function Home() {
           <a className="underline" href="/attribution.html" target="_blank" rel="noreferrer">
             Overture Maps Foundation and its sources
           </a>
-          .
+          , plus public food-inspection lists from cities, counties and states.
         </p>
       </footer>
       <p className="mt-4 text-center text-xs text-muted" data-testid="build-id">
