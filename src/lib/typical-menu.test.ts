@@ -115,3 +115,10 @@ test("RM-EST-25: egg whites, turkey burgers, steak and eggs, pastrami on rye, ch
   assert.ok(estimateDish("Chopped Cheese")!.parts.some((p) => p.id === "beef-80"));
   assert.ok(estimateDish("Fish and Chips")!.parts.some((p) => p.id === "fish-fried"));
 });
+
+test("RM-TYP-LATIN: a Latin American restaurant with no deli gets a Latin typical menu (Makara, DEC-081)", () => {
+  assert.equal(placeType("Makara", "latin american", ["restaurant"])?.id, "latin");
+  assert.equal(placeType("La Casa del Pollo")?.id, "latin");
+  assert.equal(placeType("El Sabor Latino Deli & Grocery")?.id, "latin-deli", "a deli counter stays a deli");
+  assert.equal(placeType("Taqueria El Paso", "latin american")?.id, "mexican", "the name decides first");
+});

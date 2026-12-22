@@ -99,6 +99,24 @@ export const PLACE_TYPES: PlaceType[] = [
     ],
   },
   {
+    // Latin American restaurants with no deli counter (DEC-081): Dominican, Colombian, Ecuadorian,
+    // Peruvian, Central American, Puerto Rican, Cuban, Venezuelan kitchens.
+    id: "latin",
+    one: "Latin American restaurant",
+    label: "Latin American restaurants",
+    test: /latin american|latino|latina|hispan|dominican|colombian|ecuador|peruvian|salvador|hondur|guatemal|puerto ric|boricua|cuban|venezuel|nicaragu|pollo|arepa|pupus|churrasc|rotisserie chicken|comida|cocina|sabor|criollo/,
+    dishes: [
+      "Pollo a la Brasa with Rice and Beans",
+      "Grilled Chicken with Rice and Beans",
+      "Steak with Rice and Beans",
+      "Pernil with Rice and Beans",
+      "Pollo Guisado with Rice",
+      "Carne Guisada with Rice",
+      "Chicharron de Pollo with Rice",
+      "Grilled Salmon with Rice and Salad",
+    ],
+  },
+  {
     id: "diner",
     one: "diner",
     label: "diners",
