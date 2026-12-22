@@ -105,8 +105,17 @@ async function fromNominatim(words: string[], lat: number, lng: number) {
     `&addressdetails=1&extratags=1&bounded=1&viewbox=${box}&q=${encodeURIComponent(words.join(" "))}`;
   await nominatimTurn();
   const answer = await safeFetchJson<NominatimRow[]>(url);
-  return answer.ok && Array.isArray(answer.data) ? nominatimElements(answer.data) : [];
+  if (!answer.ok || !Array.isArray(answer.data)) return { elements: [], answered: false };
+  return { elements: nominatimElements(answer.data), answered: true };
 }
+
+/** The promise's answer, or `fallback` after `ms`. */
+function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+
+/** Longest a name search waits for the map servers (both are asked at once). */
+const MAP_WAIT_MS = 6000;
 
 /** Every word appears in the name (so "makara" never matches "Macaroni Grill"). */
 export function nameMatches(name: string, words: string[]) {
@@ -141,22 +150,16 @@ export async function searchPlacesByName(
     .then((d) => d.directoryByName(words, lat, lng, SEARCH_MILES, MAX_RESULTS))
     .then((rows) => rows.map((row) => withMiles(directoryPlace(row))))
     .catch(() => [] as DiscoveredPlace[]);
-  const overpassAsk = overpass(nameQuery(words, lat, lng)).catch(() => ({
-    elements: [] as OsmElement[],
-    answered: false,
-  }));
-  const [listed, map] = await Promise.all([directoryAsk, overpassAsk]);
-  let elements = map.elements;
-  let answered = map.answered;
-  if (elements.length === 0) {
-    // Overpass found nothing or did not answer: the Nominatim search reads the same map differently.
-    try {
-      elements = await fromNominatim(words, lat, lng);
-      answered = true;
-    } catch {
-      // Neither answered; said to the customer, nothing invented.
-    }
-  }
+  // Both map readers at once (Overpass by name, Nominatim's search); each is capped, so a slow
+  // public server delays the answer by at most MAP_WAIT_MS. Nothing found is said, never invented.
+  const none = { elements: [] as OsmElement[], answered: false };
+  const [listed, byName, bySearch] = await Promise.all([
+    directoryAsk,
+    within(overpass(nameQuery(words, lat, lng)).catch(() => none), MAP_WAIT_MS, none),
+    within(fromNominatim(words, lat, lng).catch(() => none), MAP_WAIT_MS, none),
+  ]);
+  const elements = [...byName.elements, ...bySearch.elements];
+  const answered = byName.answered || bySearch.answered;
   const mapPlaces = placesFromElements(elements, lat, lng, SEARCH_MILES)
     .filter((p) => nameMatches(p.name, words))
     .filter((p) => !listed.some((d) => sameEstablishment(d, p)))
