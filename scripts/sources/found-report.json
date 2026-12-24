@@ -1,0 +1,216 @@
+{
+  "ranAt": "2026-12-22T23:06:36.339Z",
+  "results": [
+    {
+      "domain": "data.cityofnewyork.us",
+      "dataset": "43nn-pn8j",
+      "name": "DOHMH New York City Restaurant Inspection Results",
+      "outcome": "accepted",
+      "places": 2938,
+      "ms": 698,
+      "id": "newyork-43nn"
+    },
+    {
+      "domain": "data.colorado.gov",
+      "dataset": "tuvj-xz3m",
+      "name": "Restaurant Inspections in Boulder County (2013-2025)",
+      "outcome": "rejected: 62 current food places",
+      "ms": 2921
+    },
+    {
+      "domain": "data.cityofberkeley.info",
+      "dataset": "izax-e46a",
+      "name": "Restaurant Inspections",
+      "outcome": "skipped: no coordinates"
+    },
+    {
+      "domain": "data.colorado.gov",
+      "dataset": "6ytb-f2cq",
+      "name": "Restaurant Inspections in Boulder County (2025-present)",
+      "outcome": "accepted",
+      "places": 583,
+      "ms": 490,
+      "id": "colorado-6ytb"
+    },
+    {
+      "domain": "data.kingcounty.gov",
+      "dataset": "r878-4sxa",
+      "name": "Food Establishment Inspection Data",
+      "outcome": "skipped: no coordinates"
+    },
+    {
+      "domain": "data.delaware.gov",
+      "dataset": "384s-wygj",
+      "name": "Food Establishment Inspection Violations",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "health.data.ny.gov",
+      "dataset": "2hcc-shji",
+      "name": "Food Service Establishment Inspections: Beginning 2005 (ACTIVE)",
+      "outcome": "duplicate of a larger list from the same publisher",
+      "places": 2481,
+      "ms": 3191,
+      "id": "ny-2hcc"
+    },
+    {
+      "domain": "datahub.austintexas.gov",
+      "dataset": "ecmv-9xxi",
+      "name": "Food Establishment Inspection Scores",
+      "outcome": "accepted",
+      "places": 2754,
+      "ms": 742,
+      "id": "austintexas-ecmv"
+    },
+    {
+      "domain": "health.data.ny.gov",
+      "dataset": "cnih-y5dw",
+      "name": "Food Service Establishment: Last Inspection",
+      "outcome": "accepted",
+      "places": 3536,
+      "ms": 1610,
+      "id": "ny-cnih"
+    },
+    {
+      "domain": "data.cityofchicago.org",
+      "dataset": "4ijn-s7e5",
+      "name": "Food Inspections",
+      "outcome": "accepted",
+      "places": 2671,
+      "ms": 1151,
+      "id": "chicago-4ijn"
+    },
+    {
+      "domain": "health.data.ny.gov",
+      "dataset": "aaxz-j6pj",
+      "name": "Food Service Establishment Inspections: Beginning 2005 (INACTIVE)",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.marincounty.gov",
+      "dataset": "73zb-z5me",
+      "name": "Food Facility Inspections",
+      "outcome": "accepted",
+      "places": 1071,
+      "ms": 1846,
+      "id": "marincounty-73zb"
+    },
+    {
+      "domain": "data.brla.gov",
+      "dataset": "ux2t-b9wr",
+      "name": "Retail Food Inspections",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.princegeorgescountymd.gov",
+      "dataset": "umjn-t2iz",
+      "name": "Food Inspection",
+      "outcome": "rejected: 21 current food places",
+      "ms": 542
+    },
+    {
+      "domain": "data.montgomerycountymd.gov",
+      "dataset": "dkrp-gr48",
+      "name": "HHS - Food Inspection Data from July 2024 and onward",
+      "outcome": "accepted",
+      "places": 422,
+      "ms": 864,
+      "id": "montgomerycountymd-dkrp"
+    },
+    {
+      "domain": "data.cincinnati-oh.gov",
+      "dataset": "rg6p-b3h3",
+      "name": "Cincinnati Food Safety Program",
+      "outcome": "accepted",
+      "places": 2268,
+      "ms": 740,
+      "id": "cincinnati-rg6p"
+    },
+    {
+      "domain": "data.cambridgema.gov",
+      "dataset": "qweb-m8r8",
+      "name": "Mobile Food Truck Permits",
+      "outcome": "skipped: no coordinates"
+    },
+    {
+      "domain": "data.cambridgema.gov",
+      "dataset": "iect-ma2e",
+      "name": "Food Establishment Permits",
+      "outcome": "accepted",
+      "places": 918,
+      "ms": 831,
+      "id": "cambridgema-iect"
+    },
+    {
+      "domain": "data.ny.gov",
+      "dataset": "d6dy-3h7r",
+      "name": "Food Safety Inspections – Current Ratings",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.sccgov.org",
+      "dataset": "2u2d-8jej",
+      "name": "SCC_DEH_Food_Data_INSPECTIONS",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.ny.gov",
+      "dataset": "9a8c-vfzj",
+      "name": "Retail Food Stores",
+      "outcome": "accepted",
+      "places": 4972,
+      "ms": 924,
+      "id": "ny-9a8c"
+    },
+    {
+      "domain": "data.sccgov.org",
+      "dataset": "itys-r3sp",
+      "name": "SCC_DEH_Food_Data_FEED_INFO",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.sccgov.org",
+      "dataset": "wkaa-4ccv",
+      "name": "SCC_DEH_Food_Data_VIOLATIONS",
+      "outcome": "skipped: no name column"
+    },
+    {
+      "domain": "data.sccgov.org",
+      "dataset": "vuw7-jmjk",
+      "name": "SCC_DEH_Food_Data_BUSINESS",
+      "outcome": "accepted",
+      "places": 4633,
+      "ms": 1488,
+      "id": "sccgov-vuw7"
+    },
+    {
+      "domain": "data.cambridgema.gov",
+      "dataset": "ix2w-bkix",
+      "name": "Temporary Food Service Permits",
+      "outcome": "rejected: 0 current food places",
+      "ms": 123
+    },
+    {
+      "domain": "data.cambridgema.gov",
+      "dataset": "q9yz-5w2v",
+      "name": "Cottage Food Operation Permit",
+      "outcome": "rejected: 9 current food places",
+      "ms": 111
+    },
+    {
+      "domain": "data.cityofnewyork.us",
+      "dataset": "fpeh-f7ci",
+      "name": "Dining Out NYC Locations",
+      "outcome": "duplicate of a larger list from the same publisher",
+      "places": 2109,
+      "ms": 611,
+      "id": "newyork-fpeh"
+    },
+    {
+      "domain": "data.energystar.gov",
+      "dataset": "wyw6-sr4d",
+      "name": "ENERGY STAR Certified Commercial Hot Food Holding Cabinet",
+      "outcome": "skipped: no name column"
+    }
+  ]
+}

@@ -1,61 +1,96 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #101411;
-  --color-surface: #1c231e;
-  --color-surface-2: #141a16;
-  --color-elevated: #303b34;
-  --color-fg: #f4f6f0;
-  --color-muted: #929d95;
-  --color-accent: #b6f23d;
-  --color-accent-ink: #101411;
-  --color-accent-soft: #243028;
-  --color-protein: #b6f23d;
-  --color-cal: #ffb547;
-  --color-carb: #a78bfa;
-  --color-fat: #38bdf8;
-  --color-fiber: #facc15;
-  --color-sage: #d7e5d1;
-  --color-good: #32b768;
-  --color-coral: #fb7185;
-  --color-teal: #2dd4bf;
-  --color-quick: #38bdf8;
-  --color-line: #2a332c;
-  --color-warn: #ffb547;
-  --color-warn-ink: #2a1c08;
-  --color-ticket: #1c231e;
-  --color-ticket-ink: #f4f6f0;
+  /* DEC-078 "Clean blue" (owner 2026-12-21: "I like the clean blue theme, can add pops of other
+     primary colors but dont make it chaotic"). One job per colour: blue for actions and selection,
+     the logo's orange for protein, yellow for "typical, not confirmed" and middling ratios, red for
+     warnings and saved items, green only for fibre and the Nutritious tag. */
+  --color-bg: #f4f7fb;
+  --color-surface: #ffffff;
+  --color-surface-2: #eaf0f8;
+  --color-elevated: #ffffff;
+  --color-fg: #0b1b2e;
+  --color-muted: #5b6b7f;
+  --color-accent: #2563eb;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #dbe7fd;
+  --color-protein: #ea580c;
+  --color-cal: #0b1b2e;
+  --color-carb: #ca8a04;
+  --color-fat: #0891b2;
+  --color-fiber: #16a34a;
+  --color-sage: #5b6b7f;
+  --color-good: #2563eb;
+  --color-coral: #dc2626;
+  --color-teal: #0891b2;
+  --color-quick: #2563eb;
+  --color-line: #dbe3ee;
+  --color-warn: #facc15;
+  --color-warn-ink: #713f12;
+  --color-ticket: #ffffff;
+  --color-ticket-ink: #0b1b2e;
+  --color-yellow: #facc15;
+  --color-yellow-soft: #fef6d8;
+  --color-yellow-ink: #a16207;
+  --color-red: #dc2626;
+  --color-red-soft: #fde8e8;
+  --color-track: #e2e8f0;
   --font-sans: "Inter", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
   --radius: 1rem;
 }
 
-:root[data-theme="light"] {
-  --color-bg: #f4f6f0;
-  --color-surface: #ffffff;
-  --color-surface-2: #e7eee4;
-  --color-elevated: #ffffff;
-  --color-fg: #101411;
-  --color-muted: #53685a;
-  --color-accent: #b6f23d;
-  --color-accent-ink: #101411;
-  --color-accent-soft: #e7f6c8;
-  --color-protein: #3f6210;
-  --color-cal: #b45309;
-  --color-carb: #6d28d9;
-  --color-fat: #0369a1;
-  --color-fiber: #a16207;
-  --color-sage: #53685a;
-  --color-good: #1f8a4c;
-  --color-coral: #e11d48;
-  --color-teal: #0f766e;
-  --color-quick: #0369a1;
-  --color-line: #e1e6dc;
-  --color-warn: #ffb547;
+/* Dark mode: the same roles on navy. */
+:root[data-theme="dark"] {
+  --color-bg: #08111f;
+  --color-surface: #101b2d;
+  --color-surface-2: #0c1626;
+  --color-elevated: #1a2840;
+  --color-fg: #eef4fb;
+  --color-muted: #9fb0c6;
+  --color-accent: #3b82f6;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #13284a;
+  --color-protein: #fb923c;
+  --color-cal: #eef4fb;
+  --color-carb: #facc15;
+  --color-fat: #67e8f9;
+  --color-fiber: #4ade80;
+  --color-sage: #c8d4e3;
+  --color-good: #60a5fa;
+  --color-coral: #f87171;
+  --color-teal: #67e8f9;
+  --color-quick: #3b82f6;
+  --color-line: #1e2b40;
+  --color-warn: #facc15;
   --color-warn-ink: #2a1c08;
-  --color-good: #1f8a4c;
-  --color-ticket: #ffffff;
-  --color-ticket-ink: #101411;
+  --color-ticket: #101b2d;
+  --color-ticket-ink: #eef4fb;
+  --color-yellow: #facc15;
+  --color-yellow-soft: #2e2709;
+  --color-yellow-ink: #fde047;
+  --color-red: #f87171;
+  --color-red-soft: #3b1416;
+  --color-track: #1e2b40;
+}
+
+/* Checkered-flag strip (DEC-059). */
+.checker {
+  background-color: var(--color-fg);
+  background-image:
+    linear-gradient(45deg, var(--color-bg) 25%, transparent 25%, transparent 75%, var(--color-bg) 75%),
+    linear-gradient(45deg, var(--color-bg) 25%, transparent 25%, transparent 75%, var(--color-bg) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+  opacity: 0.9;
+}
+
+/* Selected mode tile. */
+.mode-on {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border-color: transparent;
+  box-shadow: 0 6px 22px -8px color-mix(in srgb, var(--color-accent) 70%, transparent);
 }
 
 @layer base {
@@ -64,13 +99,52 @@
     cursor: pointer;
   }
 
-  html,
-  body {
+  html {
     background:
       radial-gradient(900px 280px at 100% -10%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 55%),
       linear-gradient(165deg, var(--color-surface) 0%, var(--color-bg) 32%);
+    background-attachment: fixed;
+    background-color: var(--color-bg);
+    min-height: 100%;
     color: var(--color-fg);
     font-family: var(--font-sans);
+  }
+
+  /* The body stays transparent so the backdrop below shows through. */
+  body {
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  /* GSG backdrop: faint road lines and a large italic GSG mark behind the content. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      -18deg,
+      transparent 0 34px,
+      color-mix(in srgb, var(--color-accent) 5%, transparent) 34px 36px
+    );
+    mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%);
+  }
+
+  body::after {
+    content: "GSG";
+    position: fixed;
+    right: -0.06em;
+    bottom: -0.18em;
+    z-index: -1;
+    pointer-events: none;
+    font-family: var(--font-display);
+    font-size: min(58vw, 340px);
+    font-style: italic;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: color-mix(in srgb, var(--color-accent) 6%, transparent);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -82,3 +156,23 @@
     }
   }
 }
+
+/* Header boxes pop when the customer changes a preference. */
+@keyframes gsg-pop {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.3;
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.gsg-pop {
+  animation: gsg-pop 0.28s ease-out;
+}
+

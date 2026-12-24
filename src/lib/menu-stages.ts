@@ -1,7 +1,25 @@
-import type { Order } from "../data/stops.ts";
-import { deniedHost, discoverMenuUrls, ownedSource } from "./source-discovery.ts";
+/**
+ * Deterministic staged menu research for one establishment (research spec §2).
+ * No AI calls (register AI-02). Every fetch goes through safeFetch (SEC-02).
+ *
+ * One pass through the universal engine (DEC-044), see researchStaged.
+ * A page contributes items only after verifyIdentity ties it to this establishment.
+ */
+import type { Evidence, IdentityMethod, Order } from "./order.ts";
 import type { DiscoveredPlace } from "./discovery.ts";
-import type { MenuEvidence, MenuResearch } from "./menu-intel.ts";
+import type { FoundDish } from "./menu-extract.ts";
+import type { EngineItem } from "./research/engine/structured.ts";
+import { isPrimaryMeal } from "./classify.ts";
+import { robotsAllow } from "./robots.ts";
+import { safeFetch, screenUrl } from "./safe-fetch.ts";
+import {
+  findOwnSite,
+  isMarketplace,
+  placeAddress,
+  isOwnOrdering,
+  placeWhere,
+  verifyIdentity,
+} from "./source-discovery.ts";
 
 export type StageLog = {
   stage: string;
@@ -10,162 +28,25 @@ export type StageLog = {
   detail: string;
 };
 
-type FoundDish = { name: string; price: number | null };
+export type StagedResult = {
+  evidence: Evidence;
+  orders: Order[];
+  note: string;
+  sourceUrl?: string;
+  log: StageLog[];
+};
 
-const FOOD = /chicken|beef|turkey|salmon|gyro|souvlaki|salad|sandwich|burger|steak|wrap|taco|bowl|platter|hero|sub|tuna|shrimp|lamb|pork|wing|grill|pasta|pizza|omelet|bagel|brisket|pastrami|fish|cod|tilapia|meatball|sausage|kebab|kabob|shawarma|falafel|cutlet|rib|brisket|pho|ramen|noodle|gyro/i;
+export type Page = {
+  url: string;
+  status: number;
+  ms: number;
+  html: string;
+  linkedFromOfficial: boolean;
+};
 
-function ticksToUsd(ticks: unknown) {
-  const value = Number(ticks);
-  if (!Number.isFinite(value) || value <= 0) return 0;
-  return value / 1e10;
-}
-
+/** Kept for callers that only need a screened URL string. */
 export function safeHttpUrl(raw: string | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    const host = url.hostname.toLowerCase();
-    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal")) return null;
-    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0)/.test(host)) return null;
-    if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) return null;
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-function flatten(html: string) {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&/g, "&")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&rsquo;|'|&#39;/g, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function keepName(name: string) {
-  const words = name
-    .replace(/\s+/g, " ")
-    .trim()
-    .split(" ")
-    .filter((word) => !/^(main|menu)$/i.test(word));
-  const clean = (words.length > 5 ? "" : words.join(" ")).trim();
-  if (clean.length < 4 || clean.length > 62) return "";
-  if (!/[A-Za-z]{3}/.test(clean)) return "";
-  if (/[{}<>:;=#]|class=|function |nav-scroll|style=|drop-down|site-wrapper|clearfix|href=|https?:|unicode|font-family|setAttribute|subtree|aria-/i.test(clean)) return "";
-  if (/^(butter|lemon|bread|rice|extra|side)$/i.test(clean)) return "";
-  if (/\b(coffee|tea|juice|soda|cola|sprite|water|milk)\b|copyright|privacy|gift card|hours/i.test(clean)) return "";
-  return clean;
-}
-
-export function extractDishes(html: string): FoundDish[] {
-  const found = new Map<string, FoundDish>();
-  const add = (name: string, price: number | null) => {
-    const clean = keepName(name);
-    if (!clean) return;
-    const priced = price != null && Number.isFinite(price) && price > 0 && price <= 200 ? price : null;
-    if (/\b(mix & match|add to|download|hold up|any \d|for just)\b|^fav\b/i.test(clean)) return;
-    if (/^\d/.test(clean) && !FOOD.test(clean)) return;
-    if (priced == null && !FOOD.test(clean)) return;
-    const key = clean.toLowerCase();
-    if (!found.has(key)) found.set(key, { name: clean, price: priced });
-  };
-  const walk = (node: unknown) => {
-    if (!node || typeof node !== "object") return;
-    if (Array.isArray(node)) {
-      node.forEach(walk);
-      return;
-    }
-    const row = node as Record<string, unknown>;
-    const type = String(row["@type"] ?? "");
-    if (/menuitem|product/i.test(type) && typeof row.name === "string") {
-      const offers = row.offers as { price?: unknown } | { price?: unknown }[] | undefined;
-      const offer = Array.isArray(offers) ? offers[0] : offers;
-      const price = Number(offer?.price ?? row.price ?? 0);
-      add(row.name, Number.isFinite(price) && price > 0 ? price : null);
-    }
-    for (const key of ["hasMenuSection", "hasMenuItem", "itemListElement", "@graph", "mainEntity"]) walk(row[key]);
-  };
-  const blocks = html.match(/<script[^>]*type=["'][^"']*json[^"']*["'][^>]*>[\s\S]*?<\/script>/gi) ?? [];
-  for (const block of blocks) {
-    const json = block.replace(/<script[^>]*>/i, "").replace(/<\/script>/i, "").trim();
-    try {
-      walk(JSON.parse(json));
-    } catch {
-      // A broken data block is skipped. The visible menu text is still read.
-    }
-  }
-  const bits = html.match(/<(?:li|h[23])[^>]*>[\s\S]*?<\/(?:li|h[23])>/gi) ?? [];
-  for (const bit of bits) {
-    const text = bit.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const price = Number(text.match(/\$\s?(\d{1,3}(?:\.\d{2})?)/)?.[1]);
-    add(text.replace(/\$\s?\d{1,3}(?:\.\d{2})?/, ""), Number.isFinite(price) ? price : null);
-  }
-  for (const line of html.split(/\n+/)) {
-    const clean = line.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    if (/\b(is|are|was|were|our|we)\b/i.test(clean)) continue;
-    add(clean, null);
-  }
-  const text = flatten(html);
-  const caps = /(\d{1,3}\.\d{2})\s+([A-Z][A-Z0-9&'.,\- ]{3,55}?)(?=\s+\d{1,3}\.\d{2}\b)/g;
-  const dollar = /\$\s?(\d{1,3}(?:\.\d{2})?)/g;
-  let match: RegExpExecArray | null;
-  while ((match = caps.exec(text))) add(match[2], Number(match[1]));
-  while ((match = dollar.exec(text))) {
-    const before = text.slice(Math.max(0, match.index - 60), match.index);
-    const phrase = before.match(/([A-Z][A-Za-z0-9'&.\-]+(?:\s+[A-Za-z0-9'&.\-]+){0,5})\s*$/);
-    if (phrase) add(phrase[1], Number(match[1]));
-  }
-  return [...found.values()].slice(0, 40);
-}
-
-function toOrders(dishes: FoundDish[], evidence: MenuEvidence, pageUrl: string): Order[] {
-  return dishes.map((dish) => ({
-    id: dish.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60),
-    intent: "hungry" as const,
-    title: dish.name,
-    minutes: "",
-    lines: [
-      {
-        name: dish.name,
-        cal: 0,
-        p: 0,
-        c: 0,
-        f: 0,
-        basis: "estimate" as const,
-      },
-    ],
-    price: dish.price,
-    priceStatus: dish.price ? "verified" as const : "unavailable" as const,
-    nutritionStatus: "unavailable" as const,
-    evidence,
-    sourceUrl: pageUrl,
-    note: `${evidence === "VERIFIED_OFFICIAL_MENU" ? "Official menu" : "Secondary menu"}. ${pageUrl}`,
-  }));
-}
-
-function mentionsBusiness(text: string, name: string) {
-  const tokens = name.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 3);
-  const hay = text.toLowerCase();
-  return tokens.some((token) => hay.includes(token));
-}
-
-async function fetchPage(url: string) {
-  const started = Date.now();
-  const response = await fetch(url, {
-    headers: { Accept: "text/html,application/pdf", "User-Agent": "GasStationGains/1.0" },
-    redirect: "follow",
-    signal: AbortSignal.timeout(8000),
-  });
-  const raw = response.ok ? (await response.text()).slice(0, 1_000_000) : "";
-  const type = response.headers.get("content-type") ?? "";
-  const html = /pdf/i.test(type) || /\.pdf(\?|$)/i.test(url) ? pdfToText(raw) : raw;
-  return { url, status: response.status, ms: Date.now() - started, html };
+  return screenUrl(raw)?.toString() ?? null;
 }
 
 function pdfToText(raw: string) {
@@ -179,9 +60,58 @@ function pdfToText(raw: string) {
       .replace(/\\(.)/g, "$1")
       .replace(/\s+/g, " ")
       .trim();
-    if (/[A-Za-z]{3}/.test(text)) lines.push(text);
+    if (/[A-Za-z]{3}/.test(text)) lines.push(`<p>${text.replace(/[<>]/g, "")}</p>`);
   }
   return lines.join("\n");
+}
+
+async function fetchPage(
+  url: string,
+  linkedFromOfficial: boolean,
+  log: StageLog[],
+): Promise<Page | null> {
+  const started = Date.now();
+  try {
+    const allowed = await robotsAllow(url, (u) =>
+      safeFetch(u, { timeoutMs: 4000, accept: "text/plain,*/*;q=0.1" }).catch(() => null),
+    );
+    if (!allowed) {
+      log.push({
+        stage: "fetch",
+        ms: Date.now() - started,
+        ok: false,
+        detail: `${url} disallowed by robots.txt (not read)`,
+      });
+      return null;
+    }
+    const response = await safeFetch(url);
+    const isPdf = /pdf/i.test(response.contentType) || /\.pdf(\?|$)/i.test(response.url);
+    const html = response.ok ? (isPdf ? pdfToText(response.text) : response.text) : "";
+    if (/just a moment|security checkpoint|captcha/i.test(html.slice(0, 5000))) {
+      log.push({
+        stage: "fetch",
+        ms: Date.now() - started,
+        ok: false,
+        detail: `${url} bot check (not bypassed)`,
+      });
+      return null;
+    }
+    return {
+      url: response.url,
+      status: response.status,
+      ms: Date.now() - started,
+      html,
+      linkedFromOfficial,
+    };
+  } catch (error) {
+    log.push({
+      stage: "fetch",
+      ms: Date.now() - started,
+      ok: false,
+      detail: `${url} ${error instanceof Error ? error.message : "failed"}`,
+    });
+    return null;
+  }
 }
 
 function linkedPages(html: string, base: string) {
@@ -197,203 +127,337 @@ function linkedPages(html: string, base: string) {
     const safe = safeHttpUrl(absolute);
     if (!safe) continue;
     if (/\.pdf(\?|$)/i.test(safe)) pdf.push(safe);
-    else if (/toasttab|chownow|squareup\.com\/store|olo\.com|doordash\.com\/store|ubereats\.com|grubhub\.com|menufy|\/order|online-order/i.test(safe)) order.push(safe);
+    // Marketplace listings (DoorDash, Uber Eats, ...) are never read automatically: no permission (DEC-044).
+    else if (isMarketplace(safe)) continue;
+    else if (isOwnOrdering(safe) || /\/order(?:-online)?\b|online-order/i.test(safe))
+      order.push(safe);
   }
   return { order: [...new Set(order)].slice(0, 4), pdf: [...new Set(pdf)].slice(0, 3) };
 }
 
-function outputText(payload: unknown) {
-  const chunks: string[] = [];
-  const walk = (value: unknown) => {
-    if (!value || typeof value !== "object") return;
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-      return;
-    }
-    const row = value as { text?: string; content?: unknown; output?: unknown };
-    if (typeof row.text === "string") chunks.push(row.text);
-    if (row.content) walk(row.content);
-    if (row.output) walk(row.output);
-  };
-  walk((payload as { output?: unknown }).output);
-  return chunks.join("\n");
+/** Evidence class from how the page was tied to the establishment (research spec §3). */
+export function evidenceFor(url: string, identity: IdentityMethod): Evidence {
+  if (isMarketplace(url)) return "SECONDARY_SOURCED";
+  if (identity === "official-domain") return "OFFICIAL_ESTABLISHMENT";
+  if (identity === "linked-from-official")
+    return isOwnOrdering(url) || /\.pdf(\?|$)/i.test(url)
+      ? "OFFICIAL_ESTABLISHMENT"
+      : "SECONDARY_SOURCED";
+  return "INDEPENDENT_EVIDENCE";
 }
 
-async function findMenuPages(place: DiscoveredPlace, log: StageLog[]) {
-  const key = process.env.XAI_API_KEY?.trim();
-  if (!key) {
-    log.push({ stage: "menu-url-search", ms: 0, ok: false, detail: "XAI_API_KEY missing" });
-    return { urls: [] as string[], costUsd: 0 };
-  }
-  const started = Date.now();
-  try {
-    const response = await fetch("https://api.x.ai/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: "grok-4.7",
-        input: [
-          {
-            role: "user",
-            content: `Return JSON only: {"pages":[{"url":"","kind":"official|menu|ordering|pdf|directory"}]} with at most 6 pages that list food sold by this exact business. Search the name with the town, the address, and the words menu, order, and pdf. Do not estimate nutrition. Do not invent a URL.\nName: ${place.name}\nAddress: ${place.detail}`,
-          },
-        ],
-        tools: [{ type: "web_search" }],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const payload = (await response.json()) as {
-      usage?: { cost_in_usd_ticks?: number; server_side_tool_usage_details?: { web_search_calls?: number } };
-    };
-    const costUsd = ticksToUsd(payload.usage?.cost_in_usd_ticks);
-    const searches = payload.usage?.server_side_tool_usage_details?.web_search_calls ?? 0;
-    const text = outputText(payload);
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    let urls: string[] = [];
-    if (start >= 0 && end > start) {
-      const parsed = JSON.parse(text.slice(start, end + 1)) as { pages?: { url?: string }[] };
-      urls = (parsed.pages ?? []).map((page) => safeHttpUrl(page.url)).filter((url): url is string => Boolean(url));
-    }
-    log.push({
-      stage: "menu-url-search",
-      ms: Date.now() - started,
-      ok: response.ok && urls.length > 0,
-      detail: `status ${response.status}, searches ${searches}, urls ${urls.length}, $${costUsd.toFixed(4)}`,
-    });
-    return { urls, costUsd };
-  } catch (error) {
-    log.push({
-      stage: "menu-url-search",
-      ms: Date.now() - started,
-      ok: false,
-      detail: error instanceof Error ? `${error.name}: ${error.message}` : "search failed",
-    });
-    return { urls: [] as string[], costUsd: 0 };
-  }
-}
+const SOURCE_LINE: Record<Evidence, string> = {
+  OFFICIAL_ESTABLISHMENT: "From this restaurant's own menu",
+  OFFICIAL_CHAIN_APPLICABLE: "From the chain's own published menu",
+  SECONDARY_SOURCED: "From a third-party menu listing",
+  INDEPENDENT_EVIDENCE: "From a page naming this restaurant and its location",
+  INSUFFICIENT: "Not enough information",
+};
 
-function chooseBest(
-  pages: { url: string; status: number; ms: number; html: string }[],
-  place: DiscoveredPlace,
-  log: StageLog[],
-  known: string | null,
-) {
-  let best: { url: string; dishes: FoundDish[]; official: boolean } | null = null;
-  for (const page of pages) {
-    if (!page?.html) continue;
-    if (deniedHost(page.url) || !ownedSource(page.url, place.name, known)) continue;
-    const dishes = extractDishes(page.html);
-    const aboutThisPlace = mentionsBusiness(flatten(page.html), place.name);
-    log.push({
-      stage: "extract",
-      ms: page.ms,
-      ok: dishes.length >= 1 && aboutThisPlace,
-      detail: `${page.status} ${page.url} dishes ${dishes.length} identity ${aboutThisPlace}`,
-    });
-    if (!aboutThisPlace || dishes.length < 1) continue;
-    const official = known != null && new URL(page.url).hostname === new URL(known).hostname;
-    if (!best || dishes.length > best.dishes.length) best = { url: page.url, dishes, official };
-  }
-  return best;
-}
+/** Provenance: bumped whenever page extraction changes what is read. */
+export const MENU_EXTRACTOR_VERSION = "menu-stages/1";
 
-function menuResult(
-  best: { url: string; dishes: FoundDish[]; official: boolean },
-  log: StageLog[],
-  costUsd: number,
-): MenuResearch & { costUsd: number; log: StageLog[] } {
-  const evidence: MenuEvidence = best.official ? "VERIFIED_OFFICIAL_MENU" : "SOURCED_SECONDARY_MENU";
-  return {
+export function toOrders(
+  dishes: FoundDish[],
+  evidence: Evidence,
+  identity: IdentityMethod,
+  pageUrl: string,
+  retrievedAt = new Date().toISOString(),
+): Order[] {
+  return dishes.map((dish) => ({
+    id: dish.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 60),
+    intent: "hungry" as const,
+    title: dish.name,
+    minutes: "",
+    lines: [
+      {
+        name: dish.name,
+        cal: 0,
+        p: 0,
+        c: 0,
+        f: 0,
+        fiber: 0,
+        basis: "estimate" as const,
+        unknown: ["cal", "p", "c", "f", "fiber"],
+      },
+    ],
+    price: dish.price,
+    priceStatus:
+      dish.price == null
+        ? ("unavailable" as const)
+        : dish.priceStatus === "verified"
+          ? ("verified" as const)
+          : ("listed" as const),
+    nutritionStatus: "unavailable" as const,
+    extractorVersion: MENU_EXTRACTOR_VERSION,
     evidence,
-    orders: toOrders(best.dishes, evidence, best.url),
-    note: `${best.dishes.length} items read from ${best.url}. Nutrition is calculated from the dish, not printed on that page.`,
-    sourceUrl: best.url,
-    costUsd,
+    identity,
+    sourceUrl: pageUrl,
+    retrievedAt,
+    note: `${SOURCE_LINE[evidence]}. ${pageUrl}`,
+  }));
+}
+
+const RANK: Record<Evidence, number> = {
+  OFFICIAL_ESTABLISHMENT: 4,
+  OFFICIAL_CHAIN_APPLICABLE: 3,
+  INDEPENDENT_EVIDENCE: 2,
+  SECONDARY_SOURCED: 1,
+  INSUFFICIENT: 0,
+};
+
+/**
+ * Engine items into orders. Nutrition the establishment published stays published;
+ * a value it did not print is marked unknown, never zero. No price is invented.
+ */
+export function ordersFromEngine(
+  items: EngineItem[],
+  evidence: Evidence,
+  identity: IdentityMethod,
+  sourceUrl: string,
+  retrievedAt = new Date().toISOString(),
+): Order[] {
+  return items.map((item) => {
+    const [order] = toOrders(
+      [
+        {
+          name: item.name,
+          price: item.price,
+          priceStatus: item.price == null ? "unavailable" : "listed",
+          via: "structured",
+        },
+      ],
+      evidence,
+      identity,
+      sourceUrl,
+      retrievedAt,
+    );
+    const line = { ...order.lines[0], ...(item.description ? { detail: item.description } : {}) };
+    const n = item.nutrition;
+    if (!n || n.cal == null) return { ...order, lines: [line] };
+    const unknown = (["cal", "p", "c", "f", "fiber"] as const).filter((k) => n[k] == null);
+    return {
+      ...order,
+      nutritionStatus: "published" as const,
+      lines: [
+        {
+          ...line,
+          cal: n.cal,
+          p: n.p ?? 0,
+          c: n.c ?? 0,
+          f: n.f ?? 0,
+          fiber: n.fiber ?? 0,
+          basis: "menu" as const,
+          unknown: unknown.length ? [...unknown] : undefined,
+        },
+      ],
+    };
+  });
+}
+
+type Branch = "engine" | "linked";
+
+/** Meals a customer could order as a meal (not sides, drinks or sauces). */
+export function usefulMeals(orders: Order[]) {
+  return orders.filter((o) => isPrimaryMeal(o.title)).length;
+}
+
+/** The engine shares the customer-facing research window (about 15 s); later finds continue in the background. */
+const ENGINE_BUDGET_MS = 12_000;
+const OWN_SITE_GUESS_MS = 4_000;
+/** At most this many of the site's own ordering / PDF links are read when the site itself gives too few meals. */
+const LINKED_PAGES = 3;
+/** Provisional research threshold (owner directive 2026-12-09): fewer useful meals than this → follow linked menus. Not a menu limit. */
+export const ENOUGH_MEALS = 5;
+
+/**
+ * One research pass for an independent establishment (DEC-044):
+ * 1. its own site: listed by the map, or found by findOwnSite (DEC-043);
+ * 2. the universal engine on that site (structured data, markup, item pages, PDFs; robots respected);
+ * 3. only if the site yields fewer than ENOUGH_MEALS useful meals: up to 3 of its own ordering or PDF
+ *    pages that it links to, read from pages the engine already fetched (no second crawl of the site).
+ *    Marketplace listings are never read.
+ * `onFound` receives the verified result as soon as it exists.
+ */
+export async function researchStaged(
+  place: DiscoveredPlace,
+  onFound?: (result: StagedResult, branch: Branch) => Promise<void> | void,
+  onStart?: (branch: Branch) => void,
+): Promise<StagedResult> {
+  const log: StageLog[] = [];
+  const none: StagedResult = {
+    evidence: "INSUFFICIENT",
+    orders: [],
+    note: "No readable menu tied to this restaurant yet.",
     log,
   };
-}
+  let known = safeHttpUrl(place.website);
 
-export async function researchStaged(place: DiscoveredPlace): Promise<MenuResearch & { costUsd: number; log: StageLog[] }> {
-  const log: StageLog[] = [];
-  const known = safeHttpUrl(place.website);
-  const extras: string[] = [];
-  if (known) {
-    const origin = new URL(known).origin;
-    for (const path of ["/menu", "/our-menu", "/menus", "/order"]) {
-      const url = safeHttpUrl(`${origin}${path}`);
-      if (url && url !== known) extras.push(url);
-    }
+  // No listed website: look for the establishment's own site (DEC-043; no search-engine scraping).
+  if (!known) {
+    const started = Date.now();
+    // The town and road come from the coordinates (cached per ~1 m); only used for the strict page check.
+    const spot =
+      place.brandWikidata || place.phone || /^\d/.test(place.detail)
+        ? null
+        : await placeAddress(place.lat, place.lng);
+    const where = spot ? { town: spot.town } : await placeWhere(place.lat, place.lng, place.detail);
+    const road = spot?.road ?? undefined;
+    // Each guessed domain gets at most 4 s; the whole search stays inside the first-results window.
+    const found = await findOwnSite({ ...place, town: where.town, road }, async (url) => {
+      const page = await Promise.race([
+        fetchPage(url, false, log),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), OWN_SITE_GUESS_MS)),
+      ]);
+      return page?.html ? { url: page.url, html: page.html } : null;
+    });
+    log.push({
+      stage: "own-site",
+      ms: Date.now() - started,
+      ok: Boolean(found.url),
+      detail: found.url ? `${found.how} ${found.url}` : `none (tried ${found.tried.length})`,
+    });
+    known = safeHttpUrl(found.url ?? undefined);
+    if (known) place = { ...place, website: known };
   }
-  const earlyUrls = [...new Set([known, ...extras].filter((url): url is string => Boolean(url)))].slice(0, 6);
-  const pull = async (url: string) => {
+  if (!known) return none;
+
+  const deliver = async (result: StagedResult, branch: Branch) => {
+    if (onFound) await onFound(result, branch);
+    return result;
+  };
+  const where = await placeWhere(place.lat, place.lng, place.detail);
+  const identityPlace = { ...place, town: where.town };
+
+  onStart?.("engine");
+  const { researchSite, extractPage } = await import("./research/engine/pipeline.ts");
+  const { validateItems } = await import("./research/engine/validate.ts");
+  const { loadIntel, recordResearch, scopeFor } = await import("./research/engine/intel-store.ts");
+  const scope = scopeFor({ site: known });
+  const intel = await loadIntel(scope).catch(() => []);
+  const fetcher = async (url: string) => {
+    const t = Date.now();
     try {
-      return await fetchPage(url);
-    } catch (error) {
-      log.push({
-        stage: "fetch",
-        ms: 0,
-        ok: false,
-        detail: `${url} ${error instanceof Error ? error.name : "failed"}`,
-      });
+      const res = await safeFetch(url, { timeoutMs: 6_000, maxBytes: 4_000_000 });
+      return {
+        url: res.url,
+        status: res.status,
+        text: res.text,
+        contentType: res.contentType,
+        ms: Date.now() - t,
+      };
+    } catch {
       return null;
     }
   };
-  const earlyPages = (await Promise.all(earlyUrls.map(pull))).filter((page): page is NonNullable<typeof page> => Boolean(page));
-  const more: string[] = [];
-  for (const page of earlyPages) {
-    if (!page.html) continue;
-    const links = linkedPages(page.html, page.url);
-    more.push(...links.order, ...links.pdf);
-  }
-  const seen = new Set(earlyUrls);
-  const extraPages = (await Promise.all([...new Set(more)].filter((url) => !seen.has(url)).slice(0, 6).map(pull))).filter(
-    (page): page is NonNullable<typeof page> => Boolean(page),
-  );
-  const earlyBest = chooseBest([...earlyPages, ...extraPages], place, log, known);
-  if (earlyBest) {
-    log.push({ stage: "direct", ms: 0, ok: true, detail: `${earlyBest.dishes.length} items from the site, ordering page, or PDF` });
-    return menuResult(earlyBest, log, 0);
-  }
-  const discovered = await discoverMenuUrls(place);
-  log.push({
-    stage: "source-search",
-    ms: 0,
-    ok: discovered.urls.length > 0,
-    detail: `status ${discovered.status} ${discovered.town || "no town"} urls ${discovered.urls.length}`,
+  const started = Date.now();
+  const research = await researchSite(known, {
+    fetcher,
+    intel,
+    keepText: true,
+    maxFetches: 8,
+    timeBudgetMs: ENGINE_BUDGET_MS,
   });
-  const discoveredPages = (
-    await Promise.all(discovered.urls.filter((url) => !seen.has(url)).map(pull))
-  ).filter((page): page is NonNullable<typeof page> => Boolean(page));
-  const discoveredBest = chooseBest(discoveredPages, place, log, known);
-  if (discoveredBest) return menuResult(discoveredBest, log, 0);
-  const found = await findMenuPages(place, log);
-  for (const url of more) seen.add(url);
-  const moreUrls = found.urls.filter((url) => !seen.has(url)).slice(0, 6);
-  const morePages = await Promise.all(
-    moreUrls.map(async (url) => {
-      try {
-        return await fetchPage(url);
-      } catch (error) {
-        log.push({
-          stage: "fetch",
-          ms: 0,
-          ok: false,
-          detail: `${url} ${error instanceof Error ? error.name : "failed"}`,
-        });
-        return null;
-      }
-    }),
+  void recordResearch(scope, research).catch(() => undefined);
+  log.push({
+    stage: "engine",
+    ms: Date.now() - started,
+    ok: research.stages.validated,
+    detail:
+      `${research.items.length} items ${research.bestMethod ?? "none"} ${research.failure ?? ""}`.trim(),
+  });
+  const pages = research.pages ?? [];
+
+  let siteResult: StagedResult | null = null;
+  if (research.stages.validated && research.items.length > 0) {
+    // Pages reached from the establishment's own listed website are tied to it when one of them names it.
+    const tied = pages
+      .map((p) => ({ url: p.url, identity: verifyIdentity(p.url, p.text, identityPlace, true) }))
+      .find((p) => p.identity);
+    if (tied?.identity) {
+      const sourceUrl = research.menuSources[0] ?? tied.url;
+      const evidence = evidenceFor(sourceUrl, tied.identity);
+      const orders = ordersFromEngine(
+        research.items,
+        evidence,
+        tied.identity,
+        sourceUrl,
+        new Date().toISOString(),
+      );
+      siteResult = {
+        evidence,
+        orders,
+        note: `${orders.length} items read from ${sourceUrl}.`,
+        sourceUrl,
+        log,
+      };
+      if (usefulMeals(orders) >= ENOUGH_MEALS) return deliver(siteResult, "engine");
+      // Too few useful meals: deliver what the site has now, then look at its own linked menus.
+      await deliver(siteResult, "engine");
+    } else
+      log.push({
+        stage: "identity",
+        ms: 0,
+        ok: false,
+        detail: `engine pages not tied to ${place.name}`,
+      });
+  }
+
+  // The site gave too few useful meals: its own ordering and PDF links.
+  const linked = [
+    ...new Set(
+      pages.flatMap((p) => {
+        const l = linkedPages(p.text, p.url);
+        return [...l.order, ...l.pdf];
+      }),
+    ),
+  ]
+    .filter((url) => !pages.some((p) => p.url === url))
+    .slice(0, LINKED_PAGES);
+  if (linked.length === 0) return siteResult ?? none;
+  onStart?.("linked");
+  const fetched = (await Promise.all(linked.map((url) => fetchPage(url, true, log)))).filter(
+    (page): page is Page => Boolean(page?.html),
   );
-  const best = chooseBest(morePages.filter((page): page is NonNullable<typeof page> => Boolean(page)), place, log, known);
-  if (!best) {
-    return {
-      evidence: "INSUFFICIENT_INFORMATION",
-      orders: [],
-      note: "No readable menu on the restaurant site yet.",
-      costUsd: found.costUsd,
+  let best: StagedResult | null = siteResult;
+  for (const page of fetched) {
+    const identity = verifyIdentity(page.url, page.html, identityPlace, true);
+    if (!identity) {
+      log.push({
+        stage: "identity",
+        ms: page.ms,
+        ok: false,
+        detail: `${page.url} not tied to ${place.name}`,
+      });
+      continue;
+    }
+    const valid = validateItems(extractPage(page.html, page.url).items).valid;
+    log.push({
+      stage: "extract",
+      ms: page.ms,
+      ok: valid.length > 0,
+      detail: `${page.status} ${page.url} items ${valid.length} identity ${identity}`,
+    });
+    if (valid.length === 0) continue;
+    const evidence = evidenceFor(page.url, identity);
+    const orders = ordersFromEngine(valid, evidence, identity, page.url, new Date().toISOString());
+    if (
+      best &&
+      (RANK[best.evidence] > RANK[evidence] ||
+        (RANK[best.evidence] === RANK[evidence] && usefulMeals(best.orders) >= usefulMeals(orders)))
+    )
+      continue;
+    best = {
+      evidence,
+      orders,
+      note: `${orders.length} items read from ${page.url}.`,
+      sourceUrl: page.url,
       log,
     };
   }
-  return menuResult(best, log, found.costUsd);
+  if (best && best !== siteResult) return deliver(best, "linked");
+  return best ?? none;
 }
