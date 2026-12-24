@@ -294,6 +294,8 @@ function resting(id: string) {
 
 /** Government sources that cover this point. */
 export function governmentSourcesAt(lat: number, lng: number) {
+  // Off switch for operations and hermetic tests: GSG_GOVERNMENT_SOURCES=off.
+  if (process.env.GSG_GOVERNMENT_SOURCES === "off") return [];
   return GOVERNMENT_SOURCES.filter((s) => covers(s, lat, lng));
 }
 

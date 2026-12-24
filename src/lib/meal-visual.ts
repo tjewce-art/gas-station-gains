@@ -20,7 +20,7 @@ export type Badge = {
 
 /** Vegetables, fruit, greens, beans or whole grains the dish is built on (DEC-066). */
 const PRODUCE =
-  /\b(salad|greens?|kale|spinach|arugula|broccoli|vegetables?|veggies?|veg|asparagus|brussels|zucchini|peppers?|mushrooms?|cauliflower|sweet potato|squash|carrots?|beans?|black bean|lentils?|chickpeas?|hummus|edamame|quinoa|brown rice|farro|avocado|fruit|berr(y|ies)|apple|banana|mango|pineapple|oat(meal|s)?|acai|chopped|garden|harvest|power bowl|buddha)\b/;
+  /\b(salad|greens?|kale|spinach|arugula|broccoli|vegetables?|veggies?|veg|asparagus|brussels|zucchini|peppers?|mushrooms?|cauliflower|sweet potato|squash|carrots?|beans?|black bean|lentils?|chickpeas?|hummus|edamame|quinoa|brown rice|farro|avocado|fruit|berr(y|ies)|apple|banana|mango|pineapple|oat(meal|s)?|acai|chopped salad|garden|harvest|power bowl|buddha)\b/;
 const HEAVY = /\b(fried|crispy|tempura|alfredo|creamy|loaded|cheesy|bacon|nachos?|fries|chips|pizza|calzone|melt|mac)\b/;
 
 /**

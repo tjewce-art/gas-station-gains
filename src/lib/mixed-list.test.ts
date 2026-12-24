@@ -35,3 +35,10 @@ test("RM-NUT-01: dishes built on vegetables, fruit, beans or whole grains are ta
   assert.equal(isNutritious("Double Cheeseburger", 2), false);
   assert.equal(isNutritious("Lentil Soup", 9), true);
 });
+
+test("RM-NUT-TAG-02: a chopped cheese is not Nutritious; a chopped salad is (beta, Dooley's 2026-12-24)", async () => {
+  const { isNutritious } = await import("./meal-visual.ts");
+  assert.equal(isNutritious("Chopped Cheese Roll · Hero $", 2), false);
+  assert.equal(isNutritious("Chopped Cheese", 2), false);
+  assert.equal(isNutritious("Chopped Salad with Grilled Chicken", 4), true);
+});

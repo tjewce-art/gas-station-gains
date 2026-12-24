@@ -72,6 +72,37 @@ export function descriptionOf(order: Order) {
     .join(" ");
 }
 
+/** The dish form a menu page's own address names ("/sandwiches/", "/heros", "/wraps"; DEC-083). */
+export function menuFormOf(sourceUrl: string | undefined): "Sandwich" | "Hero" | "Wrap" | "Sub" | null {
+  if (!sourceUrl) return null;
+  let path = "";
+  try {
+    path = decodeURIComponent(new URL(sourceUrl).pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (/wraps?\b/.test(path)) return "Wrap";
+  if (/\b(heros?|heroes)\b/.test(path)) return "Hero";
+  if (/\b(subs?|hoagies?|grinders?)\b/.test(path)) return "Sub";
+  if (/sandwich|panini/.test(path)) return "Sandwich";
+  return null;
+}
+
+const FORM_WORD = /\b(sandwich|sandwiches|hero|sub|wrap|roll|panini|melt|burger|platter|plate|salad bowl|bowl|over rice|on a|on rye|bagel|croissant|club|hoagie|grinder|quesadilla|burrito|taco|pizza|omelet|omelette)\b/i;
+
+/**
+ * A bare name on a page that names the dish form ("Turkey" on a deli's Sandwiches page) is that
+ * form: owner 2026-12-24, "Y AREN'T WE SMART ENOUGH TO KNOW DELIS SELL TURKEY SANDWICHES".
+ * The page decides whenever its form gives a ranked estimate: "Chicken Parmesan" on a Sandwiches
+ * page is a hero, not a pasta plate. The title itself is never changed.
+ */
+function withMenuForm(order: Order, estimate: DishEstimate | null, description: string): DishEstimate | null {
+  const form = menuFormOf(order.sourceUrl);
+  if (!form || FORM_WORD.test(order.title)) return estimate;
+  const read = estimateDish(`${order.title} ${form}`, description);
+  return read?.confidence === "Estimated nutrition" ? read : estimate;
+}
+
 /**
  * Nutrition for an item: published values are kept as printed; otherwise the current estimator
  * runs on the item's name and description. Used at research time and again at read time, so a
@@ -83,7 +114,7 @@ export function withNutrition(order: Order): Order {
   const line = order.lines[0];
   if (!line) return order;
   const description = descriptionOf(order);
-  const estimate = estimateDish(order.title, description);
+  const estimate = withMenuForm(order, estimateDish(order.title, description), description);
   const prior = description || "";
   if (!estimate) {
     // A stale estimate from an earlier estimator is not kept: unknown stays unknown.

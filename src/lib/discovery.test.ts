@@ -31,6 +31,9 @@ test("TST-DISC-11 one establishment mapped twice is merged; different places nea
   assert.equal(mergeDuplicates(places).length, places.length, "idempotent");
 });
 
+// Discovery tests fake the map; government lists would answer over the real network (DEC-080).
+process.env.GSG_GOVERNMENT_SOURCES = "off";
+
 test("TST-DISC-12 a failing mirror falls through to the next; partial answers are reported, never hidden", async () => {
   const real = globalThis.fetch;
   const calls: string[] = [];
